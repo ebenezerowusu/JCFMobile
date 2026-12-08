@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jcf_models/jcf_models.dart';
 
 import 'auth_repository.dart';
+import 'session_cleanup.dart';
 
 /// Holds the authenticated member (or null for a guest).
 class AuthController extends AsyncNotifier<Member?> {
@@ -10,8 +11,11 @@ class AuthController extends AsyncNotifier<Member?> {
     return ref.read(authRepositoryProvider).currentMember();
   }
 
-  Future<RequestCodeResult> requestCode(String identifier) {
-    return ref.read(authRepositoryProvider).requestCode(identifier);
+  Future<RequestCodeResult> requestCode(String identifier,
+      {String? channel}) {
+    return ref
+        .read(authRepositoryProvider)
+        .requestCode(identifier, channel: channel);
   }
 
   Future<void> verify(String identifier, String code) async {
@@ -22,6 +26,8 @@ class AuthController extends AsyncNotifier<Member?> {
   }
 
   Future<void> logout() async {
+    // Cleanup first: unregistering the device may still use the session.
+    await ref.read(sessionCleanupProvider).run();
     await ref.read(authRepositoryProvider).logout();
     state = const AsyncValue.data(null);
   }

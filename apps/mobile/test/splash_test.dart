@@ -286,7 +286,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
       expect(find.text('JAN COSMIC FOUNDATION'), findsOneWidget);
-      expect(find.text('Awaken. Learn. Transform.'), findsOneWidget);
+      expect(find.text('AWAKEN · LEARN · TRANSFORM'), findsOneWidget);
       await tester.pump(const Duration(seconds: 11));
     });
   });
@@ -530,7 +530,7 @@ void main() {
       ));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
-      expect(find.text('Éveillez-vous. Apprenez. Transformez.'),
+      expect(find.text('ÉVEILLER · APPRENDRE · TRANSFORMER'),
           findsOneWidget);
       expect(find.text('Préparation de votre expérience…'), findsOneWidget);
       await tester.pump(const Duration(seconds: 11));

@@ -85,11 +85,10 @@ class AppBootstrapService {
       // welcome screens — the check applies again on the next launch that
       // does reach the server, and nothing here can be used offline
       // anyway.
-      if (!chosenLanguage || !seenOnboarding) {
+      if (!chosenLanguage || (!seenOnboarding && member == null)) {
         return BootstrapResult(
           stage: SplashStage.ready,
-          destination:
-              chosenLanguage ? '/onboarding' : '/language-selection',
+          destination: chosenLanguage ? '/welcome' : '/language-selection',
           maintenance: maintenance,
           version: version,
         );
@@ -118,22 +117,25 @@ class AppBootstrapService {
     );
   }
 
-  /// Where this launch should land.
+  /// Where this launch should land (design 1, first run):
+  /// language → introduction → onboarding → notifications → access choice.
   ///
   /// Language first, because every screen after it is written in one.
-  /// Then onboarding for anyone who has not finished it, then Welcome
-  /// for anyone who has not yet said how they want to enter. A signed-in
-  /// member skips Welcome entirely — they answered that question by
-  /// signing in — and so does anyone who already chose guest, which is
-  /// what stops Welcome reappearing on every launch.
+  /// Someone who has not finished onboarding restarts at the introduction
+  /// (/welcome), which leads into it. Someone who finished onboarding but
+  /// has not said how they want to enter gets the access choice. A
+  /// signed-in member skips all of it — they answered by signing in, even
+  /// if they did so from the introduction without seeing onboarding — and
+  /// so does anyone who already chose guest.
   ///
   /// Members and guests both land on /home: it is one role-adaptive home
   /// rather than three routes.
   String _destinationFor(Member? member, bool chosenLanguage,
       bool seenOnboarding, bool guestChosen, Map<String, dynamic>? config) {
     if (!chosenLanguage) return '/language-selection';
-    if (!seenOnboarding) return '/onboarding';
-    if (member == null && !guestChosen) return '/welcome';
+    if (member == null && !guestChosen) {
+      return seenOnboarding ? '/access-choice' : '/welcome';
+    }
     // The server may suggest a route; it is checked against the allowlist
     // before it is used, and ignored entirely if it is not on it.
     return allowedRoute(config?['initial_route'] as String?) ?? '/home';

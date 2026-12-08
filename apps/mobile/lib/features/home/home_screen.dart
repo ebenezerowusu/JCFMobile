@@ -13,26 +13,54 @@ import '../lessons/lessons_repository.dart';
 import '../practice/practice_repository.dart';
 import '../programs/programs_repository.dart';
 import 'home_widgets.dart';
+import 'member_home_screen.dart';
 import 'student_home_repository.dart';
 import 'student_home_screen.dart';
 
-/// Home, in two forms: guest (design/19) and signed in (design/21).
+/// Which home a person gets (design 4.1–4.3).
+enum HomeTier { guest, member, student }
+
+/// Mirrors JCFAdmin's mobile_api/tiers.py: not signed in is a guest; a
+/// student (`is_student`, checked on its own — nothing enforces that a
+/// student also carries `is_member`) gets the student home; anyone else
+/// signed in gets the member home.
 ///
-/// There used to be three, with a separate member layout between them.
-/// The app has two tiers now, so anyone signed in gets the student home
-/// whether or not they are enrolled on a course.
+/// This only picks a layout. What each home may show is still decided by
+/// the server.
+HomeTier homeTierOf(Member? member) {
+  if (member == null) return HomeTier.guest;
+  if (member.canOpenPrivate) return HomeTier.student;
+  return HomeTier.member;
+}
+
+/// Home: guest (4.1), member (4.2) or student (4.3).
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final member = ref.watch(authControllerProvider).asData?.value;
-    // Signed in or not. The member/student distinction decides what the
-    // server returns, not which home is drawn.
-    final Widget body =
-        member == null ? const GuestHome() : const StudentHomeBody();
+    final tier = homeTierOf(member);
+    final Widget body = switch (tier) {
+      HomeTier.guest => const GuestHome(),
+      HomeTier.member => const MemberHomeBody(),
+      HomeTier.student => const StudentHomeBody(),
+    };
     return Scaffold(
-      backgroundColor: JcfColors.skySurface,
+      backgroundColor: JcfColors.sky25,
+      // The guest's sign-in bar floats just above the tab bar.
+      bottomNavigationBar: tier == HomeTier.guest
+          ? const Column(
+              // Sized to the bar, not to the space a bottom bar may take.
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  child: GuestSignInBar(),
+                ),
+              ],
+            )
+          : null,
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
@@ -44,7 +72,8 @@ class HomeScreen extends ConsumerWidget {
             ref.invalidate(upcomingActivitiesProvider);
             ref.invalidate(continueLearningProvider);
             ref.invalidate(practiceSummaryProvider);
-            ref.invalidate(studentHomeProvider);
+            ref.invalidate(unreadNotificationCountProvider);
+            if (tier == HomeTier.student) ref.invalidate(studentHomeProvider);
           },
           child: body,
         ),
@@ -54,7 +83,7 @@ class HomeScreen extends ConsumerWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Guest (design/19)
+// Guest (4.1)
 // ---------------------------------------------------------------------------
 
 class GuestHome extends ConsumerWidget {
@@ -76,88 +105,109 @@ class GuestHome extends ConsumerWidget {
     // Lead with an imminent live session when there is one.
     final nextActivity = activities.isEmpty
         ? null
-        : activities.firstWhere((a) => a.liveSoon, orElse: () => activities.first);
+        : activities.firstWhere(
+            (a) => a.liveSoon,
+            orElse: () => activities.first,
+          );
+    final gutter = homeGutter(context);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 24),
       children: [
-        BrandHeader(
+        HomeHeader(
+          showWordmark: true,
+          bellLabel: t.guestNotificationsLabel,
           onSearch: () => context.push('/search'),
-          onBell: () => context.push('/announcements'),
+          // Notifications are personal: a guest is asked to sign in.
+          onBell: () => showGuestSignInSheet(context),
         ),
-        const SizedBox(height: 14),
-        InspirationHeroCarousel(items: inspirations),
-        const SizedBox(height: 22),
-        SectionTitle(title: t.beginYourJourney, onSeeAll: () => context.go('/more')),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 168,
-          child: LayoutBuilder(builder: (context, constraints) {
-            // ~44% viewport cards so the next card peeks (scroll affordance).
-            final cardWidth = constraints.maxWidth * 0.44;
-            final titleSize = journeyTitleSize(
-                [t.watchATeaching, t.tryAPractice, t.findAProgramme],
-                cardWidth - 20);
-            final cards = [
-              (
-                'assets/images/guest_watch_teaching.webp',
-                t.watchATeaching,
-                t.watchTeachingSub,
-                () => context.go('/lessons'),
-              ),
-              (
-                'assets/images/guest_try_practice.webp',
-                t.tryAPractice,
-                t.tryPracticeSub,
-                () => context.go('/practice'),
-              ),
-              (
-                'assets/images/guest_find_programme.webp',
-                t.findAProgramme,
-                t.findProgrammeSub,
-                () => context.go('/programs'),
-              ),
-            ];
-            return ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: cards.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, i) => SizedBox(
-                width: cardWidth,
-                child: JourneyCard(
-                  image: cards[i].$1,
-                  title: cards[i].$2,
-                  titleSize: titleSize,
-                  sub: cards[i].$3,
-                  onTap: cards[i].$4,
-                ),
-              ),
-            );
-          }),
+        const SizedBox(height: 20),
+        GuestInspirationHero(
+          inspiration: inspirations.isEmpty ? null : inspirations.first,
         ),
+        const SizedBox(height: 20),
+        SectionTitle(
+          title: t.beginYourJourney,
+          onSeeAll: () => context.go('/more'),
+        ),
+        const SizedBox(height: 12),
+        const _JourneyRow(),
         if (nextActivity != null) ...[
-          const SizedBox(height: 22),
+          const SizedBox(height: 20),
           SectionTitle(
-              title: t.liveUpcoming,
-              onSeeAll: () => context.push('/activities')),
-          const SizedBox(height: 10),
+            title: t.liveUpcoming,
+            onSeeAll: () => context.push('/activities'),
+          ),
+          const SizedBox(height: 12),
           LiveUpcomingCard(item: nextActivity),
         ],
         if (publicTeaching != null) ...[
-          const SizedBox(height: 22),
+          const SizedBox(height: 20),
           SectionTitle(
-              title: t.latestPublicTeachings,
-              onSeeAll: () => context.go('/lessons')),
-          const SizedBox(height: 10),
+            title: t.latestPublicTeachings,
+            onSeeAll: () => context.go('/lessons'),
+          ),
+          const SizedBox(height: 12),
           TeachingCard(teaching: publicTeaching),
         ],
-        const SizedBox(height: 22),
-        SignInBanner(
-          title: t.alreadyPartOfJcf,
-          sub: t.signInBannerSub,
-          cta: t.signIn,
-        ),
       ],
+    );
+  }
+}
+
+/// "Begin your journey": three picture cards in a horizontal row, each
+/// about 44% of the width so the next one peeks in as a scroll hint.
+class _JourneyRow extends StatelessWidget {
+  const _JourneyRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context)!;
+    final scale = textScaleOf(context);
+    return SizedBox(
+      height: 168 * scale.clamp(1.0, 1.4),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final cardWidth = constraints.maxWidth * 0.44;
+        final titleSize = journeyTitleSize(
+            [t.watchATeaching, t.tryAPractice, t.findAProgramme],
+            cardWidth - 20);
+        final cards = [
+          (
+            'assets/images/guest_watch_teaching.webp',
+            t.watchATeaching,
+            t.watchTeachingSub,
+            '/lessons',
+          ),
+          (
+            'assets/images/guest_try_practice.webp',
+            t.tryAPractice,
+            t.tryPracticeSub,
+            '/practice',
+          ),
+          (
+            'assets/images/guest_find_programme.webp',
+            t.findAProgramme,
+            t.findProgrammeSub,
+            '/programs',
+          ),
+        ];
+        return ListView.separated(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          itemCount: cards.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, i) => SizedBox(
+            width: cardWidth,
+            child: JourneyCard(
+              image: cards[i].$1,
+              title: cards[i].$2,
+              titleSize: titleSize,
+              sub: cards[i].$3,
+              onTap: () => context.go(cards[i].$4),
+            ),
+          ),
+        );
+      }),
     );
   }
 }

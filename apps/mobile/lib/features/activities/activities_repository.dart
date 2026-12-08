@@ -54,6 +54,29 @@ class ActivitiesRepository {
     return page;
   }
 
+  /// One activity by id (`GET activities/<id>/`), the same shape as a list
+  /// row — for opening an activity found outside the schedule, such as in
+  /// search.
+  ///
+  /// A repeating event is dated at its next occurrence, or at the one on
+  /// [on] when a particular day was opened.
+  Future<Activity> detail(int id, {DateTime? on}) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      'activities/$id/',
+      queryParameters: {
+        if (on != null) 'on': ActivityQuery.dayParam(on),
+      },
+    );
+    return Activity.fromJson(res.data ?? const {});
+  }
+
+  /// A centre's page of events (`GET centres/<id>/events/`, design 8.6).
+  Future<CentreEvents> centreEvents(int centreId) async {
+    final res =
+        await _dio.get<Map<String, dynamic>>('centres/$centreId/events/');
+    return CentreEvents.fromJson(res.data ?? const {});
+  }
+
   Future<List<CalendarDay>> calendar({
     required DateTime month,
     ActivityQuery query = const ActivityQuery(),
@@ -72,9 +95,9 @@ class ActivitiesRepository {
     ];
   }
 
-  /// Toggles a "remind me" on an activity or a programme; returns the new
-  /// state. Programmes still take reminders even though they left the
-  /// browse list.
+  /// Toggles the server's "remind me" flag on an activity or a programme.
+  /// Kept for the home screen's live card; the events screens keep
+  /// reminders on the device instead (D-202, D-238).
   Future<bool> toggleReminder({int? activityId, String? programSlug}) async {
     final res = await _dio.post<Map<String, dynamic>>(
       'activities/reminder/',
@@ -131,6 +154,18 @@ class ActivitiesRepository {
       );
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Called when a session ends. The cached page carries this person's
+  /// saves, reminders and registrations, so it must not outlive them.
+  Future<void> clearCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cacheKey);
+      await prefs.remove(_cacheStampKey);
+    } catch (_) {
+      // Nothing to do; the next read will simply miss.
     }
   }
 }

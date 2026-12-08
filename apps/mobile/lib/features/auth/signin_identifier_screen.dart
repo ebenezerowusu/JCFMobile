@@ -9,26 +9,28 @@ import 'auth_outcome_screens.dart';
 import 'auth_widgets.dart';
 import 'verify_code_screen.dart';
 
-/// Dial codes offered by the picker (design/10). Flag + code only, so the
-/// list needs no per-language country names.
-const _dialCodes = [
-  ('🇬🇭', '+233'),
-  ('🇳🇬', '+234'),
-  ('🇨🇮', '+225'),
-  ('🇹🇬', '+228'),
-  ('🇬🇧', '+44'),
-  ('🇺🇸', '+1'),
-  ('🇩🇪', '+49'),
-  ('🇫🇷', '+33'),
-  ('🇪🇸', '+34'),
-  ('🇵🇹', '+351'),
-  ('🇳🇱', '+31'),
-  ('🇮🇹', '+39'),
-  ('🇮🇳', '+91'),
-  ('🇿🇦', '+27'),
+/// Dial codes offered by the picker: ISO country code and dial code, shown
+/// as "GH +233" (design 2.2), so the list needs no translated names.
+const dialCodes = [
+  ('GH', '+233'),
+  ('NG', '+234'),
+  ('CI', '+225'),
+  ('TG', '+228'),
+  ('GB', '+44'),
+  ('US', '+1'),
+  ('DE', '+49'),
+  ('FR', '+33'),
+  ('ES', '+34'),
+  ('PT', '+351'),
+  ('NL', '+31'),
+  ('IT', '+39'),
+  ('IN', '+91'),
+  ('ZA', '+27'),
 ];
 
-/// Phone (design/10) and email (design/12) sign-in entry.
+final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$');
+
+/// Phone (design 2.2) and email (design 2.3) entry.
 class SignInIdentifierScreen extends ConsumerStatefulWidget {
   const SignInIdentifierScreen({super.key, required this.isPhone});
 
@@ -43,9 +45,15 @@ class _SignInIdentifierScreenState
     extends ConsumerState<SignInIdentifierScreen> {
   final _field = TextEditingController();
   String _dialCode = '+233';
-  String _flag = '🇬🇭';
+  String _country = 'GH';
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _field.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
@@ -53,19 +61,23 @@ class _SignInIdentifierScreenState
     super.dispose();
   }
 
+  String get _digits => _field.text.replaceAll(RegExp(r'[^0-9]'), '');
+
+  /// The button wakes up once the input is complete (design 2.3).
+  bool get _complete => widget.isPhone
+      ? _digits.length >= 7
+      : _emailPattern.hasMatch(_field.text.trim());
+
   String get _identifier {
     final raw = _field.text.trim();
     if (!widget.isPhone) return raw;
-    final national = raw.replaceAll(RegExp(r'[^0-9]'), '');
     // Drop a leading trunk zero: 020 123 4567 -> +233201234567.
-    final trimmed = national.startsWith('0')
-        ? national.substring(1)
-        : national;
-    return '$_dialCode$trimmed';
+    final national = _digits.startsWith('0') ? _digits.substring(1) : _digits;
+    return '$_dialCode$national';
   }
 
   Future<void> _sendCode() async {
-    if (_field.text.trim().isEmpty) return;
+    if (!_complete || _busy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -76,14 +88,16 @@ class _SignInIdentifierScreenState
           .requestCode(_identifier);
       if (!mounted) return;
       final Widget next = switch (result.status) {
-        'not_found' => const RecordNotFoundScreen(),
+        // email_required: the server refused a phone number (email only).
+        'not_found' || 'email_required' => RecordNotFoundScreen(
+            // Shown back as the reader typed it.
+            identifier: _field.text.trim()),
         'pending' => ApprovalPendingScreen(
             identifier: _identifier, isPhone: widget.isPhone),
         _ => VerifyCodeScreen(
             identifier: _identifier,
             isPhone: widget.isPhone,
-            maskedDestination: result.maskedDestination,
-            retryAfter: result.retryAfter,
+            result: result,
           ),
       };
       await Navigator.of(context)
@@ -98,181 +112,182 @@ class _SignInIdentifierScreenState
   }
 
   Future<void> _pickDialCode() async {
-    final picked = await showModalBottomSheet<(String, String)>(
+    final picked = await showJcfSheet<(String, String)>(
       context: context,
-      showDragHandle: true,
-      builder: (_) => ListView(
-        children: [
-          for (final (flag, code) in _dialCodes)
-            ListTile(
-              leading: Text(flag, style: const TextStyle(fontSize: 26)),
-              title: Text(code,
-                  style: const TextStyle(
-                    color: JcfColors.inkOnLight,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 18,
-                  )),
-              trailing: code == _dialCode
-                  ? const Icon(Icons.check, color: JcfColors.skyPrimary)
-                  : null,
-              onTap: () => Navigator.pop(context, (flag, code)),
-            ),
-        ],
+      builder: (sheetContext) => ConstrainedBox(
+        constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.6),
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final (country, code) in dialCodes)
+              JcfListRow(
+                title: '$country $code',
+                trailing: code == _dialCode
+                    ? const Icon(Icons.check_rounded, color: JcfColors.blue600)
+                    : null,
+                onTap: () => Navigator.pop(sheetContext, (country, code)),
+              ),
+          ],
+        ),
       ),
     );
     if (picked != null) {
       setState(() {
-        _flag = picked.$1;
+        _country = picked.$1;
         _dialCode = picked.$2;
       });
     }
   }
 
-  InputDecoration _fieldDecoration(String hint, {Widget? prefixIcon}) =>
-      InputDecoration(
-        hintText: hint,
-        hintStyle: const TextStyle(color: Color(0xFF9AA7C7)),
-        prefixIcon: prefixIcon,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding:
-            const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: Color(0xFFC6D6F2)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide:
-              const BorderSide(color: JcfColors.skyPrimary, width: 1.6),
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     final isPhone = widget.isPhone;
-    return Scaffold(
-      backgroundColor: JcfColors.skySurface,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AuthHeader(
-                title: isPhone ? t.signInWithPhone : t.signInWithEmail,
-                subtitle: t.oneTimeCodeSub,
-              ),
-              const SizedBox(height: 26),
-              if (isPhone)
-                Row(
-                  children: [
-                    // Country dial-code selector.
-                    Material(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: _pickDialCode,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 15),
-                          child: Row(
-                            children: [
-                              Text(_flag,
-                                  style: const TextStyle(fontSize: 22)),
-                              const SizedBox(width: 8),
-                              Text(_dialCode,
-                                  style: const TextStyle(
-                                    color: JcfColors.inkOnLight,
-                                    fontFamily: JcfTypography.bodyFamily,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                  )),
-                              const Icon(Icons.keyboard_arrow_down,
-                                  color: JcfColors.inkOnLight),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _field,
-                        keyboardType: TextInputType.phone,
-                        decoration: _fieldDecoration(t.phoneNumber),
-                      ),
-                    ),
-                  ],
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFFC6D6F2)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        t.emailAddress,
-                        style: const TextStyle(
-                          color: Color(0xFF54689B),
-                          fontFamily: JcfTypography.bodyFamily,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      TextField(
-                        controller: _field,
-                        keyboardType: TextInputType.emailAddress,
-                        autocorrect: false,
-                        decoration: const InputDecoration(
-                          hintText: 'name@example.com',
-                          hintStyle: TextStyle(color: Color(0xFF9AA7C7)),
-                          icon: Icon(Icons.mail_outline_rounded,
-                              color: JcfColors.skyPrimary),
-                          border: InputBorder.none,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(_error!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Color(0xFFC0392B))),
-              ],
-              const SizedBox(height: 22),
-              AuthPrimaryButton(
-                  label: t.sendCode, busy: _busy, onPressed: _sendCode),
-              const SizedBox(height: 10),
-              AuthLink(
-                label: isPhone ? t.useEmailInstead : t.usePhoneInstead,
-                onPressed: () => context.pushReplacement(
-                    isPhone ? '/login/email' : '/login/phone'),
-              ),
-              const SizedBox(height: 40),
-              Text(
-                isPhone ? t.phoneMatchNote : t.emailMatchNote,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF7C8DB5),
-                  fontFamily: JcfTypography.bodyFamily,
-                  fontSize: 14.5,
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
+    final typedBadEmail =
+        !isPhone && _field.text.trim().isNotEmpty && !_complete;
+
+    return AuthScaffold(
+      smallLogo: true,
+      centered: false,
+      body: [
+        const SizedBox(height: 24),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: JcfIconTile(
+            icon: isPhone ? Icons.phone_rounded : Icons.mail_rounded,
+            size: 56,
+            solid: true,
           ),
         ),
-      ),
+        const SizedBox(height: 16),
+        Semantics(
+          header: true,
+          child: Text(isPhone ? t.signInWithPhone : t.signInWithEmail,
+              style: JcfText.h1),
+        ),
+        const SizedBox(height: 10),
+        Text(isPhone ? t.signInPhoneSub : t.signInEmailSub,
+            style: JcfText.body),
+        const SizedBox(height: 26),
+        JcfTextField(
+          label: isPhone ? t.phoneNumber : t.emailAddress,
+          controller: _field,
+          hint: isPhone ? '24 412 3824' : 'name@example.com',
+          keyboardType:
+              isPhone ? TextInputType.phone : TextInputType.emailAddress,
+          textInputAction: TextInputAction.send,
+          onSubmitted: (_) => _sendCode(),
+          autofillHints: [
+            isPhone
+                ? AutofillHints.telephoneNumberNational
+                : AutofillHints.email
+          ],
+          prefix: isPhone
+              ? _DialCodeButton(
+                  country: _country,
+                  dialCode: _dialCode,
+                  onTap: _pickDialCode,
+                )
+              : const Icon(Icons.mail_outline_rounded,
+                  color: JcfColors.blue600),
+        ),
+        const SizedBox(height: 8),
+        Semantics(
+          liveRegion: typedBadEmail,
+          child: Text(
+            isPhone ? t.phoneLocalFormatHint : t.emailInvalidHint,
+            style: JcfText.meta.copyWith(
+                color: typedBadEmail ? JcfColors.warnInk : JcfColors.ink400),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 14),
+          JcfNote(
+            tone: JcfTone.rose,
+            icon: Icons.error_outline_rounded,
+            child: Text(_error!),
+          ),
+        ],
+      ],
+      actions: [
+        JcfButton(
+          label: t.sendCode,
+          loading: _busy,
+          onPressed: _complete ? _sendCode : null,
+        ),
+        // Email only: no "use phone instead". The phone variant, kept for
+        // when phone sign-in returns, offers the switch to email.
+        if (isPhone) ...[
+          const SizedBox(height: 6),
+          JcfButton(
+            label: t.useEmailInstead,
+            variant: JcfButtonVariant.ghost,
+            onPressed: () => context.pushReplacement('/login'),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.lock_outline_rounded,
+                size: 14, color: JcfColors.ink400),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                isPhone ? t.phonePrivacyNote : t.emailPrivacyNote,
+                textAlign: TextAlign.center,
+                style: JcfText.meta,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
+}
+
+/// "GH +233 ▾" inside the phone field, with a divider before the number.
+class _DialCodeButton extends StatelessWidget {
+  const _DialCodeButton({
+    required this.country,
+    required this.dialCode,
+    required this.onTap,
+  });
+
+  final String country;
+  final String dialCode;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: '$country $dialCode',
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(JcfRadii.md),
+          child: Container(
+            height: JcfSpacing.minTap,
+            margin: const EdgeInsetsDirectional.only(start: 6, end: 10),
+            padding: const EdgeInsetsDirectional.only(start: 8, end: 10),
+            decoration: const BoxDecoration(
+              border: BorderDirectional(
+                  end: BorderSide(color: JcfColors.line)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('$country $dialCode',
+                    style: JcfText.body.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: JcfColors.ink900)),
+                const SizedBox(width: 4),
+                const Icon(Icons.keyboard_arrow_down_rounded,
+                    size: 20, color: JcfColors.ink900),
+              ],
+            ),
+          ),
+        ),
+      );
 }

@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:jcf_ui/jcf_ui.dart';
 
 import 'package:jcf_mobile/features/inspiration/inspiration_repository.dart';
+import 'package:jcf_mobile/features/practice/practice_repository.dart';
 import 'package:jcf_mobile/features/home/student_home_repository.dart';
 import 'package:jcf_mobile/features/home/student_home_screen.dart';
 import 'package:jcf_mobile/features/home/student_home_widgets.dart';
@@ -30,6 +31,7 @@ StudentHomePayload payload({
   List<StudentUpdate> updates = const [],
   List<StudentQuickAction> quickActions = const [],
   int unread = 0,
+  StudentNextStep? nextStep,
 }) =>
     StudentHomePayload(
       summary: StudentSummary(
@@ -59,6 +61,7 @@ StudentHomePayload payload({
       nextLiveClass: liveClass,
       nextMilestone: milestone,
       mentor: mentor,
+      nextStep: nextStep,
     );
 
 ProgramEnrolment enrolment({
@@ -80,7 +83,13 @@ ProgramEnrolment enrolment({
       destination: StudentDestination.program,
     );
 
-CourseProgress course({bool started = true, bool accessGranted = true}) =>
+CourseProgress course({
+  bool started = true,
+  bool accessGranted = true,
+  int? lessonNumber,
+  int? levelNumber,
+  String levelTitle = '',
+}) =>
     CourseProgress(
       courseTitle: 'Foundations Curriculum',
       moduleTitle: 'Module 2',
@@ -92,6 +101,28 @@ CourseProgress course({bool started = true, bool accessGranted = true}) =>
       destination: StudentDestination.lesson,
       lessonId: 'the-observing-mind',
       remainingSeconds: 1800,
+      lessonNumber: lessonNumber,
+      totalLessons: 10,
+      levelNumber: levelNumber,
+      levelTitle: levelTitle,
+    );
+
+PracticeSummary practiceSummary({int streak = 7}) => PracticeSummary(
+      streakDays: streak,
+      week: const [],
+      weekTotal: 0,
+      weekDaysDone: 0,
+      weeklyGoal: 7,
+      goalPercent: 0,
+      doneToday: false,
+      todaysPractice: const Practice(
+        id: 1,
+        title: 'Balanced-State Practice',
+        description: '',
+        category: 'breath',
+        minutes: 20,
+      ),
+      practices: const [],
     );
 
 PracticeAssignment assignment({
@@ -139,7 +170,10 @@ void useTallPhone(WidgetTester tester, {double width = 390}) {
 }
 
 Widget harness(StudentHomePayload? data,
-    {Object? error, Locale locale = const Locale('en'), double textScale = 1}) {
+    {Object? error,
+    Locale locale = const Locale('en'),
+    double textScale = 1,
+    PracticeSummary? practice}) {
   final router = GoRouter(routes: [
     GoRoute(
       path: '/',
@@ -152,6 +186,8 @@ Widget harness(StudentHomePayload? data,
       '/lessons', '/practice', '/learning', '/activities', '/announcements',
       '/programs', '/more', '/search', '/profile', '/notifications',
       '/appointments',
+        '/consultations',
+        '/guidance', '/lessons/:slug', '/practice/journey',
     ])
       GoRoute(path: path, builder: (_, _) => const Placeholder()),
   ]);
@@ -163,6 +199,7 @@ Widget harness(StudentHomePayload? data,
           : data == null
               ? Completer<StudentHomePayload>().future
               : Future.value(data)),
+      practiceSummaryProvider.overrideWith((ref) async => practice),
     ],
     child: MaterialApp.router(
       routerConfig: router,
@@ -232,12 +269,16 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    expect(find.text('JCF Student'), findsOneWidget);
-    expect(find.text('MY PROGRAM'), findsOneWidget);
-    expect(find.text('InnerSpace Foundations'), findsOneWidget);
-    expect(find.text('Cohort 3  ·  2026'), findsOneWidget);
-    expect(find.text("Today's Learning"), findsOneWidget);
-    expect(find.text('The Observing Mind'), findsOneWidget);
+    expect(find.text('Student'), findsOneWidget);
+    expect(find.byTooltip('Notifications, 2 unread'), findsOneWidget);
+    expect(find.text('Welcome back,'), findsOneWidget);
+    expect(find.text('Kwame'), findsOneWidget);
+    // No levels authored: the hero names the course under the programme.
+    expect(find.text('INNERSPACE FOUNDATIONS'), findsOneWidget);
+    expect(find.text('Foundations Curriculum'), findsOneWidget);
+    expect(find.text('Module 2 · The Observing Mind'), findsOneWidget);
+    // The section heading, and the quick action of the same name.
+    expect(find.text('Assignments'), findsNWidgets(2));
     expect(find.text('Morning Stillness'), findsOneWidget);
     expect(find.text('Module 3 Live'), findsOneWidget);
     expect(find.text('4 of 10 lessons'), findsOneWidget);
@@ -337,6 +378,178 @@ void main() {
     expect(find.text('Continue Lesson'), findsOneWidget);
   });
 
+  testWidgets('the hero shows the level and the lesson number (4.3)',
+      (tester) async {
+    useTallPhone(tester);
+    await tester.pumpWidget(harness(payload(
+      primary: enrolment(percent: 68),
+      active: [enrolment(percent: 68)],
+      course: course(
+          lessonNumber: 4, levelNumber: 2, levelTitle: 'Awareness & Balance'),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('INNERSPACE FOUNDATIONS'), findsOneWidget);
+    expect(find.text('Level 2'), findsOneWidget);
+    expect(find.text('Awareness & Balance'), findsOneWidget);
+    expect(find.text('68%'), findsOneWidget);
+    expect(find.text('Continue Lesson 4'), findsOneWidget);
+    await tester.tap(find.text('Continue Lesson 4'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Placeholder), findsOneWidget);
+  });
+
+  testWidgets('the hero level opens the journey map (6.11)', (tester) async {
+    useTallPhone(tester);
+    await tester.pumpWidget(harness(payload(
+      primary: enrolment(percent: 68),
+      course: course(
+          lessonNumber: 4, levelNumber: 2, levelTitle: 'Awareness & Balance'),
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Level 2'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Placeholder), findsOneWidget);
+  });
+
+  testWidgets('a course without levels has no journey link', (tester) async {
+    useTallPhone(tester);
+    await tester.pumpWidget(harness(payload(
+      primary: enrolment(percent: 10),
+      course: course(lessonNumber: 1),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('student-hero-journey')), findsNothing);
+  });
+
+  testWidgets("today's practice comes from the practice summary",
+      (tester) async {
+    useTallPhone(tester);
+    await tester.pumpWidget(harness(payload(primary: enrolment()),
+        practice: practiceSummary()));
+    await tester.pumpAndSettle();
+    expect(find.text("Today's practice"), findsOneWidget);
+    expect(find.text('7-day streak'), findsOneWidget);
+    expect(find.text('Balanced-State Practice'), findsOneWidget);
+    expect(find.text('20 min'), findsOneWidget);
+    expect(find.text('Start'), findsOneWidget);
+  });
+
+  testWidgets("no suggested practice hides today's practice",
+      (tester) async {
+    useTallPhone(tester);
+    await tester.pumpWidget(harness(payload(primary: enrolment())));
+    await tester.pumpAndSettle();
+    expect(find.text("Today's practice"), findsNothing);
+  });
+
+  testWidgets('the locked next step names the level that opens it',
+      (tester) async {
+    useTallPhone(tester);
+    await tester.pumpWidget(harness(payload(
+      primary: enrolment(),
+      nextStep: const StudentNextStep(
+        lessonId: 'emotional-resilience',
+        lessonTitle: 'Emotional Resilience',
+        lessonNumber: 3,
+        requiresLessonTitle: 'Balance in Practice',
+        requiresLevel: 2,
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('NEXT STEP'), findsOneWidget);
+    expect(find.text('Lesson 3: Emotional Resilience'), findsOneWidget);
+    expect(find.text('Complete Level 2 to unlock'), findsOneWidget);
+  });
+
+  testWidgets('a next step mid-level names the lesson that opens it',
+      (tester) async {
+    useTallPhone(tester);
+    await tester.pumpWidget(harness(payload(
+      primary: enrolment(),
+      nextStep: const StudentNextStep(
+        lessonId: 'emotional-resilience',
+        lessonTitle: 'Emotional Resilience',
+        lessonNumber: 3,
+        requiresLessonTitle: 'Balance in Practice',
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Complete Balance in Practice to unlock'),
+        findsOneWidget);
+  });
+
+  testWidgets('the design blocks come in order: hero, practice, next step',
+      (tester) async {
+    useTallPhone(tester);
+    await tester.pumpWidget(harness(
+      payload(
+        primary: enrolment(),
+        course: course(lessonNumber: 4),
+        nextStep: const StudentNextStep(
+          lessonId: 'x',
+          lessonTitle: 'Emotional Resilience',
+          lessonNumber: 3,
+          requiresLessonTitle: 'y',
+          requiresLevel: 2,
+        ),
+        liveClass:
+            liveClass(startsAt: DateTime.now().add(const Duration(days: 2))),
+      ),
+      practice: practiceSummary(),
+    ));
+    await tester.pumpAndSettle();
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    final hero = top(find.byType(StudentProgramHero));
+    final practice = top(find.byType(StudentTodaysPracticeCard));
+    final next = top(find.byType(StudentNextStepCard));
+    final live = top(find.byType(StudentLiveClassCard));
+    expect(hero < practice && practice < next && next < live, isTrue);
+  });
+
+  testWidgets('no overflow at 320×568 with large text', (tester) async {
+    tester.view.physicalSize = const Size(320 * 3, 568 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(harness(
+      payload(
+        primary: enrolment(),
+        active: [enrolment(), enrolment(title: 'Second Programme')],
+        course: course(
+            lessonNumber: 4, levelNumber: 2, levelTitle: 'Awareness & Balance'),
+        practices: [assignment(), assignment(title: 'Evening Reflection')],
+        nextStep: const StudentNextStep(
+          lessonId: 'x',
+          lessonTitle: 'Emotional Resilience',
+          lessonNumber: 3,
+          requiresLessonTitle: 'y',
+          requiresLevel: 2,
+        ),
+        liveClass:
+            liveClass(startsAt: DateTime.now().add(const Duration(days: 2))),
+        unread: 120,
+        inspirations: [
+          Inspiration(
+            id: 1,
+            date: DateTime(2026, 10, 4),
+            quote: 'Freedom begins with awareness.',
+            author: 'Dr. Baffour Jan',
+            reflection: '',
+          ),
+        ],
+      ),
+      practice: practiceSummary(),
+      textScale: 1.6,
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    for (var i = 0; i < 20; i++) {
+      await tester.drag(
+          find.byType(CustomScrollView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('an overdue assignment is labelled and gets Complete Now',
       (tester) async {
     useTallPhone(tester);
@@ -359,7 +572,7 @@ void main() {
     await tester.pumpWidget(harness(payload(primary: enrolment())));
     await tester.pumpAndSettle();
     // The section is hidden entirely when there is nothing to do.
-    expect(find.text("Today's Learning"), findsNothing);
+    expect(find.text('Assignments'), findsNothing);
   });
 
   testWidgets('a class in progress is live and joinable', (tester) async {
@@ -511,12 +724,14 @@ void main() {
   testWidgets('French locale localizes the sections', (tester) async {
     useTallPhone(tester);
     await tester.pumpWidget(harness(
-      payload(primary: enrolment(), course: course()),
+      payload(primary: enrolment(), course: course(lessonNumber: 4)),
       locale: const Locale('fr'),
+      practice: practiceSummary(),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Apprentissage du jour'), findsOneWidget);
-    expect(find.text('Continuer le programme'), findsOneWidget);
+    expect(find.text('Pratique du jour'), findsOneWidget);
+    expect(find.text('Continuer la leçon 4'), findsOneWidget);
+    expect(find.text('Étudiant'), findsOneWidget);
   });
 
   testWidgets('renders at large text scale without overflow',

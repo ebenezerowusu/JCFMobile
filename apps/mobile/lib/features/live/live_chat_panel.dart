@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -10,10 +11,6 @@ import 'package:jcf_ui/jcf_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import 'live_models.dart';
-
-const _sub = Color(0xFF667085);
-const _ink = Color(0xFF172033);
-const _divider = Color(0xFFE4E7EC);
 
 /// Keep memory bounded during a long session.
 const _maxRetained = 200;
@@ -24,8 +21,7 @@ const _maxRetained = 200;
 /// a cursor. Everything above [_LiveChatTransport] is transport-agnostic —
 /// swapping in a Channels consumer means replacing this one class.
 class LiveChatPanel extends ConsumerStatefulWidget {
-  const LiveChatPanel(
-      {super.key, required this.eventId, required this.config});
+  const LiveChatPanel({super.key, required this.eventId, required this.config});
 
   final int eventId;
   final LiveChatConfig config;
@@ -45,6 +41,11 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
   bool _sending = false;
   DateTime? _lastSentAt;
 
+  /// Seconds left before slow mode lets this member post again (design
+  /// 9.7 shows it on the send button); ticks only while waiting.
+  int _slowWait = 0;
+  Timer? _slowTick;
+
   @override
   void initState() {
     super.initState();
@@ -52,13 +53,16 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
       _refresh();
       // Chat connects independently of playback.
       _poll = Timer.periodic(
-          const Duration(seconds: 5), (_) => _refresh(incremental: true));
+        const Duration(seconds: 5),
+        (_) => _refresh(incremental: true),
+      );
     }
   }
 
   @override
   void dispose() {
     _poll?.cancel();
+    _slowTick?.cancel();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -81,8 +85,9 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
             ..addAll(page.messages);
         }
         // Drop a pending copy once the server returns the real message.
-        _messages.removeWhere((m) => m.pending &&
-            page.messages.any((s) => s.text == m.text));
+        _messages.removeWhere(
+          (m) => m.pending && page.messages.any((s) => s.text == m.text),
+        );
         if (_messages.length > _maxRetained) {
           _messages.removeRange(0, _messages.length - _maxRetained);
         }
@@ -115,11 +120,15 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
     if (text.isEmpty || _sending) return;
 
     if (!ref.read(isLoggedInProvider)) {
-      messenger.showSnackBar(SnackBar(
-        content: Text(t.signInToParticipate),
-        action: SnackBarAction(
-            label: t.signIn, onPressed: () => context.push('/login')),
-      ));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(t.signInToParticipate),
+          action: SnackBarAction(
+            label: t.signIn,
+            onPressed: () => context.push('/login'),
+          ),
+        ),
+      );
       return;
     }
 
@@ -128,8 +137,9 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
     if (_lastSentAt != null && slow > Duration.zero) {
       final waited = DateTime.now().difference(_lastSentAt!);
       if (waited < slow) {
-        messenger.showSnackBar(SnackBar(
-            content: Text(t.slowModeOn((slow - waited).inSeconds + 1))));
+        messenger.showSnackBar(
+          SnackBar(content: Text(t.slowModeOn((slow - waited).inSeconds + 1))),
+        );
         return;
       }
     }
@@ -152,8 +162,9 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
     _scrollToEnd();
 
     try {
-      final sent =
-          await ref.read(liveRepositoryProvider).send(widget.eventId, text);
+      final sent = await ref
+          .read(liveRepositoryProvider)
+          .send(widget.eventId, text);
       if (!mounted) return;
       setState(() {
         final index = _messages.indexOf(optimistic);
@@ -161,6 +172,7 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
         _cursor = sent.id > (_cursor ?? 0) ? sent.id : _cursor;
         _lastSentAt = DateTime.now();
       });
+      _startSlowWait(widget.config.slowModeSeconds);
     } on DioException catch (error) {
       if (!mounted) return;
       final retry = error.response?.data is Map
@@ -181,9 +193,11 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
           );
         }
       });
-      messenger.showSnackBar(SnackBar(
-        content: Text(retry is int ? t.slowModeOn(retry) : t.genericError),
-      ));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(retry is int ? t.slowModeOn(retry) : t.genericError),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -215,6 +229,24 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
     }
   }
 
+  void _startSlowWait(int seconds) {
+    _slowTick?.cancel();
+    if (seconds <= 0) return;
+    setState(() => _slowWait = seconds);
+    _slowTick = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) return timer.cancel();
+      setState(() => _slowWait = _slowWait > 0 ? _slowWait - 1 : 0);
+      if (_slowWait == 0) timer.cancel();
+    });
+  }
+
+  Future<void> _copy(LiveChatMessage message) async {
+    final t = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    await Clipboard.setData(ClipboardData(text: message.text));
+    messenger.showSnackBar(SnackBar(content: Text(t.liveChatCopied)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
@@ -232,24 +264,41 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
         if (_pinned case final pinned?)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            color: const Color(0xFFEAF2FF),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            color: JcfColors.sky50,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.push_pin_rounded,
-                    size: 15, color: JcfColors.skyPrimary),
+                const Icon(
+                  Icons.push_pin_rounded,
+                  size: 15,
+                  color: JcfColors.blue600,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    pinned.text,
-                    style: const TextStyle(
-                      color: _ink,
-                      fontFamily: JcfTypography.bodyFamily,
-                      fontSize: 13,
-                      height: 1.35,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (pinned.displayName.isNotEmpty)
+                        Text(
+                          pinned.displayName,
+                          style: JcfText.small.copyWith(
+                            color: JcfColors.ink900,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      if (pinned.role != 'participant')
+                        JcfBadge(label: t.liveChatHost, tone: JcfTone.blue),
+                      Text(
+                        pinned.text,
+                        style: JcfText.small.copyWith(
+                          color: JcfColors.ink900,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -258,93 +307,199 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
         Expanded(
           child: _messages.isEmpty
               ? Center(
-                  child: Text(
-                    t.joinTheConversation,
-                    style: const TextStyle(
-                      color: _sub,
-                      fontFamily: JcfTypography.bodyFamily,
-                      fontSize: 13.5,
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      t.joinTheConversation,
+                      textAlign: TextAlign.center,
+                      style: JcfText.small,
                     ),
                   ),
                 )
               : ListView.builder(
                   controller: _scroll,
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
                   itemCount: _messages.length,
                   itemBuilder: (context, i) => _MessageTile(
                     message: _messages[i],
+                    onCopy: () => _copy(_messages[i]),
                     onReport: () => _report(_messages[i]),
                     onBlock: () => _block(_messages[i]),
                   ),
                 ),
         ),
-        const Divider(height: 1, color: _divider),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: widget.config.readOnly
-                ? Text(
-                    t.chatReadOnly,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: _sub,
-                      fontFamily: JcfTypography.bodyFamily,
-                      fontSize: 13,
-                    ),
-                  )
-                : Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _input,
-                          maxLength: widget.config.maxMessageLength,
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: (_) => _send(),
-                          decoration: InputDecoration(
-                            hintText: loggedIn
-                                ? t.joinTheConversation
-                                : t.signInToParticipate,
-                            counterText: '',
-                            isDense: true,
-                            filled: true,
-                            fillColor: const Color(0xFFF8F8F5),
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 12),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(22),
-                              borderSide: BorderSide.none,
+        // Slow mode is announced, never silently enforced (design 9.7).
+        if (widget.config.slowModeSeconds > 0 && !widget.config.readOnly)
+          Semantics(
+            liveRegion: true,
+            child: Container(
+              key: const ValueKey('live-chat-slow-mode'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              color: JcfColors.orange50,
+              child: Text(
+                t.liveChatSlowModeBanner(widget.config.slowModeSeconds),
+                style: JcfText.small.copyWith(color: JcfColors.warnInk),
+              ),
+            ),
+          ),
+        DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: JcfColors.sky100)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+              child: widget.config.readOnly
+                  ? Text(
+                      t.chatReadOnly,
+                      textAlign: TextAlign.center,
+                      style: JcfText.small,
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _input,
+                            maxLength: widget.config.maxMessageLength,
+                            textInputAction: TextInputAction.send,
+                            onSubmitted: (_) => _send(),
+                            style: JcfText.body.copyWith(
+                              color: JcfColors.ink900,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: loggedIn
+                                  ? t.liveChatHint
+                                  : t.signInToParticipate,
+                              hintStyle: JcfText.body.copyWith(
+                                color: JcfColors.ink400,
+                              ),
+                              counterText: '',
+                              isDense: true,
+                              filled: true,
+                              fillColor: JcfColors.white,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 13,
+                              ),
+                              enabledBorder: _pill(JcfColors.line),
+                              border: _pill(JcfColors.line),
+                              focusedBorder: _pill(JcfColors.blue600),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Semantics(
-                        button: true,
-                        label: t.shareLabel,
-                        child: IconButton.filled(
-                          onPressed: _sending ? null : _send,
-                          icon: const Icon(Icons.send_rounded, size: 18),
-                          style: IconButton.styleFrom(
-                            backgroundColor: JcfColors.skyPrimary,
-                            minimumSize: const Size(48, 48),
-                          ),
+                        const SizedBox(width: 6),
+                        _SendButton(
+                          label: _slowWait > 0
+                              ? t.liveChatSendIn(_slowWait)
+                              : t.sendMessage,
+                          wait: _slowWait,
+                          onPressed: _sending || _slowWait > 0 ? null : _send,
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ],
     );
   }
+
+  static OutlineInputBorder _pill(Color color) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(JcfRadii.pill),
+    borderSide: BorderSide(color: color, width: 1.5),
+  );
+}
+
+/// The round blue send button, labelled for screen readers.
+class _SendButton extends StatelessWidget {
+  const _SendButton({
+    required this.label,
+    required this.onPressed,
+    this.wait = 0,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  /// Seconds of slow mode left; shown in place of the icon.
+  final int wait;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: label,
+    child: Semantics(
+      button: true,
+      enabled: onPressed != null,
+      label: label,
+      excludeSemantics: true,
+      child: SizedBox(
+        width: JcfSpacing.minTap,
+        height: JcfSpacing.minTap,
+        child: Center(
+          child: Material(
+            key: const ValueKey('live-chat-send'),
+            color: wait > 0 ? JcfColors.sky300 : JcfColors.blue600,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onPressed,
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Center(
+                  child: wait > 0
+                      ? Text(
+                          '${wait}s',
+                          textScaler: TextScaler.noScaling,
+                          style: JcfText.small.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.send_rounded,
+                          size: 20,
+                          color: Colors.white,
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Avatar colours for chat participants: a small palette, chosen by the
+/// name so a person keeps the same colour through a session.
+const _avatarTones = [
+  JcfTone.blue,
+  JcfTone.green,
+  JcfTone.purple,
+  JcfTone.orange,
+];
+
+JcfTone avatarToneFor(String name) {
+  var hash = 0;
+  for (final unit in name.codeUnits) {
+    hash = (hash * 31 + unit) & 0x7fffffff;
+  }
+  return _avatarTones[hash % _avatarTones.length];
 }
 
 class _MessageTile extends StatelessWidget {
-  const _MessageTile(
-      {required this.message, required this.onReport, required this.onBlock});
+  const _MessageTile({
+    required this.message,
+    required this.onCopy,
+    required this.onReport,
+    required this.onBlock,
+  });
 
   final LiveChatMessage message;
+  final VoidCallback onCopy;
   final VoidCallback onReport;
   final VoidCallback onBlock;
 
@@ -354,18 +509,14 @@ class _MessageTile extends StatelessWidget {
     final locale = Localizations.localeOf(context).toString();
     final isStaff =
         message.role == 'moderator' || message.role == 'facilitator';
+    final tone = avatarToneFor(message.displayName);
 
     if (message.deleted) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Text(
           '— ${t.messageReported}',
-          style: const TextStyle(
-            color: _sub,
-            fontFamily: JcfTypography.bodyFamily,
-            fontSize: 12,
-            fontStyle: FontStyle.italic,
-          ),
+          style: JcfText.meta.copyWith(fontStyle: FontStyle.italic),
         ),
       );
     }
@@ -377,19 +528,21 @@ class _MessageTile extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            CircleAvatar(
-              radius: 14,
-              backgroundColor:
-                  isStaff ? JcfColors.skyPrimary : const Color(0xFFEAF2FF),
+            Container(
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: isStaff ? JcfColors.blue600 : tone.surface,
+                shape: BoxShape.circle,
+              ),
               child: Text(
                 message.displayName.isEmpty
                     ? '·'
                     : message.displayName.characters.first.toUpperCase(),
-                style: TextStyle(
-                  color: isStaff ? Colors.white : JcfColors.skyPrimary,
-                  fontFamily: JcfTypography.bodyFamily,
-                  fontSize: 12,
+                style: JcfText.small.copyWith(
                   fontWeight: FontWeight.w800,
+                  color: isStaff ? Colors.white : tone.ink,
                 ),
               ),
             ),
@@ -398,80 +551,67 @@ class _MessageTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Flexible(
-                        child: Text(
-                          message.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: _ink,
-                            fontFamily: JcfTypography.bodyFamily,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                          ),
+                      Text(
+                        message.displayName,
+                        style: JcfText.small.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: JcfColors.ink900,
                         ),
                       ),
-                      if (isStaff) ...[
-                        const SizedBox(width: 5),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEAF2FF),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            message.role.toUpperCase(),
-                            style: const TextStyle(
-                              color: JcfColors.skyPrimary,
-                              fontFamily: JcfTypography.bodyFamily,
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w800,
-                            ),
+                      if (isStaff)
+                        Text(
+                          message.role.toUpperCase(),
+                          style: JcfText.eyebrow.copyWith(
+                            fontSize: 9,
+                            letterSpacing: 1,
                           ),
                         ),
-                      ],
-                      const SizedBox(width: 6),
                       Text(
                         DateFormat.jm(locale).format(message.createdAt),
-                        style: const TextStyle(
-                            color: _sub,
-                            fontFamily: JcfTypography.bodyFamily,
-                            fontSize: 10.5),
+                        style: JcfText.meta,
                       ),
-                      if (message.failed) ...[
-                        const SizedBox(width: 6),
-                        const Icon(Icons.error_outline_rounded,
-                            size: 12, color: Color(0xFFF04438)),
-                      ],
+                      if (message.failed)
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          size: 13,
+                          color: JcfColors.rose,
+                        ),
                     ],
                   ),
                   const SizedBox(height: 2),
                   Text(
                     message.text,
-                    style: const TextStyle(
-                      color: _ink,
-                      fontFamily: JcfTypography.bodyFamily,
-                      fontSize: 13.5,
-                      height: 1.4,
-                    ),
+                    style: JcfText.small.copyWith(color: JcfColors.ink700),
                   ),
                 ],
               ),
             ),
             if (!message.pending)
               PopupMenuButton<String>(
-                icon: const Icon(Icons.more_horiz_rounded,
-                    size: 16, color: _sub),
-                onSelected: (value) =>
-                    value == 'report' ? onReport() : onBlock(),
+                tooltip: t.reportMessage,
+                icon: const Icon(
+                  Icons.more_horiz_rounded,
+                  size: 18,
+                  color: JcfColors.ink400,
+                ),
+                onSelected: (value) => switch (value) {
+                  'copy' => onCopy(),
+                  'report' => onReport(),
+                  _ => onBlock(),
+                },
                 itemBuilder: (context) => [
-                  PopupMenuItem(
-                      value: 'report', child: Text(t.reportMessage)),
+                  PopupMenuItem(value: 'copy', child: Text(t.liveChatCopy)),
                   if (message.contactId != null)
-                    PopupMenuItem(value: 'block', child: Text(t.blockUser)),
+                    PopupMenuItem(
+                      value: 'block',
+                      child: Text(t.liveChatHideFrom(message.displayName)),
+                    ),
+                  PopupMenuItem(value: 'report', child: Text(t.reportMessage)),
                 ],
               ),
           ],
@@ -491,27 +631,21 @@ class _Notice extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.forum_outlined, size: 30, color: _sub),
+            const Icon(Icons.forum_outlined, size: 30, color: JcfColors.ink400),
             const SizedBox(height: 12),
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: _sub,
-                fontFamily: JcfTypography.bodyFamily,
-                fontSize: 13.5,
-              ),
-            ),
+            Text(text, textAlign: TextAlign.center, style: JcfText.small),
             if (showSignIn) ...[
               const SizedBox(height: 12),
-              FilledButton(
+              JcfButton(
+                label: t.signIn,
+                size: JcfButtonSize.small,
+                expand: false,
                 onPressed: () => context.push('/login'),
-                child: Text(t.signIn),
               ),
             ],
           ],

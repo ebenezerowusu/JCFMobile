@@ -1,17 +1,51 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jcf_models/jcf_models.dart';
 
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import '../payments/payment_models.dart';
+import 'program_discover_models.dart';
+import 'registration_models.dart';
+import 'registration_services.dart';
+import 'registration_wizard_models.dart';
+
+/// The server's refusal code (`full`, `rooms_sold_out`, …) in [error], if
+/// it is one.
+String? refusalCode(Object error) {
+  if (error is RegistrationRefused) return error.code;
+  if (error is DioException) {
+    final data = error.response?.data;
+    if (data is Map && data['code'] is String) return data['code'] as String;
+  }
+  return null;
+}
 
 class ProgramsRepository {
   ProgramsRepository(this._dio);
   final Dio _dio;
 
-  Future<Paginated<Program>> list() async {
-    final res = await _dio.get<Map<String, dynamic>>('programs/');
+  /// `programs/` with the filters of [query] (7.1–7.5), soonest first.
+  Future<Paginated<Program>> list([
+    ProgramQuery query = const ProgramQuery(),
+    int page = 1,
+  ]) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      'programs/',
+      queryParameters: {...query.toParams(), if (page > 1) 'page': '$page'},
+    );
     return Paginated.fromJson(res.data!, Program.fromJson);
+  }
+
+  /// How many programmes [query] finds: "Show n programmes" (7.2, 7.4).
+  Future<int> count(ProgramQuery query) async => (await list(query)).count;
+
+  /// The types and cities the finder and filter sheet offer.
+  Future<ProgramFacets> facets() async {
+    final res = await _dio.get<Map<String, dynamic>>('programs/facets/');
+    return ProgramFacets.fromJson(res.data!);
   }
 
   Future<Program> detail(String slug) async {
@@ -19,47 +53,154 @@ class ProgramsRepository {
     return Program.fromJson(res.data!);
   }
 
+  /// The wizard's payload (7.8–7.16): answers, participants (with their
+  /// add-ons), tier and consent. Throws [RegistrationRefused] (`full`,
+  /// `rooms_sold_out`, `too_many_people`, `closed`, `not_open`,
+  /// `consent_required`, `invalid_options`) or [RegistrationInvalid].
   Future<({bool requiresPayment, Registration registration})> register(
-    String slug, {
-    required int quantity,
-    int? tierId,
-    Map<String, dynamic> answers = const {},
-  }) async {
-    final res = await _dio.post<Map<String, dynamic>>(
-      'programs/$slug/register/',
-      data: {
-        'quantity': quantity,
-        'accommodation_tier_id': ?tierId,
-        'answers': answers,
-      },
-    );
-    return (
-      requiresPayment: res.data!['requires_payment'] as bool? ?? false,
-      registration: Registration.fromJson(res.data!['registration'] as Map<String, dynamic>),
-    );
+    String slug,
+    Map<String, dynamic> payload,
+  ) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        'programs/$slug/register/',
+        data: payload,
+      );
+      return (
+        requiresPayment: res.data!['requires_payment'] as bool? ?? false,
+        registration: Registration.fromJson(
+          res.data!['registration'] as Map<String, dynamic>,
+        ),
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (data is Map && data['code'] == 'invalid') {
+        throw RegistrationInvalid.fromJson(data);
+      }
+      final code = refusalCode(e);
+      if (code != null) throw RegistrationRefused(code);
+      rethrow;
+    }
   }
 
-  Future<({String authorizationUrl, String reference})> initializePayment(
-      String reference) async {
+  /// The live cost summary (7.15): the server's own computation.
+  Future<Quote> quote(QuoteRequest request) async {
     final res = await _dio.post<Map<String, dynamic>>(
-      'registrations/$reference/initialize/',
+      'programs/${request.slug}/quote/',
+      data: request.toJson(),
     );
-    return (
-      authorizationUrl: res.data!['authorization_url'] as String,
-      reference: res.data!['reference'] as String,
+    return Quote.fromJson(res.data!);
+  }
+
+  /// The schedule by day (7.7).
+  Future<List<ScheduleDay>> schedule(String slug) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      'programs/$slug/schedule/',
     );
+    return scheduleFromJson(res.data!);
+  }
+
+  /// Join ([join] true) or leave a sold-out room type's waitlist (7.14).
+  Future<void> setWaitlist(
+    String slug,
+    int tierId, {
+    required bool join,
+    int people = 1,
+  }) async {
+    final path = 'programs/$slug/tiers/$tierId/waitlist/';
+    if (join) {
+      await _dio.post<Map<String, dynamic>>(path, data: {'people': people});
+    } else {
+      await _dio.delete<Map<String, dynamic>>(path);
+    }
+  }
+
+  /// Start a Paystack attempt (7.17, 7.18): [channel] opens the hosted
+  /// page on that method. Throws [RegistrationRefused] (`expired`,
+  /// `cancelled`, `confirmed`) or a network error.
+  Future<PaymentCheckout> initializePayment(
+    String reference, {
+    PaymentChannel? channel,
+  }) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        'registrations/$reference/initialize/',
+        data: {'channel': ?channel?.wire},
+      );
+      return PaymentCheckout(
+        authorizationUrl: res.data!['authorization_url'] as String,
+        reference: res.data!['reference'] as String,
+        callbackUrl: res.data!['callback_url'] as String? ?? '',
+      );
+    } on DioException catch (e) {
+      final code = refusalCode(e);
+      if (code != null) throw RegistrationRefused(code);
+      rethrow;
+    }
+  }
+
+  /// The payment as the server sees it (7.19); it may ask Paystack.
+  Future<PaymentStatus> paymentStatus(String reference) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      'registrations/$reference/status/',
+    );
+    return PaymentStatus.fromJson(res.data!);
   }
 
   Future<Registration> verify(String reference) async {
-    final res = await _dio.post<Map<String, dynamic>>(
-      'registrations/$reference/verify/',
-    );
-    return Registration.fromJson(res.data!['registration'] as Map<String, dynamic>);
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        'registrations/$reference/verify/',
+      );
+      return Registration.fromJson(
+        res.data!['registration'] as Map<String, dynamic>,
+      );
+    } on DioException catch (e) {
+      final code = refusalCode(e);
+      if (code != null) throw RegistrationRefused(code);
+      rethrow;
+    }
   }
 
-  Future<Paginated<Registration>> myRegistrations() async {
-    final res = await _dio.get<Map<String, dynamic>>('registrations/mine/');
-    return Paginated.fromJson(res.data!, Registration.fromJson);
+  /// 7.26 / 7.27: `when` is `upcoming` or `past`.
+  Future<MyRegistrationsPage> mine(String when) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      'registrations/mine/',
+      queryParameters: {'when': when},
+    );
+    return MyRegistrationsPage.fromJson(res.data!);
+  }
+
+  /// 7.28.
+  Future<RegistrationDetail> registration(String reference) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      'registrations/$reference/',
+    );
+    return RegistrationDetail.fromJson(res.data!);
+  }
+
+  /// Throws [RegistrationRefused] `contact_centre` once free cancellation
+  /// has ended (D-12).
+  Future<RegistrationDetail> cancel(String reference) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        'registrations/$reference/cancel/',
+      );
+      return RegistrationDetail.fromJson(res.data!);
+    } on DioException catch (e) {
+      final code = refusalCode(e);
+      if (code != null) throw RegistrationRefused(code);
+      rethrow;
+    }
+  }
+
+  /// 7.24: the receipt as PDF bytes.
+  Future<Uint8List> receiptPdf(String reference) async {
+    final res = await _dio.get<List<int>>(
+      'registrations/$reference/receipt.pdf',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(res.data!);
   }
 }
 
@@ -67,19 +208,78 @@ final programsRepositoryProvider = Provider<ProgramsRepository>(
   (ref) => ProgramsRepository(ref.watch(dioProvider)),
 );
 
-final programsListProvider = FutureProvider.autoDispose<Paginated<Program>>((ref) {
+final programsListProvider = FutureProvider.autoDispose<Paginated<Program>>((
+  ref,
+) {
   ref.watch(authControllerProvider);
   return ref.watch(programsRepositoryProvider).list();
 });
 
-final programDetailProvider =
-    FutureProvider.autoDispose.family<Program, String>((ref, slug) {
+/// One page-1 list for a query (7.5, and the home's sections).
+final programsQueryProvider = FutureProvider.autoDispose
+    .family<Paginated<Program>, ProgramQuery>((ref, query) {
+      ref.watch(authControllerProvider);
+      return ref.watch(programsRepositoryProvider).list(query);
+    });
+
+/// The home's hero (7.1): the featured programme, else null.
+final featuredProgramProvider = FutureProvider.autoDispose<Program?>((
+  ref,
+) async {
   ref.watch(authControllerProvider);
-  return ref.watch(programsRepositoryProvider).detail(slug);
+  final page = await ref
+      .watch(programsRepositoryProvider)
+      .list(const ProgramQuery(featured: true));
+  return page.results.firstOrNull;
 });
 
-final myRegistrationsProvider =
-    FutureProvider.autoDispose<Paginated<Registration>>((ref) {
+final programFacetsProvider = FutureProvider.autoDispose<ProgramFacets>((ref) {
   ref.watch(authControllerProvider);
-  return ref.watch(programsRepositoryProvider).myRegistrations();
+  return ref.watch(programsRepositoryProvider).facets();
 });
+
+/// The schedule (7.7, and its preview on 7.6).
+final programScheduleProvider = FutureProvider.autoDispose
+    .family<List<ScheduleDay>, String>((ref, slug) {
+      ref.watch(authControllerProvider);
+      return ref.watch(programsRepositoryProvider).schedule(slug);
+    });
+
+final programDetailProvider = FutureProvider.autoDispose
+    .family<Program, String>((ref, slug) {
+      ref.watch(authControllerProvider);
+      return ref.watch(programsRepositoryProvider).detail(slug);
+    });
+
+/// My registrations, `upcoming` or `past` (7.25–7.27).
+final myRegistrationsProvider = FutureProvider.autoDispose
+    .family<MyRegistrationsPage, String>((ref, when) {
+      ref.watch(authControllerProvider);
+      return ref.watch(programsRepositoryProvider).mine(when);
+    });
+
+/// One registration (7.28). A confirmed one is also saved for the QR cards
+/// to open offline (7.23).
+final registrationDetailProvider = FutureProvider.autoDispose
+    .family<RegistrationDetail, String>((ref, reference) async {
+      ref.watch(authControllerProvider);
+      final detail = await ref
+          .watch(programsRepositoryProvider)
+          .registration(reference);
+      if (detail.isConfirmed) {
+        try {
+          await ref
+              .read(registrationCardCacheProvider)
+              .write(reference, detail.json);
+        } catch (_) {
+          // A cache that cannot be written is not a reason to fail.
+        }
+      }
+      return detail;
+    });
+
+/// After a registration changes: every list and that registration.
+void refreshRegistrations(WidgetRef ref, [String? reference]) {
+  ref.invalidate(myRegistrationsProvider);
+  if (reference != null) ref.invalidate(registrationDetailProvider(reference));
+}

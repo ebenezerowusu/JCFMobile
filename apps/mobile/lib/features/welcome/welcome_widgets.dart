@@ -7,11 +7,13 @@ import 'package:jcf_ui/jcf_ui.dart';
 import '../../l10n/app_localizations.dart';
 import 'welcome_state.dart';
 
-const royalBlue = Color(0xFF1555D7);
-const deepNavy = Color(0xFF102454);
-const warmWhite = Color(0xFFF8F7F2);
-const softGold = Color(0xFFD5A62E);
-const supportingText = Color(0xFF59647A);
+// First-run palette: names kept for the section 1 screens, values from the
+// shared Design Foundations tokens.
+const royalBlue = JcfColors.blue600;
+const deepNavy = JcfColors.ink900;
+const warmWhite = JcfColors.sky25;
+const eyebrowInk = JcfColors.blue700;
+const supportingText = JcfColors.ink500;
 
 /// The hero photograph with the gradients that make the controls on top of
 /// it readable wherever the sky happens to be bright.
@@ -205,6 +207,7 @@ class WelcomeActionButton extends StatelessWidget {
     this.loading = false,
     this.enabled = true,
     this.outlined = false,
+    this.trailingIcon,
   });
 
   final String label;
@@ -212,6 +215,9 @@ class WelcomeActionButton extends StatelessWidget {
   final bool loading;
   final bool enabled;
   final bool outlined;
+
+  /// An icon after the label, mirrored for right-to-left languages.
+  final IconData? trailingIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -224,7 +230,16 @@ class WelcomeActionButton extends StatelessWidget {
               color: outlined ? royalBlue : Colors.white,
             ),
           )
-        : Text(label);
+        : trailingIcon == null
+            ? Text(label)
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: Text(label)),
+                  const SizedBox(width: 8),
+                  Icon(trailingIcon, size: 20),
+                ],
+              );
 
     final style = ButtonStyle(
       minimumSize: WidgetStateProperty.all(const Size.fromHeight(56)),
@@ -497,6 +512,43 @@ class LanguageSelectionSheet extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// "Already a member or student? Sign in" (design 1.2).
+///
+/// The link is a real button with its own 48-pixel target, not a coloured
+/// word inside a sentence, and the pair wraps rather than overflowing at
+/// large text sizes or in a long translation.
+class IntroSignInPrompt extends StatelessWidget {
+  const IntroSignInPrompt({super.key, required this.onSignIn});
+
+  final VoidCallback onSignIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context)!;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          t.introAlreadyMember,
+          style: const TextStyle(fontSize: 14, color: supportingText),
+        ),
+        TextButton(
+          onPressed: onSignIn,
+          style: TextButton.styleFrom(
+            foregroundColor: royalBlue,
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            textStyle:
+                const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+          child: Text(t.introSignIn),
+        ),
+      ],
     );
   }
 }

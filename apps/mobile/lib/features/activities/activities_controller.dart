@@ -31,9 +31,13 @@ class ActivitiesState {
     this.cacheIsStale = false,
     this.cachedAt,
     this.serverTime,
+    this.myCentreMissing = false,
   });
 
   final ActivityQuery query;
+
+  /// "My centre" is on and the reader has no centre.
+  final bool myCentreMissing;
   final List<Activity> items;
   final Activity? featured;
   final AvailableFilters availableFilters;
@@ -84,6 +88,7 @@ class ActivitiesState {
     bool? cacheIsStale,
     DateTime? cachedAt,
     DateTime? serverTime,
+    bool? myCentreMissing,
   }) =>
       ActivitiesState(
         query: query ?? this.query,
@@ -99,6 +104,7 @@ class ActivitiesState {
         cacheIsStale: cacheIsStale ?? this.cacheIsStale,
         cachedAt: cachedAt ?? this.cachedAt,
         serverTime: serverTime ?? this.serverTime,
+        myCentreMissing: myCentreMissing ?? this.myCentreMissing,
       );
 }
 
@@ -143,6 +149,7 @@ class ActivitiesController extends Notifier<ActivitiesState> {
         nextCursor: page.nextCursor,
         clearCursor: page.nextCursor == null,
         serverTime: page.serverTime,
+        myCentreMissing: page.myCentreMissing,
         loading: false,
         refreshing: false,
         fromCache: false,
@@ -187,12 +194,12 @@ class ActivitiesController extends Notifier<ActivitiesState> {
           query: state.query, cursor: cursor);
       if (ticket != _requestTicket) return;
       // The server pages on (starts_at, id), but a row edited between
-      // pages could still arrive twice. Dedupe by id so the list never
-      // shows the same activity in two places.
-      final seen = {for (final item in state.items) item.id};
+      // pages could still arrive twice. Dedupe by occurrence — a weekly
+      // sitting legitimately appears once per week with the same id.
+      final seen = {for (final item in state.items) item.rowKey};
       final merged = [
         ...state.items,
-        ...page.results.where((item) => seen.add(item.id)),
+        ...page.results.where((item) => seen.add(item.rowKey)),
       ];
       state = state.copyWith(
         items: merged,
@@ -256,19 +263,8 @@ class ActivitiesController extends Notifier<ActivitiesState> {
   //
   // Each flips the card at once and puts the old value back if the server
   // disagrees, so a tap never waits on the network to look like it worked.
-
-  Future<bool> toggleReminder(Activity activity) async {
-    _replace(activity.copyWith(reminderSet: !activity.reminderSet));
-    try {
-      final on = await _repository.toggleReminder(activityId: activity.id);
-      _replace(_find(activity.id)?.copyWith(reminderSet: on));
-      return true;
-    } catch (_) {
-      _replace(_find(activity.id)?.copyWith(
-          reminderSet: activity.reminderSet));
-      return false;
-    }
-  }
+  // Reminders are not here: they live on the device (event_reminders.dart,
+  // D-202), so the server's flag is no longer toggled from this screen.
 
   Future<bool> toggleSave(Activity activity) async {
     _replace(activity.copyWith(saved: !activity.saved));
@@ -306,17 +302,26 @@ class ActivitiesController extends Notifier<ActivitiesState> {
     return state.featured?.id == id ? state.featured : null;
   }
 
+  /// Takes the saved state, registration and joining link of [updated]
+  /// into every row of the same event — a weekly sitting has a row per
+  /// week, each with its own date, which must not be overwritten.
   void _replace(Activity? updated) {
     if (updated == null) return;
+    Activity merge(Activity item) => item.id == updated.id
+        ? item.copyWith(
+            saved: updated.saved,
+            registration: updated.registration,
+            onlineJoin: updated.onlineJoin,
+          )
+        : item;
     state = state.copyWith(
-      items: [
-        for (final item in state.items)
-          if (item.id == updated.id) updated else item
-      ],
-      featured:
-          state.featured?.id == updated.id ? updated : state.featured,
+      items: [for (final item in state.items) merge(item)],
+      featured: state.featured == null ? null : merge(state.featured!),
     );
   }
+
+  /// Brings a change made on the event page back to the schedule.
+  void patch(Activity updated) => _replace(updated);
 }
 
 final activitiesControllerProvider =

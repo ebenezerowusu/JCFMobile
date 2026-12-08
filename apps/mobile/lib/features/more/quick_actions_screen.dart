@@ -1,195 +1,359 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:jcf_models/jcf_models.dart';
 import 'package:jcf_ui/jcf_ui.dart';
 
-import '../../l10n/app_localizations.dart';
-import '../../core/brand.dart';
 import '../../core/coming_soon_screen.dart';
+import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
+import '../home/home_widgets.dart'
+    show ShortcutTile, SignInBanner, TextWithAction, TileGrid, homeGutter;
 
-/// The "More" tab — Quick Actions (design/29).
+/// The "More" tab (design 3 / 4.11): the profile at the top, then the
+/// app's shortcuts in three groups — Me, Connect, Give & shop.
+///
+/// A shortcut whose screen is not built yet opens the shared Coming soon
+/// page rather than being hidden, so the menu matches the design.
 class QuickActionsScreen extends ConsumerWidget {
   const QuickActionsScreen({super.key});
-
-  void _soon(BuildContext context, String title, IconData icon) {
-    Navigator.of(context).push(ComingSoonScreen.route(title, icon: icon));
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context)!;
-    final loggedIn = ref.watch(isLoggedInProvider);
-    final tiles = <_Tile>[
-      _Tile(Icons.badge_rounded, const Color(0xFF2E6BF0), t.membershipCardTitle,
-          t.membershipCardSub,
-          () => _soon(context, t.membershipCardTitle, Icons.badge_rounded)),
-      _Tile(Icons.calendar_month_rounded, const Color(0xFFF08A24),
-          t.bookConsultation, t.bookConsultationSub,
-          () => context.push('/appointments')),
-      _Tile(Icons.event_rounded, const Color(0xFF19A7CE),
-          t.upcomingActivitiesTitle, t.upcomingActivitiesTagline,
-          () => context.push('/activities')),
-      _Tile(Icons.favorite_rounded, const Color(0xFF2E9E5B), t.giveAction,
-          t.giveTileSub, () => context.push('/give')),
-      _Tile(Icons.groups_rounded, const Color(0xFF7B5BD6), t.myGroups,
-          t.myGroupsTileSub,
-          () => _soon(context, t.myGroups, Icons.groups_rounded)),
-      _Tile(Icons.explore_rounded, const Color(0xFF122B63), t.guidanceRequest,
-          t.guidanceRequestSub,
-          () => _soon(context, t.guidanceRequest, Icons.explore_rounded)),
-      _Tile(Icons.location_on_rounded, const Color(0xFF19A7CE), t.findCentre,
-          t.findCentreSub,
-          () => _soon(context, t.findCentre, Icons.location_on_rounded)),
-      _Tile(Icons.description_rounded, const Color(0xFFE8B33B),
-          t.myRegistrations, t.myRegistrationsSub,
-          () => _soon(context, t.myRegistrations, Icons.description_rounded)),
-      _Tile(Icons.shopping_cart_rounded, const Color(0xFFE25563), t.shopTitle,
-          t.shopSub, () => _soon(context, t.shopTitle,
-              Icons.shopping_cart_rounded)),
-      _Tile(Icons.download_rounded, const Color(0xFF8A63E8), t.downloadsTitle,
-          t.downloadsSub,
-          () => _soon(context, t.downloadsTitle, Icons.download_rounded)),
-      _Tile(Icons.notifications_rounded, const Color(0xFF1555D7),
-          t.notificationSettingsTitle, t.notificationSettingsSub,
-          () => context.push('/settings/notifications')),
-      _Tile(Icons.settings_rounded, const Color(0xFF2EBFA5), t.settingsTitle,
-          t.settingsSub,
-          () => _soon(context, t.settingsTitle, Icons.settings_rounded)),
+    final member = ref.watch(authControllerProvider).asData?.value;
+    void soon(String title, IconData icon) =>
+        Navigator.of(context).push(ComingSoonScreen.route(title, icon: icon));
+
+    final groups = <(String, List<_Item>)>[
+      (
+        t.moreGroupMe,
+        [
+          // The digital membership card (design 20.9); a guest is asked
+          // to sign in there.
+          _Item(
+            Icons.badge_rounded,
+            JcfTone.gold,
+            t.membershipCardTitle,
+            () => context.push('/profile/card'),
+          ),
+          // My activity (design 20.12): what you have done, from your
+          // records (replaces D-105's stand-in).
+          _Item(
+            Icons.show_chart_rounded,
+            JcfTone.blue,
+            t.myActivity,
+            () => context.push('/profile/activity'),
+          ),
+          // Live streams, upcoming streams and replays (design 9).
+          _Item(
+            Icons.sensors_rounded,
+            JcfTone.rose,
+            t.liveQuickAction,
+            () => context.push('/live'),
+          ),
+          // Online Q&A & meetings (design 10).
+          _Item(
+            Icons.forum_rounded,
+            JcfTone.purple,
+            t.qaSessionsTitle,
+            () => context.push('/sessions'),
+          ),
+          // Student progress (design 6.15); an empty state without an
+          // enrolment. Signed-in only.
+          if (member != null)
+            _Item(
+              Icons.insights_rounded,
+              JcfTone.green,
+              t.progressTitle,
+              () => context.push('/practice/progress'),
+            ),
+          // Certificates (design 6.19): levels and courses. Signed-in only.
+          if (member != null)
+            _Item(
+              Icons.workspace_premium_rounded,
+              JcfTone.gold,
+              t.certTitle,
+              () => context.push('/practice/certificates'),
+            ),
+          // Notification settings live inside Settings.
+          _Item(
+            Icons.tune_rounded,
+            JcfTone.teal,
+            t.settingsTitle,
+            () => context.push('/settings'),
+          ),
+          // Saved (design 5.22): everything kept, in one place.
+          _Item(
+            Icons.bookmark_rounded,
+            JcfTone.blue,
+            t.savedScreenTitle,
+            () => context.push('/lessons/saved'),
+          ),
+          // My registrations (designs 7.25–7.28); a guest is asked to
+          // sign in there.
+          _Item(
+            Icons.description_rounded,
+            JcfTone.blue,
+            t.myRegistrations,
+            () => context.push('/programs/registrations'),
+          ),
+          // Downloads (design 5.20); a guest is asked to sign in there.
+          _Item(
+            Icons.download_rounded,
+            JcfTone.purple,
+            t.downloadsTitle,
+            () => context.push('/lessons/downloads'),
+          ),
+          // The wake-up chant (design 5.19).
+          _Item(
+            Icons.alarm_rounded,
+            JcfTone.orange,
+            t.alarmTitle,
+            () => context.push('/alarm'),
+          ),
+          // Wallpapers & media kit (design 5.25).
+          _Item(
+            Icons.wallpaper_rounded,
+            JcfTone.teal,
+            t.wallpapersTitle,
+            () => context.push('/lessons/wallpapers'),
+          ),
+        ],
+      ),
+      (
+        t.moreGroupConnect,
+        [
+          _Item(
+            Icons.calendar_month_rounded,
+            JcfTone.orange,
+            t.consultationsLabel,
+            () => context.push('/consultations'),
+          ),
+          _Item(
+            Icons.explore_rounded,
+            JcfTone.blue,
+            t.guidanceRequest,
+            () => context.push('/guidance'),
+          ),
+          _Item(
+            Icons.location_on_rounded,
+            JcfTone.teal,
+            t.findCentre,
+            () => soon(t.findCentre, Icons.location_on_rounded),
+          ),
+          _Item(
+            Icons.groups_rounded,
+            JcfTone.purple,
+            t.myGroups,
+            () => context.push('/groups/mine'),
+          ),
+          _Item(
+            Icons.volunteer_activism_rounded,
+            JcfTone.green,
+            t.volunteerLabel,
+            () => context.push('/volunteer'),
+          ),
+          _Item(
+            Icons.format_quote_rounded,
+            JcfTone.purple,
+            t.testimoniesLabel,
+            () => context.push('/testimonies'),
+          ),
+        ],
+      ),
+      (
+        t.moreGroupGiveShop,
+        [
+          _Item(
+            Icons.favorite_rounded,
+            JcfTone.rose,
+            t.giveAction,
+            () => context.push('/give'),
+          ),
+          _Item(
+            Icons.autorenew_rounded,
+            JcfTone.rose,
+            t.monthlyPartner,
+            () => context.push('/give/monthly'),
+          ),
+          _Item(
+            Icons.shopping_cart_rounded,
+            JcfTone.green,
+            t.jcfOrganic,
+            () => context.push('/shop'),
+          ),
+        ],
+      ),
     ];
 
+    final gutter = homeGutter(context);
     return Scaffold(
-      backgroundColor: JcfColors.skySurface,
+      backgroundColor: JcfColors.sky25,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 24),
+          children: [
+            Semantics(header: true, child: Text(t.tabMore, style: JcfText.h1)),
+            const SizedBox(height: 4),
+            Text(t.quickActionsSub, style: JcfText.body),
+            const SizedBox(height: 16),
+            if (member != null)
+              ProfileCard(member: member)
+            else
+              SignInBanner(
+                title: t.alreadyPartOfJcf,
+                sub: t.signInBannerSub,
+                cta: t.signIn,
+              ),
+            for (final (name, items) in groups) ...[
               const SizedBox(height: 16),
-              const JcfLogo(size: 110),
-              const SizedBox(height: 14),
-              Text(
-                t.quickActions,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: JcfColors.inkOnLight,
-                  fontFamily: JcfTypography.bodyFamily,
-                  fontSize: 32,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                t.quickActionsSub,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF54689B),
-                  fontFamily: JcfTypography.bodyFamily,
-                  fontSize: 16,
-                ),
-              ),
-              const SizedBox(height: 20),
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 1.55,
-                children: [for (final tile in tiles) _TileCard(tile: tile)],
-              ),
-              const SizedBox(height: 12),
-              if (loggedIn)
-                TextButton.icon(
-                  onPressed: () => context.push('/profile'),
-                  icon: const Icon(Icons.person_rounded,
-                      color: JcfColors.skyPrimary),
-                  label: Text(
-                    AppLocalizations.of(context)!.studentChip,
-                    style: const TextStyle(
-                      color: JcfColors.skyPrimary,
-                      fontFamily: JcfTypography.bodyFamily,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 16),
+              _Group(name: name, items: items),
             ],
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _Tile {
-  const _Tile(this.icon, this.tint, this.title, this.sub, this.onTap);
+class _Item {
+  const _Item(this.icon, this.tone, this.label, this.onTap);
   final IconData icon;
-  final Color tint;
-  final String title;
-  final String sub;
+  final JcfTone tone;
+  final String label;
   final VoidCallback onTap;
 }
 
-class _TileCard extends StatelessWidget {
-  const _TileCard({required this.tile});
-  final _Tile tile;
+/// A group heading and its white card of tiles, three to a row.
+class _Group extends StatelessWidget {
+  const _Group({required this.name, required this.items});
+
+  final String name;
+  final List<_Item> items;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: tile.onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            name.toUpperCase(),
+            style: JcfText.eyebrow.copyWith(color: JcfColors.ink500),
+          ),
+        ),
+        const SizedBox(height: 8),
+        JcfCard(
+          padding: const EdgeInsets.all(6),
+          child: TileGrid(
+            columns: 3,
+            spacing: 0,
             children: [
-              CircleAvatar(
-                radius: 26,
-                backgroundColor: tile.tint,
-                child: Icon(tile.icon, color: Colors.white, size: 26),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tile.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: JcfColors.inkOnLight,
-                        fontFamily: JcfTypography.bodyFamily,
-                        fontSize: 15.5,
-                        height: 1.15,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      tile.sub,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF54689B),
-                        fontFamily: JcfTypography.bodyFamily,
-                        fontSize: 12.5,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
+              for (final item in items)
+                ShortcutTile(
+                  icon: item.icon,
+                  tone: item.tone,
+                  label: item.label,
+                  size: 46,
+                  onTap: item.onTap,
                 ),
-              ),
-              const Icon(Icons.chevron_right,
-                  color: Color(0xFF9AA7C7), size: 20),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The signed-in person at the top of More: initials, name, tier, centre
+/// and a link to the profile.
+class ProfileCard extends StatelessWidget {
+  const ProfileCard({super.key, required this.member});
+
+  final Member member;
+
+  String get _initials {
+    final parts = member.fullName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '';
+    final first = parts.first.characters.first;
+    final last = parts.length > 1 ? parts.last.characters.first : '';
+    return (first + last).toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context)!;
+    // Student is the higher tier, so it is the one named.
+    final student = member.canOpenPrivate;
+    final tier = student ? t.studentChip : t.memberChip;
+    final centre = member.centre;
+    return Semantics(
+      button: true,
+      label: [
+        member.fullName,
+        tier,
+        if (centre != null && centre.isNotEmpty) centre,
+        t.profileTitle,
+      ].join('. '),
+      excludeSemantics: true,
+      child: JcfCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        onTap: () => context.push('/profile'),
+        child: TextWithAction(
+          breakpoint: 320,
+          leading: Container(
+            width: 52,
+            height: 52,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: AlignmentDirectional.topStart,
+                end: AlignmentDirectional.bottomEnd,
+                colors: [JcfColors.blue500, JcfColors.purple],
+              ),
+            ),
+            child: _initials.isEmpty
+                ? const Icon(Icons.person_rounded, color: JcfColors.white)
+                : Text(
+                    _initials,
+                    textScaler: TextScaler.noScaling,
+                    style: JcfText.h2.copyWith(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: JcfColors.white,
+                    ),
+                  ),
+          ),
+          text: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(member.fullName, style: JcfText.h3),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  JcfBadge(
+                    label: tier,
+                    tone: student ? JcfTone.blue : JcfTone.purple,
+                  ),
+                  if (centre != null && centre.isNotEmpty)
+                    Text(centre, style: JcfText.meta),
+                ],
+              ),
+            ],
+          ),
+          action: Text(
+            t.profileTitle,
+            style: JcfText.link.copyWith(fontSize: 14),
           ),
         ),
       ),

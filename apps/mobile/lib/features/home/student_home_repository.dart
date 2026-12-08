@@ -17,15 +17,15 @@ enum StudentDestination {
   unknown;
 
   static StudentDestination parse(String? id) => switch (id) {
-        'lesson' => StudentDestination.lesson,
-        'practice' => StudentDestination.practice,
-        'program' => StudentDestination.program,
-        'live_class' => StudentDestination.liveClass,
-        'milestone' => StudentDestination.milestone,
-        'mentor' => StudentDestination.mentor,
-        'announcement' => StudentDestination.announcement,
-        _ => StudentDestination.unknown,
-      };
+    'lesson' => StudentDestination.lesson,
+    'practice' => StudentDestination.practice,
+    'program' => StudentDestination.program,
+    'live_class' => StudentDestination.liveClass,
+    'milestone' => StudentDestination.milestone,
+    'mentor' => StudentDestination.mentor,
+    'announcement' => StudentDestination.announcement,
+    _ => StudentDestination.unknown,
+  };
 }
 
 class StudentSummary {
@@ -56,14 +56,14 @@ class StudentSummary {
       accessExpiresAt != null && accessExpiresAt!.isBefore(DateTime.now());
 
   factory StudentSummary.fromJson(Map<String, dynamic> json) => StudentSummary(
-        preferredName: json['preferred_name'] as String? ?? '',
-        firstName: json['first_name'] as String? ?? '',
-        studentStatus: json['student_status'] as String? ?? 'none',
-        avatarUrl: json['avatar_url'] as String? ?? '',
-        accessExpiresAt: json['access_expires_at'] == null
-            ? null
-            : DateTime.tryParse(json['access_expires_at'] as String)?.toLocal(),
-      );
+    preferredName: json['preferred_name'] as String? ?? '',
+    firstName: json['first_name'] as String? ?? '',
+    studentStatus: json['student_status'] as String? ?? 'none',
+    avatarUrl: json['avatar_url'] as String? ?? '',
+    accessExpiresAt: json['access_expires_at'] == null
+        ? null
+        : DateTime.tryParse(json['access_expires_at'] as String)?.toLocal(),
+  );
 }
 
 class ProgramEnrolment {
@@ -109,8 +109,9 @@ class ProgramEnrolment {
         progressPercentage: json['progress_percentage'] as int? ?? 0,
         status: json['status'] as String? ?? 'active',
         isPrimary: json['is_primary'] as bool? ?? false,
-        destination:
-            StudentDestination.parse(json['destination_id'] as String?),
+        destination: StudentDestination.parse(
+          json['destination_id'] as String?,
+        ),
         currentModuleId: json['current_module_id'] as String?,
         imageUrl: json['image_url'] as String? ?? '',
       );
@@ -130,6 +131,10 @@ class CourseProgress {
     this.lessonId,
     this.remainingSeconds,
     this.imageUrl = '',
+    this.lessonNumber,
+    this.totalLessons,
+    this.levelNumber,
+    this.levelTitle = '',
   });
 
   final String courseTitle;
@@ -145,23 +150,62 @@ class CourseProgress {
   final int? remainingSeconds;
   final String imageUrl;
 
+  /// The lesson's place in the curriculum ("Continue Lesson 4").
+  final int? lessonNumber;
+  final int? totalLessons;
+
+  /// The module the lesson is in, which the app calls a level. Null when
+  /// the curriculum has no modules.
+  final int? levelNumber;
+  final String levelTitle;
+
   int get clampedPercent => progressPercentage.clamp(0, 100);
   bool get finished => clampedPercent >= 100;
 
   factory CourseProgress.fromJson(Map<String, dynamic> json) => CourseProgress(
-        courseTitle: json['course_title'] as String? ?? '',
-        moduleTitle: json['module_title'] as String? ?? '',
+    courseTitle: json['course_title'] as String? ?? '',
+    moduleTitle: json['module_title'] as String? ?? '',
+    lessonTitle: json['lesson_title'] as String? ?? '',
+    lessonType: json['lesson_type'] as String? ?? 'video',
+    progressPercentage: json['progress_percentage'] as int? ?? 0,
+    started: json['started'] as bool? ?? false,
+    accessGranted: json['access_granted'] as bool? ?? false,
+    destination: StudentDestination.parse(json['destination_id'] as String?),
+    courseId: json['course_id'] as String? ?? '',
+    lessonId: json['lesson_id'] as String?,
+    remainingSeconds: json['remaining_seconds'] as int?,
+    imageUrl: json['image_url'] as String? ?? '',
+    lessonNumber: json['lesson_number'] as int?,
+    totalLessons: json['total_lessons'] as int?,
+    levelNumber: json['level_number'] as int?,
+    levelTitle: json['level_title'] as String? ?? '',
+  );
+}
+
+/// The first locked lesson after the one being continued, and what
+/// unlocks it: a level when its prerequisite closes one, else that lesson.
+class StudentNextStep {
+  const StudentNextStep({
+    required this.lessonId,
+    required this.lessonTitle,
+    required this.requiresLessonTitle,
+    this.lessonNumber,
+    this.requiresLevel,
+  });
+
+  final String lessonId;
+  final String lessonTitle;
+  final int? lessonNumber;
+  final String requiresLessonTitle;
+  final int? requiresLevel;
+
+  factory StudentNextStep.fromJson(Map<String, dynamic> json) =>
+      StudentNextStep(
+        lessonId: json['lesson_id'] as String? ?? '',
         lessonTitle: json['lesson_title'] as String? ?? '',
-        lessonType: json['lesson_type'] as String? ?? 'video',
-        progressPercentage: json['progress_percentage'] as int? ?? 0,
-        started: json['started'] as bool? ?? false,
-        accessGranted: json['access_granted'] as bool? ?? false,
-        destination:
-            StudentDestination.parse(json['destination_id'] as String?),
-        courseId: json['course_id'] as String? ?? '',
-        lessonId: json['lesson_id'] as String?,
-        remainingSeconds: json['remaining_seconds'] as int?,
-        imageUrl: json['image_url'] as String? ?? '',
+        lessonNumber: json['lesson_number'] as int?,
+        requiresLessonTitle: json['requires_lesson_title'] as String? ?? '',
+        requiresLevel: json['requires_level'] as int?,
       );
 }
 
@@ -200,8 +244,9 @@ class PracticeAssignment {
         practiceType: json['practice_type'] as String? ?? '',
         status: json['status'] as String? ?? 'not_started',
         required: json['required'] as bool? ?? true,
-        destination:
-            StudentDestination.parse(json['destination_id'] as String?),
+        destination: StudentDestination.parse(
+          json['destination_id'] as String?,
+        ),
         durationSeconds: json['duration_seconds'] as int?,
         dueAt: json['due_at'] == null
             ? null
@@ -267,29 +312,27 @@ class LiveClass {
 
   /// Joining is allowed only inside the server's window *and* while the
   /// session is genuinely running now.
-  bool canJoin(DateTime now) =>
-      joinAllowed && status(now) == 'live';
+  bool canJoin(DateTime now) => joinAllowed && status(now) == 'live';
 
   factory LiveClass.fromJson(Map<String, dynamic> json) => LiveClass(
-        sessionId: json['session_id'] as int? ?? 0,
-        title: json['title'] as String? ?? '',
-        moduleTitle: json['module_title'] as String? ?? '',
-        facilitator: json['facilitator'] as String? ?? '',
-        startsAt: DateTime.parse(json['starts_at'] as String).toLocal(),
-        endsAt: json['ends_at'] == null
-            ? null
-            : DateTime.tryParse(json['ends_at'] as String)?.toLocal(),
-        serverStatus: json['status'] as String? ?? 'upcoming',
-        joinAllowed: json['join_allowed'] as bool? ?? false,
-        reminderEnabled: json['reminder_enabled'] as bool? ?? false,
-        destination:
-            StudentDestination.parse(json['destination_id'] as String?),
-        timezone: json['timezone'] as String? ?? '',
-        joinUrl: json['join_url'] as String? ?? '',
-        replayUrl: json['replay_url'] as String? ?? '',
-        venue: json['venue'] as String? ?? '',
-        imageUrl: json['image_url'] as String? ?? '',
-      );
+    sessionId: json['session_id'] as int? ?? 0,
+    title: json['title'] as String? ?? '',
+    moduleTitle: json['module_title'] as String? ?? '',
+    facilitator: json['facilitator'] as String? ?? '',
+    startsAt: DateTime.parse(json['starts_at'] as String).toLocal(),
+    endsAt: json['ends_at'] == null
+        ? null
+        : DateTime.tryParse(json['ends_at'] as String)?.toLocal(),
+    serverStatus: json['status'] as String? ?? 'upcoming',
+    joinAllowed: json['join_allowed'] as bool? ?? false,
+    reminderEnabled: json['reminder_enabled'] as bool? ?? false,
+    destination: StudentDestination.parse(json['destination_id'] as String?),
+    timezone: json['timezone'] as String? ?? '',
+    joinUrl: json['join_url'] as String? ?? '',
+    replayUrl: json['replay_url'] as String? ?? '',
+    venue: json['venue'] as String? ?? '',
+    imageUrl: json['image_url'] as String? ?? '',
+  );
 }
 
 class ProgressSummary {
@@ -358,8 +401,9 @@ class StudentMilestone {
         currentProgress: json['current_progress'] as int? ?? 0,
         requiredProgress: json['required_progress'] as int? ?? 100,
         status: json['status'] as String? ?? 'locked',
-        destination:
-            StudentDestination.parse(json['destination_id'] as String?),
+        destination: StudentDestination.parse(
+          json['destination_id'] as String?,
+        ),
         imageUrl: json['image_url'] as String? ?? '',
       );
 }
@@ -388,19 +432,18 @@ class StudentMentor {
   final String avatarUrl;
 
   factory StudentMentor.fromJson(Map<String, dynamic> json) => StudentMentor(
-        id: json['id'] as int? ?? 0,
-        displayName: json['display_name'] as String? ?? '',
-        role: json['role'] as String? ?? '',
-        availability: json['availability'] as String? ?? '',
-        messagingEnabled: json['messaging_enabled'] as bool? ?? false,
-        bookingEnabled: json['booking_enabled'] as bool? ?? false,
-        destination:
-            StudentDestination.parse(json['destination_id'] as String?),
-        nextCheckInAt: json['next_check_in_at'] == null
-            ? null
-            : DateTime.tryParse(json['next_check_in_at'] as String)?.toLocal(),
-        avatarUrl: json['avatar_url'] as String? ?? '',
-      );
+    id: json['id'] as int? ?? 0,
+    displayName: json['display_name'] as String? ?? '',
+    role: json['role'] as String? ?? '',
+    availability: json['availability'] as String? ?? '',
+    messagingEnabled: json['messaging_enabled'] as bool? ?? false,
+    bookingEnabled: json['booking_enabled'] as bool? ?? false,
+    destination: StudentDestination.parse(json['destination_id'] as String?),
+    nextCheckInAt: json['next_check_in_at'] == null
+        ? null
+        : DateTime.tryParse(json['next_check_in_at'] as String)?.toLocal(),
+    avatarUrl: json['avatar_url'] as String? ?? '',
+  );
 }
 
 class StudentUpdate {
@@ -431,21 +474,20 @@ class StudentUpdate {
   final DateTime? dueAt;
 
   factory StudentUpdate.fromJson(Map<String, dynamic> json) => StudentUpdate(
-        id: json['id'] as String? ?? '',
-        type: json['type'] as String? ?? 'announcement',
-        title: json['title'] as String? ?? '',
-        summary: json['summary'] as String? ?? '',
-        priority: json['priority'] as String? ?? 'normal',
-        read: json['read'] as bool? ?? true,
-        destination:
-            StudentDestination.parse(json['destination_id'] as String?),
-        publishedAt: json['published_at'] == null
-            ? null
-            : DateTime.tryParse(json['published_at'] as String)?.toLocal(),
-        dueAt: json['due_at'] == null
-            ? null
-            : DateTime.tryParse(json['due_at'] as String)?.toLocal(),
-      );
+    id: json['id'] as String? ?? '',
+    type: json['type'] as String? ?? 'announcement',
+    title: json['title'] as String? ?? '',
+    summary: json['summary'] as String? ?? '',
+    priority: json['priority'] as String? ?? 'normal',
+    read: json['read'] as bool? ?? true,
+    destination: StudentDestination.parse(json['destination_id'] as String?),
+    publishedAt: json['published_at'] == null
+        ? null
+        : DateTime.tryParse(json['published_at'] as String)?.toLocal(),
+    dueAt: json['due_at'] == null
+        ? null
+        : DateTime.tryParse(json['due_at'] as String)?.toLocal(),
+  );
 }
 
 class StudentQuickAction {
@@ -477,12 +519,14 @@ class StudentHomePayload {
     this.nextLiveClass,
     this.nextMilestone,
     this.mentor,
+    this.nextStep,
   });
 
   final StudentSummary summary;
   final List<ProgramEnrolment> activeEnrolments;
   final List<PracticeAssignment> assignedPractices;
   final ProgressSummary progress;
+
   /// Carried over when the member home merged into this one. For a
   /// signed-in person with no course it is often the only section with
   /// anything in it, which is exactly why it came across.
@@ -496,6 +540,7 @@ class StudentHomePayload {
   final LiveClass? nextLiveClass;
   final StudentMilestone? nextMilestone;
   final StudentMentor? mentor;
+  final StudentNextStep? nextStep;
 
   bool get hasOpenEnrolment => activeEnrolments.isNotEmpty;
 
@@ -510,16 +555,17 @@ class StudentHomePayload {
 
   factory StudentHomePayload.fromJson(Map<String, dynamic> json) {
     List<T> list<T>(String key, T Function(Map<String, dynamic>) parse) => [
-          for (final row in (json[key] as List? ?? []))
-            parse(row as Map<String, dynamic>)
-        ];
-    Map<String, dynamic>? obj(String key) =>
-        json[key] as Map<String, dynamic>?;
+      for (final row in (json[key] as List? ?? []))
+        parse(row as Map<String, dynamic>),
+    ];
+    Map<String, dynamic>? obj(String key) => json[key] as Map<String, dynamic>?;
     return StudentHomePayload(
       summary: StudentSummary.fromJson(obj('student_summary') ?? const {}),
       activeEnrolments: list('active_enrolments', ProgramEnrolment.fromJson),
-      assignedPractices:
-          list('assigned_practices', PracticeAssignment.fromJson),
+      assignedPractices: list(
+        'assigned_practices',
+        PracticeAssignment.fromJson,
+      ),
       progress: ProgressSummary.fromJson(obj('progress_summary') ?? const {}),
       inspirations: list('daily_inspirations', Inspiration.fromJson),
       updates: list('updates', StudentUpdate.fromJson),
@@ -528,7 +574,7 @@ class StudentHomePayload {
       unreadNotificationCount: json['unread_notification_count'] as int? ?? 0,
       fetchedAt:
           DateTime.tryParse(json['fetched_at'] as String? ?? '')?.toLocal() ??
-              DateTime.now(),
+          DateTime.now(),
       primaryEnrolment: obj('primary_enrolment') == null
           ? null
           : ProgramEnrolment.fromJson(obj('primary_enrolment')!),
@@ -544,6 +590,9 @@ class StudentHomePayload {
       mentor: obj('mentor') == null
           ? null
           : StudentMentor.fromJson(obj('mentor')!),
+      nextStep: obj('next_step') == null
+          ? null
+          : StudentNextStep.fromJson(obj('next_step')!),
     );
   }
 }
@@ -560,7 +609,9 @@ class StudentHomeRepository {
 }
 
 final studentHomeRepositoryProvider = Provider<StudentHomeRepository>(
-    (ref) => StudentHomeRepository(ref.watch(dioProvider)));
+  (ref) => StudentHomeRepository(ref.watch(dioProvider)),
+);
 
 final studentHomeProvider = FutureProvider<StudentHomePayload>(
-    (ref) => ref.watch(studentHomeRepositoryProvider).load());
+  (ref) => ref.watch(studentHomeRepositoryProvider).load(),
+);

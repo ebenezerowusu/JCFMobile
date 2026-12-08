@@ -8,8 +8,9 @@ import '../../core/providers.dart';
 import 'learning_models.dart';
 
 /// The unfiltered first page, kept on disk so the hub is readable on a cold
-/// start with no network. Keyed per member so signing in as someone else
-/// never shows the previous member's progress.
+/// start with no network. It is one slot, not one per member: it is cleared
+/// when a session ends (see session_cleanup.dart), which is what stops the
+/// next person on the device seeing the previous one's progress.
 const _cachePrefix = 'learning.continue.v1';
 
 const cacheFreshness = Duration(hours: 6);
@@ -68,6 +69,26 @@ class LearningRepository {
       },
     );
     return null;
+  }
+
+  /// Viewing & listening history, most recent first (design 5.23).
+  Future<HistoryPage> history({int offset = 0, int limit = 50}) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      'learning/history/',
+      queryParameters: {'offset': '$offset', 'limit': '$limit'},
+    );
+    return HistoryPage.fromJson(res.data ?? const {});
+  }
+
+  /// Hides one teaching from history and Continue; its progress stays
+  /// (D-127).
+  Future<void> hideFromHistory(int lessonId) async {
+    await _dio.delete<void>('learning/history/$lessonId/');
+  }
+
+  /// Hides all history; progress stays (D-127).
+  Future<void> clearHistory() async {
+    await _dio.post<void>('learning/history/clear/');
   }
 
   String _key(String suffix) => '$_cachePrefix.$suffix';

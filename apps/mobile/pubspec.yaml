@@ -59,6 +59,50 @@ dependencies:
   video_player: ^2.9.2
   intl: ^0.20.2
   permission_handler: ^13.0.2
+  # In-app teaching audio (Learn phase 2): just_audio plays, and
+  # just_audio_background (audio_service underneath) keeps it going with
+  # the screen off and puts it on the lock screen and notification.
+  # audio_session declares the app as a spoken-audio player. All wrapped
+  # behind MediaEngine so the packages never reach the widgets.
+  just_audio: ^0.10.6
+  just_audio_background: ^0.0.1-beta.17
+  audio_session: ^0.2.4
+  background_downloader: ^9.6.8
+  path_provider: ^2.1.6
+  connectivity_plus: ^7.3.2
+  flutter_local_notifications: ^23.0.4
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
+  # Practice sessions (design 6.4, 6.5) keep the screen on. Wrapped
+  # behind ScreenAwake so tests never reach the platform.
+  wakelock_plus: ^1.5.2
+  # The timer's bells (design 6.5). just_audio_background allows one
+  # just_audio player, which the media controller owns (it plays the
+  # timer's background sound), so short bells need a second, separate
+  # player. Wrapped behind PracticeBells.
+  audioplayers: ^6.8.1
+  # Certificate verification (design 6.22): scans a certificate's QR code
+  # with the camera. Wrapped behind CertificateScanner so tests use a fake.
+  mobile_scanner: ^7.5.0
+  # Draws a certificate's verification QR in the app (pure Dart; D-195).
+  qr_flutter: ^4.1.0
+  # Programme QR cards (design 7.23) raise the screen brightness for the
+  # gate scanner. Wrapped behind CardBrightness so tests use a fake.
+  screen_brightness: ^2.1.12
+  # Paystack's hosted checkout inside the app (design 7.18): it closes
+  # itself at the server's callback URL. Wrapped behind CheckoutBrowser so
+  # tests use a fake.
+  webview_flutter: ^4.14.1
+  # Add to calendar on a programme confirmation (design 7.22). Opens the
+  # system's own event editor. Wrapped behind CalendarAdder.
+  add_2_calendar: ^3.1.1
+  # The centre finder's "Near me" (design 14.1): one coarse position,
+  # asked for only when tapped. Wrapped behind LocationService (D-272).
+  geolocator: ^14.0.1
+  # Profile photo (design 20.3): take or choose one picture, resized on
+  # the phone before it is sent. Wrapped behind ProfilePhotoPicker so
+  # tests use a fake.
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:
@@ -99,6 +143,9 @@ flutter:
     - assets/images/onboarding/
     - assets/images/language_selection/
     - assets/images/notification_permission/
+    - assets/audio/
+    - assets/fonts/OFL-Inter.txt
+    - assets/fonts/OFL-PlusJakartaSans.txt
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
@@ -106,25 +153,34 @@ flutter:
   # For details regarding adding assets from package dependencies, see
   # https://flutter.dev/to/asset-from-package
 
-  # To add custom fonts to your application, add a fonts section here,
-  # in this "flutter" section. Each entry in this list should have a
-  # "family" key with the font family name, and a "fonts" key with a
-  # list giving the asset and other descriptors for the font. For
-  # example:
-  # fonts:
-  #   - family: Schyler
-  #     fonts:
-  #       - asset: fonts/Schyler-Regular.ttf
-  #       - asset: fonts/Schyler-Italic.ttf
-  #         style: italic
-  #   - family: Trajan Pro
-  #     fonts:
-  #       - asset: fonts/TrajanPro.ttf
-  #       - asset: fonts/TrajanPro_Bold.ttf
-  #         weight: 700
-  #
-  # For details regarding fonts from package dependencies,
-  # see https://flutter.dev/to/font-from-package
+  # Design Foundations typography (canvas "Foundations" page): Plus
+  # Jakarta Sans for display and headings, Inter for body and UI. Static
+  # files per weight, so FontWeight maps to a real cut rather than a
+  # synthesised bold. Both are SIL Open Font License; the licence texts sit
+  # beside the files and are registered in main.dart.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-ExtraBold.ttf
+          weight: 800
+    - family: Plus Jakarta Sans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/PlusJakartaSans-ExtraBold.ttf
+          weight: 800
 
 # --- Branding asset generation ---
 flutter_native_splash:

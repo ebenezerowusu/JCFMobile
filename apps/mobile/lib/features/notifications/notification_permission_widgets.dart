@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:jcf_ui/jcf_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../welcome/welcome_widgets.dart'
-    show royalBlue, deepNavy, warmWhite, softGold, supportingText;
+    show royalBlue, deepNavy, warmWhite, eyebrowInk, supportingText;
 import 'notification_permission_state.dart';
 
 /// The soft blue surface the benefit rows sit on (owner palette).
@@ -104,44 +105,77 @@ class NotificationBenefitTile extends StatelessWidget {
     super.key,
     required this.icon,
     required this.label,
+    this.detail,
+    this.tint = royalBlue,
+    this.tintSurface = const Color(0xFFE4EEFD),
   });
 
   final IconData icon;
   final String label;
 
+  /// A second line saying exactly what will arrive (design 1.7).
+  final String? detail;
+  final Color tint;
+  final Color tintSurface;
+
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        constraints: const BoxConstraints(minHeight: 56),
-        decoration: BoxDecoration(
-          color: _softBlueSurface,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          constraints: const BoxConstraints(minHeight: 64),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0F0B1B4D),
+                blurRadius: 16,
+                offset: Offset(0, 4),
               ),
-              child: Icon(icon, size: 19, color: royalBlue),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  height: 1.35,
-                  fontWeight: FontWeight.w600,
-                  color: deepNavy,
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration:
+                    BoxDecoration(color: tintSurface, shape: BoxShape.circle),
+                child: Icon(icon, size: 20, color: tint),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontFamily: JcfTypography.displayFamily,
+                        fontSize: 15,
+                        height: 1.3,
+                        fontWeight: FontWeight.w700,
+                        color: deepNavy,
+                      ),
+                    ),
+                    if (detail != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        detail!,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: supportingText,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
 }
@@ -152,16 +186,33 @@ class NotificationBenefitList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
-    final benefits = <(IconData, String)>[
-      (Icons.event_available_rounded, t.notificationBenefitLiveSessions),
-      (Icons.self_improvement_rounded, t.notificationBenefitPractice),
-      (Icons.campaign_rounded, t.notificationBenefitUpdates),
+    // Design 1.7: what will arrive, each in plain words.
+    final benefits = [
+      NotificationBenefitTile(
+        icon: Icons.auto_awesome_rounded,
+        label: t.notificationBenefitInspirationTitle,
+        detail: t.notificationBenefitInspirationBody,
+      ),
+      NotificationBenefitTile(
+        icon: Icons.sensors_rounded,
+        label: t.notificationBenefitLiveTitle,
+        detail: t.notificationBenefitLiveBody,
+        tint: const Color(0xFFD23C4E),
+        tintSurface: const Color(0xFFFDE7EA),
+      ),
+      NotificationBenefitTile(
+        icon: Icons.event_note_rounded,
+        label: t.notificationBenefitProgrammesTitle,
+        detail: t.notificationBenefitProgrammesBody,
+        tint: const Color(0xFFE07B12),
+        tintSurface: const Color(0xFFFFF1E2),
+      ),
     ];
     return Column(
       children: [
         for (final (index, benefit) in benefits.indexed) ...[
           if (index > 0) const SizedBox(height: 10),
-          NotificationBenefitTile(icon: benefit.$1, label: benefit.$2),
+          benefit,
         ],
       ],
     );
@@ -184,7 +235,7 @@ class NotificationPermissionIntro extends StatelessWidget {
             fontSize: 12,
             fontWeight: FontWeight.w700,
             letterSpacing: 1.6,
-            color: softGold,
+            color: eyebrowInk,
           ),
         ),
         const SizedBox(height: 10),
@@ -194,9 +245,10 @@ class NotificationPermissionIntro extends StatelessWidget {
             t.notificationPermissionTitle,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 25,
+              fontFamily: JcfTypography.displayFamily,
+              fontSize: 28,
               height: 1.2,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800,
               color: deepNavy,
             ),
           ),

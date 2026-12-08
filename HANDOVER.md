@@ -299,6 +299,8 @@ flutter build apk --release \
 
 ## 10. Open questions (for the project owner)
 
+The full, current list is `docs/OPEN_DECISIONS.md`; the items below are a summary.
+
 - **Release accounts:** who owns the Firebase project, Apple Developer and
   Google Play accounts? Blocks push notifications and store release.
 - **Release signing:** where the Android upload keystore will live and who

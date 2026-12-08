@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:jcf_mobile/features/onboarding/onboarding_pages.dart';
 import 'package:jcf_mobile/features/onboarding/onboarding_prefs.dart';
+import 'package:jcf_mobile/features/notifications/notification_primer_prefs.dart';
 import 'package:jcf_mobile/features/onboarding/onboarding_screen.dart';
 import 'package:jcf_mobile/features/onboarding/onboarding_widgets.dart';
 import 'package:jcf_mobile/l10n/app_localizations.dart';
@@ -62,13 +63,14 @@ Widget harness({
             GoRoute(
                 path: '/onboarding',
                 builder: (_, _) => const OnboardingScreen()),
-            GoRoute(
-              path: '/welcome',
-              builder: (_, _) {
-                visited?.add('/welcome');
-                return const Scaffold(body: Text('at welcome'));
-              },
-            ),
+            for (final path in ['/notification-permission', '/access-choice'])
+              GoRoute(
+                path: path,
+                builder: (_, state) {
+                  visited?.add(state.uri.toString());
+                  return Scaffold(body: Text('at $path'));
+                },
+              ),
           ],
         ),
         builder: (context, child) => MediaQuery(
@@ -162,7 +164,7 @@ void main() {
       await tester.pumpWidget(harness());
       await tester.pumpAndSettle();
 
-      expect(find.text('TEACHINGS'), findsOneWidget);
+      expect(find.text('LEARN · TEACHINGS'), findsOneWidget);
       expect(find.text('Discover timeless teachings'), findsOneWidget);
       expect(find.text('Skip'), findsOneWidget);
       expect(find.text('Next'), findsOneWidget);
@@ -178,7 +180,7 @@ void main() {
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
 
-      expect(find.text('INNERSPACE'), findsOneWidget);
+      expect(find.text('PRACTICE · INNERSPACE'), findsOneWidget);
       expect(find.text('Go deeper within'), findsOneWidget);
       expect(find.byType(OnboardingBackButton), findsOneWidget);
       expect(find.text('Skip'), findsOneWidget);
@@ -195,7 +197,7 @@ void main() {
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
 
-      expect(find.text('COMMUNITY & SERVICE'), findsOneWidget);
+      expect(find.text('CONNECT & GIVE'), findsOneWidget);
       expect(find.text('Grow together. Serve with purpose.'),
           findsOneWidget);
       // There is nothing left to skip past.
@@ -251,7 +253,7 @@ void main() {
   // --- completion -------------------------------------------------------
 
   group('completion', () {
-    testWidgets('Skip records the choice and opens Welcome',
+    testWidgets('Skip records the choice and asks about notifications',
         (tester) async {
       await setSurface(tester, const Size(390, 844));
       final prefs = FakeOnboardingPrefs();
@@ -264,10 +266,12 @@ void main() {
 
       expect(prefs.version, currentOnboardingVersion);
       expect(prefs.lastMethod, 'skipped');
-      expect(visited, contains('/welcome'));
+      // Design 1: notifications (1.7), then the access choice (1.8).
+      expect(visited,
+          contains('/notification-permission?next=/access-choice'));
     });
 
-    testWidgets('Get started records completion and opens Welcome',
+    testWidgets('Get started records completion and asks about notifications',
         (tester) async {
       await setSurface(tester, const Size(390, 844));
       final prefs = FakeOnboardingPrefs();
@@ -283,7 +287,28 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(prefs.lastMethod, 'completed');
-      expect(visited, contains('/welcome'));
+      // Design 1: notifications (1.7), then the access choice (1.8).
+      expect(visited,
+          contains('/notification-permission?next=/access-choice'));
+    });
+
+    testWidgets('an answered notification question goes to the access choice',
+        (tester) async {
+      await setSurface(tester, const Size(390, 844));
+      SharedPreferences.setMockInitialValues({
+        'notification_primer_version': currentNotificationPrimerVersion,
+        'notification_primer_decision': 'deferred',
+        'notification_primer_decided_at': DateTime.now().toIso8601String(),
+      });
+      final prefs = FakeOnboardingPrefs();
+      final visited = <String>[];
+      await tester.pumpWidget(harness(prefs: prefs, visited: visited));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+
+      expect(visited, ['/access-choice']);
     });
 
     testWidgets('a second tap does not complete twice', (tester) async {
@@ -368,7 +393,7 @@ void main() {
       await setSurface(tester, const Size(390, 844));
       await tester.pumpWidget(harness(locale: const Locale('fr')));
       await tester.pumpAndSettle();
-      expect(find.text('ENSEIGNEMENTS'), findsOneWidget);
+      expect(find.text('APPRENDRE · ENSEIGNEMENTS'), findsOneWidget);
       expect(find.text('Passer'), findsOneWidget);
       expect(find.text('Suivant'), findsOneWidget);
     });

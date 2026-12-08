@@ -4,10 +4,9 @@ import 'package:jcf_ui/jcf_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../core/remote_image.dart' show RemoteImage;
+import '../events/event_format.dart';
 import 'activity_models.dart';
 
-const _muted = Color(0xFF54689B);
-const _hairline = Color(0xFFE3EAF7);
 
 /// Packaged artwork for an activity, chosen by the server's `image_key`.
 ///
@@ -60,151 +59,108 @@ String timeLine(AppLocalizations t, String locale, Activity activity) {
   return '$start – $end';
 }
 
-/// The small dated square at the head of a card.
-class ActivityDateBlock extends StatelessWidget {
-  const ActivityDateBlock({
-    super.key,
-    required this.date,
-    this.dimmed = false,
-  });
+/// The one-line eyebrow over a day's activities: "Today · Wed 3 Dec",
+/// or the written date further out. Upper-cased where it is drawn.
+String dayEyebrow(AppLocalizations t, String locale, DateTime day,
+    DateTime now) {
+  final today = DateTime(now.year, now.month, now.day);
+  final difference = day.difference(today).inDays;
+  final date = DateFormat('EEE d MMM', locale).format(day);
+  if (difference == 0) return '${t.activitiesToday} · $date';
+  if (difference == 1) return '${t.activitiesTomorrow} · $date';
+  return DateFormat('EEEE d MMM', locale).format(day);
+}
 
-  final DateTime date;
-  final bool dimmed;
-
-  @override
-  Widget build(BuildContext context) {
-    final locale = Localizations.localeOf(context).toString();
-    final month = DateFormat('MMM', locale).format(date).toUpperCase();
-    final colour = dimmed ? _muted : JcfColors.skyPrimary;
-    return Container(
-      width: 46,
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      decoration: BoxDecoration(
-        color: dimmed ? const Color(0xFFF1F3F8) : const Color(0xFFE8F0FF),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            month,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.6,
-              color: colour,
-            ),
-          ),
-          Text(
-            DateFormat('d', locale).format(date),
-            style: TextStyle(
-              fontSize: 20,
-              height: 1.1,
-              fontWeight: FontWeight.w700,
-              color: dimmed ? _muted : JcfColors.inkOnLight,
-            ),
-          ),
-        ],
-      ),
-    );
+/// The clock in a card's time column, split as the design draws it:
+/// "6:00" over "AM" where the locale uses a 12-hour clock, and "18:00"
+/// alone where it does not.
+({String time, String period}) clockParts(String locale, DateTime at) {
+  final twelveHour = DateFormat.jm(locale).pattern?.contains('a') ?? false;
+  if (!twelveHour) {
+    return (time: DateFormat.Hm(locale).format(at), period: '');
   }
+  return (
+    time: DateFormat('h:mm', locale).format(at),
+    period: DateFormat('a', locale).format(at),
+  );
 }
 
-/// A pill: type, format, live, cancelled, locked.
-class ActivityBadge extends StatelessWidget {
-  const ActivityBadge({
-    super.key,
-    required this.label,
-    required this.foreground,
-    required this.background,
-    this.icon,
-  });
-
-  final String label;
-  final Color foreground;
-  final Color background;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: EdgeInsets.fromLTRB(icon == null ? 8 : 6, 3, 8, 3),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 12, color: foreground),
-              const SizedBox(width: 3),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: foreground,
-              ),
-            ),
-          ],
-        ),
-      );
+/// "45 min", "2 hr" — or nothing for an all-day or multi-day activity,
+/// whose length the time column already says.
+String durationLabel(AppLocalizations t, Activity activity) {
+  if (activity.allDay) return '';
+  final minutes = activity.durationMinutes > 0
+      ? activity.durationMinutes
+      : activity.endsAt.difference(activity.startsAt).inMinutes;
+  if (minutes <= 0 || minutes >= 24 * 60) return '';
+  if (minutes < 120) return t.minutesShort(minutes);
+  return t.hoursShort((minutes / 60).round());
 }
 
-/// The badges a card carries, in the order they matter: a cancellation
-/// first, because it changes what every other badge means.
-List<Widget> activityBadges(AppLocalizations t, Activity activity) {
-  final badges = <Widget>[];
+/// The one badge a compact card has room for, in the order it matters:
+/// a cancellation, live now, a locked or audience-limited activity,
+/// starting soon, then the format.
+({String label, JcfTone tone, bool isFormat}) primaryBadge(
+    AppLocalizations t, Activity activity) {
   if (activity.cancelled) {
-    badges.add(ActivityBadge(
-      label: t.activitiesCancelled,
-      foreground: const Color(0xFF9B1C1C),
-      background: const Color(0xFFFDE8E8),
-      icon: Icons.event_busy_rounded,
-    ));
-  } else if (activity.isLiveNow) {
-    badges.add(ActivityBadge(
-      label: t.statusLive,
-      foreground: Colors.white,
-      background: const Color(0xFFE02D3C),
-      icon: Icons.sensors_rounded,
-    ));
-  } else if (activity.startingSoon) {
-    badges.add(ActivityBadge(
-      label: t.statusStartingSoon,
-      foreground: const Color(0xFF8A4B00),
-      background: const Color(0xFFFDEED9),
-    ));
+    return (label: t.activitiesCancelled, tone: JcfTone.rose, isFormat: false);
   }
-  if (activity.activityTypeLabel.isNotEmpty) {
-    badges.add(ActivityBadge(
-      label: activity.activityTypeLabel,
-      foreground: JcfColors.skyPrimary,
-      background: const Color(0xFFE8F0FF),
-    ));
+  if (activity.isLiveNow) {
+    return (label: t.statusLive, tone: JcfTone.live, isFormat: false);
   }
-  badges.add(ActivityBadge(
-    label: formatLabel(t, activity.format),
-    foreground: _muted,
-    background: const Color(0xFFF1F3F8),
-    icon: activity.format == ActivityFormat.online
-        ? Icons.videocam_rounded
-        : Icons.place_rounded,
-  ));
+  final audience = activity.access.requiredAudience;
   if (!activity.access.allowed) {
-    badges.add(ActivityBadge(
+    return (
       label: activity.access.signInRequired
           ? t.activitiesSignInToJoin
-          : activity.access.requiredAudience == 'students'
+          : audience == 'students'
               ? t.activitiesStudentsOnly
               : t.activitiesMembersOnly,
-      foreground: const Color(0xFF6B4A00),
-      background: const Color(0xFFFBF0D5),
-      icon: Icons.lock_rounded,
-    ));
+      tone: JcfTone.purple,
+      isFormat: false,
+    );
   }
-  return badges;
+  if (audience == 'members') {
+    return (label: t.chipMembers, tone: JcfTone.purple, isFormat: false);
+  }
+  if (audience == 'students') {
+    return (label: t.chipStudents, tone: JcfTone.purple, isFormat: false);
+  }
+  if (activity.startingSoon) {
+    return (
+      label: t.statusStartingSoon,
+      tone: JcfTone.orange,
+      isFormat: false
+    );
+  }
+  return (
+    label: formatLabel(t, activity.format),
+    tone: activity.format == ActivityFormat.inPerson
+        ? JcfTone.teal
+        : JcfTone.blue,
+    isFormat: true,
+  );
+}
+
+/// Every badge an activity carries, for the detail sheet.
+List<Widget> activityBadges(AppLocalizations t, Activity activity) {
+  final first = primaryBadge(t, activity);
+  return [
+    JcfBadge(
+      label: first.label,
+      tone: first.tone,
+      dot: first.tone == JcfTone.live,
+    ),
+    if (activity.activityTypeLabel.isNotEmpty)
+      JcfBadge(label: activity.activityTypeLabel),
+    if (!first.isFormat)
+      JcfBadge(
+        label: formatLabel(t, activity.format),
+        tone: activity.format == ActivityFormat.inPerson
+            ? JcfTone.teal
+            : JcfTone.blue,
+      ),
+  ];
 }
 
 /// What the registration button says and whether it can be pressed.
@@ -273,305 +229,236 @@ List<Widget> activityBadges(AppLocalizations t, Activity activity) {
   };
 }
 
-/// One row of the schedule.
+/// One row of the schedule (design 4.7): the start time, a divider, the
+/// title with one badge and a meta line, and the reminder bell. Saving,
+/// registering and the full details live in the detail sheet.
 class ActivityCard extends StatelessWidget {
   const ActivityCard({
     super.key,
     required this.activity,
     required this.onOpen,
     required this.onReminder,
-    required this.onSave,
-    required this.onRegister,
+    this.reminderOn = false,
   });
 
   final Activity activity;
   final VoidCallback onOpen;
+
+  /// Opens the reminder sheet (design 8.4).
   final VoidCallback onReminder;
-  final VoidCallback onSave;
-  final VoidCallback onRegister;
+
+  /// Whether this phone holds a reminder for the event (D-202) — not the
+  /// server's old flag.
+  final bool reminderOn;
 
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context).toString();
-    final cta = registrationCta(t, locale, activity);
-    final showCta = activity.registration.required_ && cta.label.isNotEmpty;
-    final dimmed = activity.cancelled;
+    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    final repeats = recurrenceText(t, locale, activity);
+    final badge = primaryBadge(t, activity);
+    final clock = clockParts(locale, activity.startsAt);
+    final registration = activity.registration;
+    final duration = durationLabel(t, activity);
+    final inPerson = activity.format != ActivityFormat.online;
+    final meta = [
+      activity.fee.free ? t.activitiesFree : activity.fee.display,
+      if (inPerson && activity.locationLine.isNotEmpty)
+        activity.locationLine
+      else if (!badge.isFormat)
+        formatLabel(t, activity.format),
+      if (duration.isNotEmpty) duration,
+      if (registration.required_ && registration.nearlyFull)
+        t.activitiesSeatsLeft(registration.seatsLeft!),
+    ].where((part) => part.isNotEmpty).join(' · ');
 
     return Opacity(
       // A cancelled activity stays in place and greys out: removing it
       // would leave someone wondering whether they misremembered the day.
-      opacity: dimmed ? 0.62 : 1,
-      child: Semantics(
-        button: true,
-        label: _semanticLabel(t, locale),
-        child: Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          child: InkWell(
-            onTap: onOpen,
-            borderRadius: BorderRadius.circular(18),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: _hairline),
+      opacity: activity.cancelled ? 0.62 : 1,
+      child: JcfCard(
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 4, 10),
+        onTap: onOpen,
+        child: IntrinsicHeight(
+          child: Row(
+            children: [
+              Semantics(
+                button: true,
+                label: _semanticLabel(t, locale),
+                excludeSemantics: true,
+                child: SizedBox(
+                  width: (54 * scale).clamp(54.0, 86.0),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: activity.allDay
+                        ? [
+                            Text(
+                              t.activitiesAllDay,
+                              textAlign: TextAlign.center,
+                              style: JcfText.meta.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: JcfColors.ink900,
+                              ),
+                            ),
+                          ]
+                        : [
+                            Text(
+                              clock.time,
+                              maxLines: 1,
+                              style: JcfText.title.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            if (clock.period.isNotEmpty)
+                              Text(clock.period, style: JcfText.meta),
+                          ],
+                  ),
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+              // The category's colour (design 8.1 legend) as the divider.
+              Container(
+                key: ValueKey('activity-category-${activity.category.name}'),
+                width: 3,
+                margin: const EdgeInsets.symmetric(horizontal: 11),
+                decoration: BoxDecoration(
+                  color: activity.category.color,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              Expanded(
+                child: ExcludeSemantics(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: RemoteImage(
-                          url: activity.imageUrl,
-                          asset: activityAsset(
-                              activity.imageKey, activity.activityType),
-                          width: 84,
-                          height: 84,
-                        ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (!activity.access.allowed) ...[
+                            const Padding(
+                              padding: EdgeInsetsDirectional.only(
+                                top: 2,
+                                end: 4,
+                              ),
+                              child: Icon(
+                                Icons.lock_rounded,
+                                size: 14,
+                                color: JcfColors.ink500,
+                              ),
+                            ),
+                          ],
+                          Expanded(
+                            child: Text(
+                              activity.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: JcfText.title,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(child: _details(context, t, locale)),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          JcfBadge(
+                            label: badge.label,
+                            tone: badge.tone,
+                            dot: badge.tone == JcfTone.live,
+                          ),
+                          if (meta.isNotEmpty)
+                            Text(
+                              meta,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: JcfText.meta,
+                            ),
+                        ],
+                      ),
+                      if (repeats.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          key: const ValueKey('activity-recurring'),
+                          children: [
+                            const Icon(
+                              Icons.repeat_rounded,
+                              size: 14,
+                              color: JcfColors.blue700,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                repeats,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: JcfText.meta.copyWith(
+                                  color: JcfColors.blue700,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (activity.rescheduledNote.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          '${t.activitiesRescheduled} · ${activity.rescheduledNote}',
+                          style: JcfText.meta.copyWith(
+                            color: JcfColors.warnInk,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
-                  if (activity.rescheduledNote.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    _note(t.activitiesRescheduled,
-                        activity.rescheduledNote),
-                  ],
-                  if (showCta) ...[
-                    const SizedBox(height: 12),
-                    _registrationRow(context, t, cta),
-                  ],
-                ],
+                ),
               ),
-            ),
+              Center(
+                child: IconButton(
+                  onPressed: onReminder,
+                  tooltip: reminderOn ? t.reminderOnLabel : t.setReminderLabel,
+                  constraints: const BoxConstraints.tightFor(
+                    width: JcfSpacing.minTap,
+                    height: JcfSpacing.minTap,
+                  ),
+                  icon: Icon(
+                    reminderOn
+                        ? Icons.notifications_active_rounded
+                        : Icons.notifications_none_rounded,
+                    size: 22,
+                    color: reminderOn ? JcfColors.blue700 : JcfColors.ink500,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _details(
-      BuildContext context, AppLocalizations t, String locale) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Text(
-                activity.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 15,
-                  height: 1.25,
-                  fontWeight: FontWeight.w700,
-                  color: JcfColors.inkOnLight,
-                ),
-              ),
-            ),
-            // The bell sits outside the title's flex slot so a long title
-            // can never run underneath it.
-            _iconAction(
-              context,
-              icon: activity.reminderSet
-                  ? Icons.notifications_active_rounded
-                  : Icons.notifications_none_rounded,
-              active: activity.reminderSet,
-              tooltip: t.remindMe,
-              onPressed: onReminder,
-            ),
-            _iconAction(
-              context,
-              icon: activity.saved
-                  ? Icons.bookmark_rounded
-                  : Icons.bookmark_border_rounded,
-              active: activity.saved,
-              tooltip: t.saveForLater,
-              onPressed: onSave,
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        _metaRow(Icons.schedule_rounded, timeLine(t, locale, activity)),
-        if (activity.locationLine.isNotEmpty)
-          _metaRow(
-              activity.format == ActivityFormat.online
-                  ? Icons.videocam_rounded
-                  : Icons.place_rounded,
-              activity.locationLine),
-        if (activity.facilitator != null)
-          _metaRow(Icons.person_rounded,
-              activity.facilitator!.displayName),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            ...activityBadges(t, activity),
-            if (!activity.fee.free)
-              ActivityBadge(
-                label: activity.fee.display,
-                foreground: const Color(0xFF14663B),
-                background: const Color(0xFFDDF3E4),
-              )
-            else if (activity.registration.required_)
-              ActivityBadge(
-                label: t.activitiesFree,
-                foreground: const Color(0xFF14663B),
-                background: const Color(0xFFDDF3E4),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _metaRow(IconData icon, String text) => Padding(
-        padding: const EdgeInsets.only(top: 2),
-        child: Row(
-          children: [
-            Icon(icon, size: 13, color: _muted),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: _muted),
-              ),
-            ),
-          ],
-        ),
-      );
-
-  Widget _iconAction(
-    BuildContext context, {
-    required IconData icon,
-    required bool active,
-    required String tooltip,
-    required VoidCallback onPressed,
-  }) =>
-      IconButton(
-        onPressed: onPressed,
-        tooltip: tooltip,
-        visualDensity: VisualDensity.compact,
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-        icon: Icon(
-          icon,
-          size: 19,
-          color: active ? JcfColors.skyPrimary : _muted,
-        ),
-      );
-
-  Widget _note(String title, String body) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFDEED9),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(
-          '$title • $body',
-          style: const TextStyle(
-              fontSize: 12, color: Color(0xFF8A4B00), height: 1.35),
-        ),
-      );
-
-  Widget _registrationRow(
-    BuildContext context,
-    AppLocalizations t,
-    ({String label, bool enabled, bool destructive}) cta,
-  ) {
-    final registration = activity.registration;
-    final mine = registration.mine;
-    return Row(
-      children: [
-        if (mine == MyRegistration.registered ||
-            mine == MyRegistration.waitlisted)
-          Expanded(
-            child: Row(
-              children: [
-                const Icon(Icons.check_circle_rounded,
-                    size: 16, color: Color(0xFF14663B)),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    mine == MyRegistration.registered
-                        ? t.activitiesRegistered
-                        : t.activitiesWaitlisted,
-                    style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF14663B)),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else if (registration.nearlyFull)
-          Expanded(
-            child: Text(
-              t.activitiesSeatsLeft(registration.seatsLeft!),
-              style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF8A4B00)),
-            ),
-          )
-        else
-          const Spacer(),
-        const SizedBox(width: 8),
-        TextButton(
-          onPressed: cta.enabled ? onRegister : null,
-          style: TextButton.styleFrom(
-            backgroundColor: cta.destructive
-                ? const Color(0xFFF1F3F8)
-                : JcfColors.skyPrimary,
-            foregroundColor:
-                cta.destructive ? _muted : Colors.white,
-            disabledBackgroundColor: const Color(0xFFF1F3F8),
-            disabledForegroundColor: _muted,
-            padding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(999)),
-            textStyle: const TextStyle(
-                fontSize: 13, fontWeight: FontWeight.w700),
-          ),
-          child: Text(cta.label),
-        ),
-      ],
-    );
-  }
-
   String _semanticLabel(AppLocalizations t, String locale) {
+    final badge = primaryBadge(t, activity);
     final parts = <String>[
       activity.title,
       DateFormat('EEEE d MMMM', locale).format(activity.startsAt),
       timeLine(t, locale, activity),
+      badge.label,
       if (activity.locationLine.isNotEmpty) activity.locationLine,
-      formatLabel(t, activity.format),
-      if (activity.cancelled) t.activitiesCancelled,
-      if (!activity.access.allowed)
-        activity.access.signInRequired
-            ? t.activitiesSignInToJoin
-            : activity.access.requiredAudience == 'students'
-                ? t.activitiesStudentsOnly
-                : t.activitiesMembersOnly,
+      if (!badge.isFormat) formatLabel(t, activity.format),
+      activity.category.label(t),
+      if (activity.isRecurring) recurrenceText(t, locale, activity),
+      if (activity.rescheduledNote.isNotEmpty) activity.rescheduledNote,
     ];
     return parts.join('. ');
   }
 }
 
-/// The banner above the list. The server picks it; the app only draws it.
+/// The banner above the list (about 132 high, the artwork behind it). The
+/// server picks it; the app only draws it.
 class FeaturedActivityCard extends StatelessWidget {
   const FeaturedActivityCard({
     super.key,
@@ -586,83 +473,82 @@ class FeaturedActivityCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context).toString();
-    final when = activity.allDay
-        ? DateFormat('EEE, d MMM', locale).format(activity.startsAt)
-        : '${DateFormat('EEE, d MMM', locale).format(activity.startsAt)}'
-            ' • ${DateFormat.jm(locale).format(activity.startsAt)}';
+    final eyebrow =
+        '${t.activitiesFeaturedEyebrow} · '
+        '${DateFormat('EEE d MMM', locale).format(activity.startsAt)}';
+    final registration = activity.registration;
+    final meta = activity.featuredBlurb.isNotEmpty
+        ? activity.featuredBlurb
+        : [
+            if (activity.locationLine.isNotEmpty) activity.locationLine,
+            formatLabel(t, activity.format),
+            if (registration.required_ && (registration.seatsLeft ?? 0) > 0)
+              t.activitiesSeatsLeft(registration.seatsLeft!),
+          ].join(' · ');
 
     return Semantics(
       button: true,
-      label: '${t.activitiesFeaturedEyebrow}. ${activity.title}. $when',
+      label: '$eyebrow. ${activity.title}. $meta',
+      excludeSemantics: true,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
         child: Material(
-          color: JcfColors.cosmicDeep,
+          color: JcfColors.cosmic900,
           child: InkWell(
             onTap: onOpen,
-            child: SizedBox(
-              height: 186,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 132),
               child: Stack(
-                fit: StackFit.expand,
                 children: [
-                  RemoteImage(
-                    url: activity.imageUrl,
-                    asset: activityAsset(
-                        activity.imageKey, activity.activityType),
-                    width: double.infinity,
-                    height: 186,
+                  Positioned.fill(
+                    child: RemoteImage(
+                      url: activity.imageUrl,
+                      asset: activityAsset(
+                          activity.imageKey, activity.activityType),
+                      width: double.infinity,
+                      height: 132,
+                    ),
                   ),
-                  // One gradient over the whole frame, so the artwork and
-                  // the text read as a single card rather than a photo
-                  // with a caption stuck underneath it.
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Color(0x00000000),
-                          Color(0x59060E4A),
-                          Color(0xE6060E4A),
-                        ],
-                        stops: [0.15, 0.52, 1],
+                  const Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          colors: [Color(0xD9060E4A), Color(0x00060E4A)],
+                          stops: [0, 0.75],
+                        ),
                       ),
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16, 40, 16, 16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        ActivityBadge(
-                          label: t.activitiesFeaturedEyebrow,
-                          foreground: JcfColors.cosmicDeep,
-                          background: JcfColors.gold,
-                          icon: Icons.star_rounded,
+                        Text(
+                          eyebrow.toUpperCase(),
+                          style: JcfText.eyebrow.copyWith(
+                            color: JcfColors.sky200,
+                          ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 4),
                         Text(
                           activity.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 19,
-                            height: 1.2,
-                            fontWeight: FontWeight.w700,
+                          style: JcfText.h3.copyWith(
+                            fontSize: 18,
                             color: Colors.white,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          activity.featuredBlurb.isNotEmpty
-                              ? activity.featuredBlurb
-                              : '$when • ${activity.locationLine}',
-                          maxLines: 1,
+                          meta,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: Color(0xFFD9E3FF),
+                          style: JcfText.small.copyWith(
+                            color: JcfColors.line,
                           ),
                         ),
                       ],
@@ -678,8 +564,10 @@ class FeaturedActivityCard extends StatelessWidget {
   }
 }
 
-/// A week of day pills. The first weekday follows the locale, so a Sunday
-/// column never appears first for a reader whose week starts on Monday.
+/// The week strip (design 4.7): seven 64-high day tiles, a dot under each
+/// day that has something on it. The first weekday follows the locale, so a
+/// Sunday column never leads for a reader whose week starts on Monday.
+/// A compact month line above it pages between weeks.
 class WeekSelector extends StatelessWidget {
   const WeekSelector({
     super.key,
@@ -689,6 +577,7 @@ class WeekSelector extends StatelessWidget {
     required this.onSelect,
     required this.onPreviousWeek,
     required this.onNextWeek,
+    this.days = const {},
   });
 
   final DateTime weekStart;
@@ -697,6 +586,9 @@ class WeekSelector extends StatelessWidget {
   final ValueChanged<DateTime> onSelect;
   final VoidCallback onPreviousWeek;
   final VoidCallback onNextWeek;
+
+  /// What the calendar endpoint knows about each day, keyed by local date.
+  final Map<DateTime, CalendarDay> days;
 
   /// The start of the week containing [day], honouring the locale's own
   /// first weekday.
@@ -714,54 +606,56 @@ class WeekSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context).toString();
-    final days = [
-      for (var i = 0; i < 7; i++) weekStart.add(Duration(days: i))
+    final week = [
+      for (var i = 0; i < 7; i++)
+        DateTime(weekStart.year, weekStart.month, weekStart.day + i)
     ];
     return Column(
       children: [
         Row(
           children: [
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                DateFormat('MMMM yyyy', locale).format(week[3]),
+                style: JcfText.small.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: JcfColors.ink900,
+                ),
+              ),
+            ),
             IconButton(
               onPressed: onPreviousWeek,
               tooltip: t.activitiesPreviousWeek,
-              icon: const Icon(Icons.chevron_left_rounded, size: 22),
-              color: _muted,
-              visualDensity: VisualDensity.compact,
-            ),
-            Expanded(
-              child: Text(
-                DateFormat('MMMM yyyy', locale).format(days[3]),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: JcfColors.inkOnLight,
-                ),
-              ),
+              icon: const Icon(Icons.chevron_left_rounded),
+              color: JcfColors.ink500,
             ),
             IconButton(
               onPressed: onNextWeek,
               tooltip: t.activitiesNextWeek,
-              icon: const Icon(Icons.chevron_right_rounded, size: 22),
-              color: _muted,
-              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.chevron_right_rounded),
+              color: JcfColors.ink500,
             ),
           ],
         ),
-        const SizedBox(height: 2),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final day in days)
+            for (var i = 0; i < 7; i++) ...[
+              if (i > 0) const SizedBox(width: 4),
               Expanded(
-                child: _DayPill(
-                  day: day,
+                child: _DayTile(
+                  key: ValueKey('week-day-${week[i].day}'),
+                  day: week[i],
                   locale: locale,
-                  isSelected: selected != null && _sameDay(day, selected!),
-                  isToday: _sameDay(day, today),
-                  isPast: day.isBefore(today),
-                  onTap: () => onSelect(day),
+                  count: days[week[i]]?.count ?? 0,
+                  isSelected: selected != null && _sameDay(week[i], selected!),
+                  isToday: _sameDay(week[i], today),
+                  isPast: week[i].isBefore(today),
+                  onTap: () => onSelect(week[i]),
                 ),
               ),
+            ],
           ],
         ),
       ],
@@ -772,10 +666,12 @@ class WeekSelector extends StatelessWidget {
       a.year == b.year && a.month == b.month && a.day == b.day;
 }
 
-class _DayPill extends StatelessWidget {
-  const _DayPill({
+class _DayTile extends StatelessWidget {
+  const _DayTile({
+    super.key,
     required this.day,
     required this.locale,
+    required this.count,
     required this.isSelected,
     required this.isToday,
     required this.isPast,
@@ -784,6 +680,7 @@ class _DayPill extends StatelessWidget {
 
   final DateTime day;
   final String locale;
+  final int count;
   final bool isSelected;
   final bool isToday;
   final bool isPast;
@@ -791,57 +688,71 @@ class _DayPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final letter = DateFormat('EEE', locale).format(day);
-    final number = DateFormat('d', locale).format(day);
     final foreground = isSelected
         ? Colors.white
         : isPast
-            ? const Color(0xFFA9B4CC)
-            : JcfColors.inkOnLight;
+            ? JcfColors.ink400
+            : JcfColors.ink900;
     return Semantics(
       selected: isSelected,
       button: true,
       label: DateFormat('EEEE d MMMM', locale).format(day),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            children: [
-              Text(
-                letter,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: isSelected ? JcfColors.skyPrimary : _muted,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? JcfColors.skyPrimary
-                      : Colors.transparent,
-                  shape: BoxShape.circle,
-                  border: isToday && !isSelected
-                      ? Border.all(color: JcfColors.skyPrimary, width: 1.4)
-                      : null,
-                ),
-                child: Text(
-                  number,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: foreground,
+      value: count == 0 ? null : '$count',
+      excludeSemantics: true,
+      child: Material(
+        color: isSelected ? JcfColors.blue600 : JcfColors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(JcfRadii.md),
+          side: isToday && !isSelected
+              ? const BorderSide(color: JcfColors.blue600, width: 1.5)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    DateFormat('EEE', locale).format(day),
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                    style: JcfText.meta.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: foreground.withValues(alpha: 0.85),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 2),
+                  Text(
+                    DateFormat('d', locale).format(day),
+                    maxLines: 1,
+                    style: JcfText.h3.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Container(
+                    key: count > 0 ? const ValueKey('week-day-dot') : null,
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: count == 0
+                          ? Colors.transparent
+                          : isSelected
+                              ? Colors.white
+                              : JcfColors.blue600,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -885,8 +796,10 @@ class ActivityCalendarGrid extends StatelessWidget {
       cells.add(Center(
         child: Text(
           DateFormat('EEE', locale).format(sample),
-          style: const TextStyle(
-              fontSize: 10.5, fontWeight: FontWeight.w600, color: _muted),
+          style: JcfText.meta.copyWith(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ));
     }
@@ -935,13 +848,27 @@ class _CalendarCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context)!;
     final count = entry?.count ?? 0;
+    final present = entry?.present ?? const <EventCategory>[];
+    // One dot per category on the day, in legend order (design 8.1). An
+    // older server without categories gets up to three plain dots.
+    final dots = <Color>[
+      if (present.isNotEmpty)
+        for (final category in present) category.color
+      else
+        for (var i = 0; i < count.clamp(0, 3); i++)
+          entry?.hasLive == true && i == 0
+              ? JcfColors.live
+              : JcfColors.blue600,
+    ];
     return Semantics(
       selected: isSelected,
       button: true,
-      label: DateFormat('EEEE d MMMM', locale).format(date),
-      value: count == 0 ? null : '$count',
+      label: calendarDayLabel(t, locale, date, entry),
+      excludeSemantics: true,
       child: InkWell(
+        key: ValueKey('calendar-day-${date.day}'),
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Column(
@@ -952,44 +879,39 @@ class _CalendarCell extends StatelessWidget {
               height: 32,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color:
-                    isSelected ? JcfColors.skyPrimary : Colors.transparent,
+                color: isSelected ? JcfColors.blue600 : Colors.transparent,
                 shape: BoxShape.circle,
                 border: isToday && !isSelected
-                    ? Border.all(color: JcfColors.skyPrimary, width: 1.4)
+                    ? Border.all(color: JcfColors.blue600, width: 1.4)
                     : null,
               ),
               child: Text(
                 '${date.day}',
-                style: TextStyle(
-                  fontSize: 13,
+                style: JcfText.small.copyWith(
                   fontWeight: FontWeight.w600,
                   color: isSelected
                       ? Colors.white
                       : count > 0
-                          ? JcfColors.inkOnLight
-                          : _muted,
+                          ? JcfColors.ink900
+                          : JcfColors.ink400,
                 ),
               ),
             ),
             const SizedBox(height: 3),
-            // Up to three dots, so a busy day reads as busy without
-            // printing a number nobody needs.
             SizedBox(
               height: 5,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  for (var i = 0; i < count.clamp(0, 3); i++)
+                  for (final (index, color) in dots.indexed)
                     Container(
-                      width: 4,
-                      height: 4,
+                      key: ValueKey('calendar-dot-$index'),
+                      width: 5,
+                      height: 5,
                       margin: const EdgeInsets.symmetric(horizontal: 1),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: entry?.hasLive == true && i == 0
-                            ? const Color(0xFFE02D3C)
-                            : JcfColors.skyPrimary,
+                        color: color,
                       ),
                     ),
                 ],
@@ -1002,23 +924,59 @@ class _CalendarCell extends StatelessWidget {
   }
 }
 
-/// The grey blocks shown while the first page loads.
+/// The colour key under the calendar (design 8.1): centre, online,
+/// programme, special day.
+class EventCategoryLegend extends StatelessWidget {
+  const EventCategoryLegend({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context)!;
+    return Semantics(
+      container: true,
+      label: t.eventsLegendLabel,
+      child: Wrap(
+        key: const ValueKey('events-legend'),
+        spacing: 14,
+        runSpacing: 6,
+        children: [
+          for (final category in EventCategory.values)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: category.color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  category.label(t),
+                  style: JcfText.meta.copyWith(color: JcfColors.ink500),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The grey blocks shown while the first page loads, in the compact
+/// card's shape.
 class ActivitySkeleton extends StatelessWidget {
   const ActivitySkeleton({super.key});
 
   @override
-  Widget build(BuildContext context) => Container(
-        height: 132,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: _hairline),
-        ),
+  Widget build(BuildContext context) => JcfCard(
+        flat: true,
         padding: const EdgeInsets.all(12),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _block(84, 84, radius: 14),
+            _block(54, 32),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -1026,11 +984,7 @@ class ActivitySkeleton extends StatelessWidget {
                 children: [
                   _block(double.infinity, 14),
                   const SizedBox(height: 8),
-                  _block(140, 11),
-                  const SizedBox(height: 6),
-                  _block(110, 11),
-                  const SizedBox(height: 12),
-                  _block(90, 18, radius: 999),
+                  _block(140, 12, radius: JcfRadii.pill),
                 ],
               ),
             ),
@@ -1043,7 +997,7 @@ class ActivitySkeleton extends StatelessWidget {
         width: width,
         height: height,
         decoration: BoxDecoration(
-          color: const Color(0xFFEDF1F8),
+          color: JcfColors.sky100,
           borderRadius: BorderRadius.circular(radius),
         ),
       );
@@ -1071,44 +1025,18 @@ class ActivityPlaceholder extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 44),
         child: Column(
           children: [
-            Container(
-              width: 62,
-              height: 62,
-              decoration: const BoxDecoration(
-                color: Color(0xFFE8F0FF),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 28, color: JcfColors.skyPrimary),
-            ),
+            JcfIconTile(icon: icon, size: 62),
             const SizedBox(height: 14),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: JcfColors.inkOnLight,
-              ),
-            ),
+            Text(title, textAlign: TextAlign.center, style: JcfText.h3),
             const SizedBox(height: 6),
-            Text(
-              body,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  fontSize: 13, height: 1.45, color: _muted),
-            ),
+            Text(body, textAlign: TextAlign.center, style: JcfText.small),
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: 16),
-              FilledButton(
+              JcfButton(
+                label: actionLabel!,
+                size: JcfButtonSize.small,
+                expand: false,
                 onPressed: onAction,
-                style: FilledButton.styleFrom(
-                  backgroundColor: JcfColors.skyPrimary,
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 22, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(999)),
-                ),
-                child: Text(actionLabel!),
               ),
             ],
           ],

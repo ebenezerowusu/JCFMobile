@@ -101,6 +101,10 @@ Widget harness(
         builder: (_, state) => InspirationDetailScreen(
             identifier: state.pathParameters['identifier']!),
       ),
+      GoRoute(
+        path: '/inspirations/:identifier/share-card',
+        builder: (_, _) => const Text('share-card-composer'),
+      ),
       for (final path in ['/home', '/login'])
         GoRoute(path: path, builder: (_, _) => const Placeholder()),
     ],
@@ -152,12 +156,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Freedom begins with awareness'), findsOneWidget);
-    expect(find.text('AWARENESS'), findsOneWidget);
-    expect(find.text('Dr. Baffour Jan'), findsWidgets);
-    expect(find.textContaining('3 min read'), findsOneWidget);
+    expect(find.text('Awareness'), findsOneWidget);
+    // The headline quote carries the attribution.
+    expect(find.text('— Dr. Baffour Jan'), findsWidgets);
+    expect(find.text('Friday, 25 September · 3 min read'), findsOneWidget);
     expect(find.text('Awareness is not a technique.'), findsOneWidget);
     expect(find.text('Living with awareness'), findsOneWidget);
-    expect(find.text('Notice, and you are already free.'), findsOneWidget);
+    expect(find.text('“Notice, and you are already free.”'), findsOneWidget);
   });
 
   testWidgets('an unsupported block does not break the article',
@@ -190,7 +195,7 @@ void main() {
     await tester.pumpWidget(harness(detail(author: null)));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Dr. Baffour Jan'), findsNothing);
+    expect(find.textContaining('Dr. Baffour Jan'), findsNothing);
   });
 
   testWidgets('shows the skeleton while loading', (tester) async {
@@ -239,9 +244,9 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    expect(find.text('Pause and Reflect'), findsOneWidget);
+    expect(find.text('PAUSE AND REFLECT'), findsOneWidget);
     expect(find.text('Where are you reacting automatically?'), findsOneWidget);
-    await tester.tap(find.text('Mark as Reflected'));
+    await tester.tap(find.text('Mark as reflected'));
     await tester.pumpAndSettle();
     expect(find.text('Sign in to record your reflection.'), findsOneWidget);
   });
@@ -262,7 +267,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Reflected'), findsOneWidget);
-    expect(find.text('Saved'), findsWidgets);
+    expect(find.byTooltip('Saved'), findsOneWidget);
     expect(find.byIcon(Icons.bookmark_rounded), findsWidgets);
   });
 
@@ -367,7 +372,7 @@ void main() {
       related: [summary(), summary(slug: 'service', title: 'Service', saved: true)],
     )));
     await tester.pumpAndSettle();
-    expect(find.text('Continue Reflecting'), findsOneWidget);
+    expect(find.text('Continue reflecting'), findsOneWidget);
     expect(find.text('Stillness speaks'), findsOneWidget);
     expect(find.text('Service'), findsOneWidget);
   });
@@ -399,7 +404,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
-    expect(find.text('4:00'), findsOneWidget);
+    expect(find.text('Listen · 4:00'), findsOneWidget);
   });
 
   testWidgets('French locale localizes the reading UI', (tester) async {
@@ -412,7 +417,7 @@ void main() {
       locale: const Locale('fr'),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Pause et réflexion'), findsOneWidget);
+    expect(find.text('PAUSE ET RÉFLEXION'), findsOneWidget);
     expect(find.text('Marquer comme médité'), findsOneWidget);
   });
 
@@ -446,5 +451,104 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  group('design 4.4', () {
+    testWidgets('the hero carries back, save and share as round buttons',
+        (tester) async {
+      useTallPhone(tester);
+      await tester.pumpWidget(harness(detail()));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Back'), findsOneWidget);
+      expect(find.byTooltip('Save'), findsOneWidget);
+      expect(find.byTooltip('Share'), findsOneWidget);
+      // No app bar title any more: the title sits under the photo.
+      expect(find.byType(SliverAppBar), findsNothing);
+      expect(find.text('Freedom begins with awareness'), findsOneWidget);
+    });
+
+    testWidgets('the private reflection button stays hidden (D-97)',
+        (tester) async {
+      useTallPhone(tester);
+      await tester.pumpWidget(harness(detail(
+        prompt: const ReflectionPrompt(
+            question: 'Where today did you act from habit?',
+            guidance: '',
+            status: 'open'),
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('Where today did you act from habit?'), findsOneWidget);
+      expect(find.textContaining('private reflection'), findsNothing);
+      // Mark as reflected survives as one quiet toggle, not a button row.
+      expect(find.byKey(const ValueKey('inspiration-reflected')),
+          findsOneWidget);
+      expect(find.text('Save for Later'), findsNothing);
+    });
+
+    testWidgets('the headline quote is shown once with its attribution',
+        (tester) async {
+      useTallPhone(tester);
+      await tester.pumpWidget(harness(detail(blocks: [
+        block(BlockType.pullQuote,
+            text: 'Freedom begins when awareness becomes your way of living.',
+            source: 'Dr. Baffour Jan'),
+      ])));
+      await tester.pumpAndSettle();
+      expect(
+          find.text(
+              '“Freedom begins when awareness becomes your way of living.”'),
+          findsOneWidget);
+    });
+
+    testWidgets('Share card in the bottom bar opens the composer directly',
+        (tester) async {
+      useTallPhone(tester);
+      await tester.pumpWidget(harness(detail()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('inspiration-listen')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('inspiration-share-card')));
+      await tester.pumpAndSettle();
+      expect(find.text('share-card-composer'), findsOneWidget);
+    });
+
+    testWidgets('no bottom bar when there is neither audio nor sharing',
+        (tester) async {
+      useTallPhone(tester);
+      await tester.pumpWidget(harness(detail(sharingAllowed: false)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('inspiration-share-card')),
+          findsNothing);
+      expect(find.byKey(const ValueKey('inspiration-listen')), findsNothing);
+    });
+
+    testWidgets('fits 320×568 at text scale 1.6', (tester) async {
+      tester.view.physicalSize = const Size(320 * 3, 568 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(harness(
+        detail(
+          blocks: [block(BlockType.paragraph, text: 'Awareness is a practice.')],
+          prompt: const ReflectionPrompt(
+              question: 'Where are you reacting automatically today?',
+              guidance: 'Sit with it.',
+              status: 'open'),
+          audio: const InspirationAudio(
+              url: 'https://cdn.example.com/a.mp3',
+              title: 'Reflection',
+              durationSeconds: 160),
+          related: [summary()],
+          previous: summary(),
+          next: summary(slug: 'next-one', title: 'Next one'),
+        ),
+        textScale: 1.6,
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      // Scroll to the end: nothing below the fold overflows either.
+      await tester.dragFrom(const Offset(160, 300), const Offset(0, -4000));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Listen · 2:40'), findsOneWidget);
+    });
   });
 }

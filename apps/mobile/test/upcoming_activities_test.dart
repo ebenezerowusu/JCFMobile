@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:jcf_ui/jcf_ui.dart';
 
 import 'package:jcf_mobile/features/auth/auth_controller.dart';
 
@@ -10,7 +11,11 @@ import 'package:jcf_mobile/features/activities/activities_repository.dart';
 import 'package:jcf_mobile/features/activities/activities_screen.dart';
 import 'package:jcf_mobile/features/activities/activity_models.dart';
 import 'package:jcf_mobile/features/activities/activity_widgets.dart';
+import 'package:jcf_mobile/features/events/event_detail_screen.dart';
+import 'package:jcf_mobile/features/events/event_reminders.dart';
 import 'package:jcf_mobile/l10n/app_localizations.dart';
+
+import 'support/events_fakes.dart';
 
 // --------------------------------------------------------------------------
 // fixtures
@@ -162,6 +167,34 @@ class FakeActivitiesRepository implements ActivitiesRepository {
     return ActivityPage.fromJson(body);
   }
 
+  final List<int> detailIds = [];
+
+  /// The server's account of the seat after the last registration, so a
+  /// refetch after registering reads what a real server would.
+  ActivityRegistrationInfo? lastRegistration;
+
+  @override
+  Future<Activity> detail(int id, {DateTime? on}) async {
+    detailIds.add(id);
+    for (final body in pages.isEmpty ? [pageJson()] : pages) {
+      final page = ActivityPage.fromJson(body);
+      for (final activity in [...page.results, ?page.featured]) {
+        if (activity.id == id) {
+          return lastRegistration == null
+              ? activity
+              : activity.copyWith(registration: lastRegistration);
+        }
+      }
+    }
+    throw StateError('No activity $id');
+  }
+
+  CentreEvents? centre;
+
+  @override
+  Future<CentreEvents> centreEvents(int centreId) async =>
+      centre ?? CentreEvents.fromJson({'centre': {'id': centreId, 'name': ''}});
+
   @override
   Future<List<CalendarDay>> calendar({
     required DateTime month,
@@ -186,7 +219,7 @@ class FakeActivitiesRepository implements ActivitiesRepository {
       {bool cancel = false}) async {
     registerCalls++;
     lastRegisterWasCancel = cancel;
-    return ActivityRegistrationInfo.fromJson({
+    return lastRegistration = ActivityRegistrationInfo.fromJson({
       'required': true,
       'state': cancel ? 'open' : 'open',
       'my_status': cancel ? null : 'registered',
@@ -196,27 +229,51 @@ class FakeActivitiesRepository implements ActivitiesRepository {
 
   @override
   Future<CachedActivityPage?> cachedFirstPage() async => cached;
+
+  @override
+  Future<void> clearCache() async {}
 }
 
 Widget harness(
   FakeActivitiesRepository repository, {
   Locale locale = const Locale('en'),
   bool loggedIn = true,
+  double textScale = 1,
+  EventDevice? device,
 }) =>
     ProviderScope(
       overrides: [
         activitiesRepositoryProvider.overrideWithValue(repository),
         isLoggedInProvider.overrideWith((ref) => loggedIn),
+        ...(device ?? EventDevice()).overrides,
       ],
       child: MaterialApp.router(
         locale: locale,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         routerConfig: GoRouter(
           initialLocation: '/activities',
           routes: [
             GoRoute(
                 path: '/activities',
                 builder: (_, _) => const ActivitiesScreen()),
-            for (final path in ['/login', '/home'])
+            GoRoute(
+              path: '/activities/:id',
+              builder: (_, state) => EventDetailScreen(
+                activityId: int.parse(state.pathParameters['id']!),
+                initial: state.extra as Activity?,
+              ),
+            ),
+            for (final path in [
+              '/login',
+              '/home',
+              '/events/special-days',
+              '/centres/:id/events',
+              '/programs/:slug',
+            ])
               GoRoute(path: path, builder: (_, _) => const Placeholder()),
             GoRoute(
                 path: '/live/:eventId',
@@ -241,6 +298,20 @@ Future<void> settle(WidgetTester tester,
   for (var i = 0; i < 4; i++) {
     await tester.pump(step);
   }
+}
+
+/// Scrolls [finder] into view, then taps it.
+Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(finder, 120,
+      scrollable: find.byType(Scrollable).first);
+  await tester.tap(finder);
+}
+
+/// Opens the event page of the first card (by its title).
+Future<void> openSheet(WidgetTester tester,
+    [String title = 'Lakeside Guided Meditation']) async {
+  await tester.tap(find.text(title).first);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -473,7 +544,7 @@ void main() {
         ]),
       ])));
       await tester.pumpAndSettle();
-      expect(find.text('Tomorrow'), findsOneWidget);
+      expect(find.textContaining('TOMORROW · '), findsOneWidget);
       expect(find.byType(ActivityCard), findsNWidgets(2));
     });
 
@@ -596,7 +667,7 @@ void main() {
         ]),
       ])));
       await tester.pumpAndSettle();
-      expect(find.text('GHS 50'), findsOneWidget);
+      expect(find.textContaining('GHS 50'), findsOneWidget);
     });
 
     testWidgets('an almost-full activity counts down its places',
@@ -615,7 +686,11 @@ void main() {
         ]),
       ])));
       await tester.pumpAndSettle();
-      expect(find.text('3 places left'), findsOneWidget);
+      // The compact card counts down in its meta line …
+      expect(find.textContaining('3 places left'), findsOneWidget);
+      expect(find.text('Register'), findsNothing);
+      // … and the detail sheet carries the button.
+      await openSheet(tester);
       expect(find.text('Register'), findsOneWidget);
     });
 
@@ -635,8 +710,10 @@ void main() {
         ]),
       ])));
       await tester.pumpAndSettle();
-      final button = tester.widget<TextButton>(
-          find.widgetWithText(TextButton, 'Fully booked'));
+      await openSheet(tester);
+      final button = tester.widget<JcfButton>(
+          find.byKey(const ValueKey('event-detail-register')));
+      expect(button.label, 'Fully booked');
       expect(button.onPressed, isNull);
     });
 
@@ -655,6 +732,9 @@ void main() {
         ]),
       ])));
       await tester.pumpAndSettle();
+      await openSheet(tester);
+      await tester.scrollUntilVisible(find.text("You're registered"), 120,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text("You're registered"), findsOneWidget);
       expect(find.text('Cancel my place'), findsOneWidget);
     });
@@ -668,17 +748,27 @@ void main() {
   });
 
   group('actions', () {
-    testWidgets('the bell flips before the network answers', (tester) async {
+    testWidgets('the bell opens the reminder sheet; nothing goes to the server',
+        (tester) async {
       final repository = FakeActivitiesRepository();
-      await tester.pumpWidget(harness(repository));
+      final device = EventDevice();
+      await tester.pumpWidget(harness(repository, device: device));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byIcon(Icons.notifications_none_rounded));
-      await tester.pump();
-      expect(find.byIcon(Icons.notifications_active_rounded),
-          findsOneWidget);
       await tester.pumpAndSettle();
-      expect(repository.remindedIds, [1]);
+      expect(find.text('Remind me'), findsOneWidget);
+      await tester.tap(find.text('15 minutes before'));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('event-reminder-save')));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.notifications_active_rounded), findsOneWidget);
+      // Device-only (D-202): the server flag is never toggled.
+      expect(repository.remindedIds, isEmpty);
+      expect(device.notifications.scheduled.keys,
+          everyElement(inInclusiveRange(eventReminderIdBase,
+              eventReminderIdLast)));
     });
 
     testWidgets('saving is a separate action from registering',
@@ -687,7 +777,8 @@ void main() {
       await tester.pumpWidget(harness(repository));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.bookmark_border_rounded));
+      await openSheet(tester);
+      await tester.tap(find.byKey(const ValueKey('event-detail-save')));
       await tester.pumpAndSettle();
       expect(repository.savedIds, [1]);
       expect(repository.registerCalls, 0);
@@ -710,10 +801,13 @@ void main() {
       await tester.pumpWidget(harness(repository));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Register'));
+      await openSheet(tester);
+      await tapVisible(tester, find.text('Register'));
       await tester.pumpAndSettle();
       expect(repository.registerCalls, 1);
       expect(repository.lastRegisterWasCancel, isFalse);
+      await tester.scrollUntilVisible(find.text("You're registered"), 120,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text("You're registered"), findsOneWidget);
     });
 
@@ -733,7 +827,8 @@ void main() {
       await tester.pumpWidget(harness(repository));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Cancel my place'));
+      await openSheet(tester);
+      await tapVisible(tester, find.text('Cancel my place'));
       await tester.pumpAndSettle();
       expect(repository.lastRegisterWasCancel, isTrue);
     });
@@ -896,6 +991,126 @@ void main() {
           locale: const Locale('pt')));
       await tester.pumpAndSettle();
       expect(find.text('Nada agendado'), findsOneWidget);
+    });
+  });
+
+  group('design 4.7', () {
+    DateTime atToday(int hour, [int minute = 0]) {
+      final now = DateTime.now();
+      return DateTime(now.year, now.month, now.day, hour, minute);
+    }
+
+    testWidgets('the header says Upcoming activities; strip sits above chips',
+        (tester) async {
+      await tester.pumpWidget(harness(FakeActivitiesRepository()));
+      await tester.pumpAndSettle();
+      expect(find.text('Upcoming activities'), findsOneWidget);
+      expect(tester.getRect(find.byType(WeekSelector)).bottom,
+          lessThanOrEqualTo(tester.getRect(find.text('All')).top));
+    });
+
+    testWidgets('days with activities carry a dot', (tester) async {
+      final now = DateTime.now();
+      await tester.pumpWidget(harness(FakeActivitiesRepository(
+        calendarDays: [
+          CalendarDay(
+              date: DateTime(now.year, now.month, now.day),
+              count: 2,
+              hasLive: false),
+        ],
+      )));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('week-day-dot')), findsOneWidget);
+      final tile = tester.getSize(find.byKey(ValueKey('week-day-${now.day}')));
+      expect(tile.height, greaterThanOrEqualTo(64));
+    });
+
+    testWidgets('the Live chip carries a red dot', (tester) async {
+      await tester.pumpWidget(harness(FakeActivitiesRepository()));
+      await tester.pumpAndSettle();
+      final chip =
+          tester.widget<JcfChip>(find.widgetWithText(JcfChip, 'Live'));
+      expect(chip.dotColor, JcfColors.live);
+    });
+
+    testWidgets('a compact card shows time, badge, meta and the bell',
+        (tester) async {
+      await tester.pumpWidget(harness(FakeActivitiesRepository(pages: [
+        pageJson(results: [
+          activityJson(
+              startsAt: atToday(23, 0),
+              durationMinutes: 45,
+              format: 'online',
+              locationLine: ''),
+        ]),
+      ])));
+      await tester.pumpAndSettle();
+      expect(find.text('11:00'), findsOneWidget);
+      expect(find.text('PM'), findsOneWidget);
+      expect(find.text('Online'), findsWidgets);
+      expect(find.text('Free · 45 min'), findsOneWidget);
+      expect(find.byTooltip('Set reminder'), findsOneWidget);
+      expect(find.textContaining('TODAY · '), findsOneWidget);
+      // Save and register moved to the sheet.
+      expect(find.byIcon(Icons.bookmark_border_rounded), findsNothing);
+    });
+
+    testWidgets('a members activity is badged Members', (tester) async {
+      await tester.pumpWidget(harness(FakeActivitiesRepository(pages: [
+        pageJson(results: [
+          activityJson(access: {
+            'allowed': true,
+            'required_audience': 'members',
+            'sign_in_required': false,
+            'reason': '',
+          }),
+        ]),
+      ])));
+      await tester.pumpAndSettle();
+      expect(find.text('Members'), findsOneWidget);
+    });
+
+    testWidgets('the featured card leads with a dated eyebrow',
+        (tester) async {
+      await tester.pumpWidget(harness(FakeActivitiesRepository(pages: [
+        pageJson(featured: activityJson(id: 9, title: 'Silent Retreat')),
+      ])));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('FEATURED · '), findsOneWidget);
+      expect(tester.getSize(find.byType(FeaturedActivityCard)).height,
+          greaterThanOrEqualTo(132));
+    });
+
+    testWidgets('fits 320×568 at text scale 1.6', (tester) async {
+      tester.view.physicalSize = const Size(320 * 3, 568 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(harness(
+        FakeActivitiesRepository(pages: [
+          pageJson(
+            featured: activityJson(id: 9, title: 'Harmattan Silent Retreat'),
+            results: [
+              activityJson(
+                  rescheduledNote: 'Moved to Friday',
+                  registration: {
+                    'required': true,
+                    'state': 'open',
+                    'seats_left': 3,
+                    'my_status': null,
+                    'external_url': '',
+                    'waitlist_enabled': false,
+                  }),
+              activityJson(id: 2, title: 'Second', startsAt: atToday(23)),
+            ],
+          ),
+        ]),
+        textScale: 1.6,
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byIcon(Icons.calendar_month_rounded));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
   });
 }

@@ -3,25 +3,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:jcf_ui/jcf_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
+import '../events/centre_events_screen.dart' show openEvent;
+import '../events/event_reminder_sheet.dart';
+import '../events/event_reminders.dart';
 import 'activities_controller.dart';
 import 'activities_filter_sheet.dart';
-import 'activity_detail_sheet.dart';
 import 'activity_models.dart';
 import 'activity_widgets.dart';
 
-const _muted = Color(0xFF54689B);
-const _hairline = Color(0xFFE3EAF7);
-
-/// Upcoming Activities (designs 37–41).
+/// Upcoming activities and the events calendar (designs 4.7, 8.1, 8.2).
 ///
-/// A week selector and four chips above a dated, infinitely scrolling list,
-/// with a calendar view behind a toggle. Everything about an activity's
-/// state — whether it is live, whether registration is open, whether the
-/// reader may attend — comes from the server; this screen renders it.
+/// A week strip and the chips (All, My centre, Online, Programmes,
+/// Special days, Live, In person) above a dated, infinitely scrolling list
+/// of compact cards, with a month calendar behind a toggle whose dots are
+/// coloured by category. Everything about an event's state — whether it
+/// is live, whether registration is open, whether the reader may attend —
+/// comes from the server; this screen renders it. Reminders are kept on
+/// the device (D-202). An event opens its own page (`/activities/<id>`).
 class ActivitiesScreen extends ConsumerStatefulWidget {
   const ActivitiesScreen({super.key});
 
@@ -45,6 +46,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    ref.read(eventRemindersProvider.notifier).ensureLoaded();
   }
 
   @override
@@ -77,24 +79,38 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
     _weekStart ??= WeekSelector.startOfWeek(context, _today);
 
     return Scaffold(
-      backgroundColor: JcfColors.skySurface,
+      backgroundColor: JcfColors.sky25,
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
             _header(t, view),
-            _chipRow(t, state),
             if (view == ActivitiesView.list)
-              WeekSelector(
-                weekStart: _weekStart!,
-                selected: state.query.from,
-                today: _today,
-                onSelect: _selectDay,
-                onPreviousWeek: () => setState(() => _weekStart =
-                    _weekStart!.subtract(const Duration(days: 7))),
-                onNextWeek: () => setState(() =>
-                    _weekStart = _weekStart!.add(const Duration(days: 7))),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                child: WeekSelector(
+                  weekStart: _weekStart!,
+                  selected: state.query.from,
+                  today: _today,
+                  days: _weekDays(),
+                  onSelect: _selectDay,
+                  onPreviousWeek: () => setState(
+                    () => _weekStart = DateTime(
+                      _weekStart!.year,
+                      _weekStart!.month,
+                      _weekStart!.day - 7,
+                    ),
+                  ),
+                  onNextWeek: () => setState(
+                    () => _weekStart = DateTime(
+                      _weekStart!.year,
+                      _weekStart!.month,
+                      _weekStart!.day + 7,
+                    ),
+                  ),
+                ),
               ),
+            _chipRow(t, state),
             if (state.fromCache) _cacheNotice(t, state),
             Expanded(
               child: view == ActivitiesView.calendar
@@ -110,67 +126,92 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
   // --- chrome ----------------------------------------------------------
 
   Widget _header(AppLocalizations t, ActivitiesView view) => Padding(
-        padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
-        child: Row(
-          children: [
-            IconButton(
-              onPressed: () =>
-                  context.canPop() ? context.pop() : context.go('/'),
-              icon: const Icon(Icons.arrow_back_rounded),
-              color: JcfColors.inkOnLight,
-            ),
-            Expanded(
-              child: _searching
-                  ? _searchField(t)
-                  : Text(
-                      t.upcomingActivitiesTitle,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: JcfColors.inkOnLight,
-                      ),
-                    ),
-            ),
-            IconButton(
-              onPressed: _toggleSearch,
-              tooltip: t.activitiesSearchHint,
-              icon: Icon(_searching
-                  ? Icons.close_rounded
-                  : Icons.search_rounded),
-              color: JcfColors.inkOnLight,
-            ),
-            IconButton(
-              onPressed: () => ref
-                  .read(activitiesViewProvider.notifier)
-                  .set(view == ActivitiesView.list
-                      ? ActivitiesView.calendar
-                      : ActivitiesView.list),
-              tooltip: view == ActivitiesView.list
-                  ? t.activitiesCalendarView
-                  : t.activitiesListView,
-              icon: Icon(view == ActivitiesView.list
-                  ? Icons.calendar_month_rounded
-                  : Icons.view_agenda_rounded),
-              color: JcfColors.inkOnLight,
-            ),
-          ],
+    padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+    child: Row(
+      children: [
+        JcfIconButton(
+          icon: Icons.arrow_back_rounded,
+          tooltip: t.back,
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go('/home'),
         ),
-      );
+        const SizedBox(width: 8),
+        Expanded(
+          child: _searching
+              ? _searchField(t)
+              : Semantics(
+                  header: true,
+                  child: Text(t.upcomingActivitiesTitle, style: JcfText.h2),
+                ),
+        ),
+        JcfIconButton(
+          icon: _searching ? Icons.close_rounded : Icons.search_rounded,
+          tooltip: _searching ? t.closeLabel : t.activitiesSearchHint,
+          flat: true,
+          onPressed: _toggleSearch,
+        ),
+        JcfIconButton(
+          icon: view == ActivitiesView.list
+              ? Icons.calendar_month_rounded
+              : Icons.view_agenda_rounded,
+          tooltip: view == ActivitiesView.list
+              ? t.activitiesCalendarView
+              : t.activitiesListView,
+          flat: true,
+          onPressed: () {
+            final toCalendar = view == ActivitiesView.list;
+            ref
+                .read(activitiesViewProvider.notifier)
+                .set(
+                  toCalendar ? ActivitiesView.calendar : ActivitiesView.list,
+                );
+            // The list under the month always shows a chosen day
+            // (design 8.1), so nobody taps through empty dates.
+            if (toCalendar &&
+                ref.read(activitiesControllerProvider).query.from == null) {
+              ref.read(activitiesControllerProvider.notifier).selectDay(_today);
+            }
+          },
+        ),
+      ],
+    ),
+  );
 
   Widget _searchField(AppLocalizations t) => TextField(
-        controller: _searchController,
-        autofocus: true,
-        textInputAction: TextInputAction.search,
-        onChanged: (value) =>
-            ref.read(activitiesControllerProvider.notifier).search(value),
-        style: const TextStyle(fontSize: 15),
-        decoration: InputDecoration(
-          hintText: t.activitiesSearchHint,
-          isDense: true,
-          border: InputBorder.none,
-          hintStyle: const TextStyle(color: _muted, fontSize: 15),
-        ),
-      );
+    controller: _searchController,
+    autofocus: true,
+    textInputAction: TextInputAction.search,
+    onChanged: (value) =>
+        ref.read(activitiesControllerProvider.notifier).search(value),
+    style: JcfText.body.copyWith(color: JcfColors.ink900),
+    decoration: InputDecoration(
+      hintText: t.activitiesSearchHint,
+      isDense: true,
+      filled: false,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      hintStyle: JcfText.body.copyWith(color: JcfColors.ink400),
+    ),
+  );
+
+  /// The calendar's day counts for the week on show, which can span two
+  /// months.
+  Map<DateTime, CalendarDay> _weekDays() {
+    final start = _weekStart!;
+    final end = DateTime(start.year, start.month, start.day + 6);
+    final months = {
+      DateTime(start.year, start.month, 1),
+      DateTime(end.year, end.month, 1),
+    };
+    return {
+      for (final month in months)
+        for (final day
+            in ref.watch(activityCalendarProvider(month)).asData?.value ??
+                const <CalendarDay>[])
+          DateTime(day.date.year, day.date.month, day.date.day): day,
+    };
+  }
 
   void _toggleSearch() {
     setState(() => _searching = !_searching);
@@ -183,37 +224,49 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
   Widget _chipRow(AppLocalizations t, ActivitiesState state) {
     final chips = <(PrimaryFilter, String)>[
       (PrimaryFilter.all, t.activitiesChipAll),
-      (PrimaryFilter.live, t.activitiesChipLive),
+      // "My centre" means the signed-in reader's centre.
+      if (ref.watch(isLoggedInProvider))
+        (PrimaryFilter.myCentre, t.eventsChipMyCentre),
       (PrimaryFilter.online, t.activitiesChipOnline),
+      (PrimaryFilter.live, t.activitiesChipLive),
+      (PrimaryFilter.specialDays, t.eventsChipSpecialDays),
+      (PrimaryFilter.programmes, t.eventsChipProgrammes),
       (PrimaryFilter.inPerson, t.activitiesChipInPerson),
     ];
     // The four chips scroll; the filter button is pinned beside them.
     // Letting it scroll off the edge hides the only way into the advanced
     // filters behind a gesture nothing suggests.
     return SizedBox(
-      height: 46,
+      height: MediaQuery.textScalerOf(context).scale(14) * 1.2 + 34,
       child: Row(
         children: [
+          // Seven short chips: built together (not lazily), so each is
+          // reachable by a screen reader's swipe without scrolling first.
           Expanded(
-            child: ListView(
+            child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 16),
-              children: [
-                for (final chip in chips) ...[
-                  _filterChip(
-                    label: chip.$2,
-                    selected: state.query.primary == chip.$1,
-                    onTap: () => ref
-                        .read(activitiesControllerProvider.notifier)
-                        .setPrimaryFilter(chip.$1),
-                  ),
-                  const SizedBox(width: 8),
+              padding: const EdgeInsetsDirectional.only(start: 16),
+              child: Row(
+                children: [
+                  for (final chip in chips) ...[
+                    JcfChip(
+                      label: chip.$2,
+                      selected: state.query.primary == chip.$1,
+                      dotColor: chip.$1 == PrimaryFilter.live
+                          ? JcfColors.live
+                          : null,
+                      onTap: () => ref
+                          .read(activitiesControllerProvider.notifier)
+                          .setPrimaryFilter(chip.$1),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.only(left: 4, right: 16),
+            padding: const EdgeInsetsDirectional.only(start: 4, end: 16),
             child: KeyedSubtree(
               key: const ValueKey('activities-filter-button'),
               child: _filterChip(
@@ -222,8 +275,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                     : '',
                 selected: state.query.advancedCount > 0,
                 icon: Icons.tune_rounded,
-                tooltip:
-                    t.activitiesFilterCount(state.query.advancedCount),
+                tooltip: t.activitiesFilterCount(state.query.advancedCount),
                 onTap: () => _openFilters(state),
               ),
             ),
@@ -239,52 +291,57 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
     required VoidCallback onTap,
     IconData? icon,
     String? tooltip,
-  }) =>
-      Center(
-        child: Semantics(
-          selected: selected,
-          button: true,
-          label: tooltip,
-          child: Tooltip(
-            message: tooltip ?? label,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(999),
-              child: Container(
-                padding: EdgeInsets.symmetric(
-                    horizontal: label.isEmpty ? 10 : 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: selected ? JcfColors.skyPrimary : Colors.white,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: selected ? JcfColors.skyPrimary : _hairline,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (icon != null)
-                      Icon(icon,
-                          size: 16,
-                          color: selected ? Colors.white : _muted),
-                    if (icon != null && label.isNotEmpty)
-                      const SizedBox(width: 5),
-                    if (label.isNotEmpty)
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: selected ? Colors.white : _muted,
-                        ),
-                      ),
-                  ],
-                ),
+  }) => Center(
+    child: Semantics(
+      selected: selected,
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip ?? label,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(JcfRadii.pill),
+          child: Container(
+            constraints: const BoxConstraints(
+              minHeight: 36,
+              minWidth: JcfSpacing.minTap,
+            ),
+            padding: EdgeInsets.symmetric(
+              horizontal: label.isEmpty ? 10 : 14,
+              vertical: 6,
+            ),
+            decoration: BoxDecoration(
+              color: selected ? JcfColors.blue600 : JcfColors.white,
+              borderRadius: BorderRadius.circular(JcfRadii.pill),
+              border: Border.all(
+                color: selected ? JcfColors.blue600 : JcfColors.line,
               ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null)
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: selected ? Colors.white : JcfColors.ink700,
+                  ),
+                if (icon != null && label.isNotEmpty) const SizedBox(width: 5),
+                if (label.isNotEmpty)
+                  Text(
+                    label,
+                    style: JcfText.small.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: selected ? Colors.white : JcfColors.ink700,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 
   Future<void> _openFilters(ActivitiesState state) async {
     final chosen = await ActivitiesFilterSheet.show(
@@ -293,33 +350,17 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
       available: state.availableFilters,
     );
     if (chosen == null || !mounted) return;
-    ref.read(activitiesControllerProvider.notifier)
-        .setAdvancedFilters(chosen);
+    ref.read(activitiesControllerProvider.notifier).setAdvancedFilters(chosen);
   }
 
   Widget _cacheNotice(AppLocalizations t, ActivitiesState state) {
     final locale = Localizations.localeOf(context).toString();
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFDEED9),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.cloud_off_rounded,
-              size: 15, color: Color(0xFF8A4B00)),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              t.activitiesOfflineNotice(_savedAt(locale, state)),
-              style: const TextStyle(
-                  fontSize: 12, color: Color(0xFF8A4B00)),
-            ),
-          ),
-        ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: JcfNote(
+        tone: JcfTone.orange,
+        icon: Icons.cloud_off_rounded,
+        child: Text(t.activitiesOfflineNotice(_savedAt(locale, state))),
       ),
     );
   }
@@ -373,12 +414,26 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
         ],
       );
     }
+    if (state.isEmpty && state.myCentreMissing) {
+      return ListView(
+        children: [
+          ActivityPlaceholder(
+            icon: Icons.location_city_rounded,
+            title: t.eventsNoCentreTitle,
+            body: t.eventsNoCentreBody,
+            actionLabel: t.activitiesChipAll,
+            onAction: () => ref
+                .read(activitiesControllerProvider.notifier)
+                .setPrimaryFilter(PrimaryFilter.all),
+          ),
+        ],
+      );
+    }
     if (state.isEmpty) {
       final filtered = state.query.hasAnyFilter;
       return RefreshIndicator(
-        onRefresh: () => ref
-            .read(activitiesControllerProvider.notifier)
-            .load(refresh: true),
+        onRefresh: () =>
+            ref.read(activitiesControllerProvider.notifier).load(refresh: true),
         child: ListView(
           children: [
             ActivityPlaceholder(
@@ -391,8 +446,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
               body: filtered
                   ? t.activitiesNoMatchesBody
                   : t.activitiesNothingScheduledBody,
-              actionLabel:
-                  filtered ? t.activitiesFilterClearAll : null,
+              actionLabel: filtered ? t.activitiesFilterClearAll : null,
               onAction: filtered
                   ? () {
                       _searchController.clear();
@@ -409,9 +463,8 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
 
     final rows = _buildRows(t, state);
     return RefreshIndicator(
-      onRefresh: () => ref
-          .read(activitiesControllerProvider.notifier)
-          .load(refresh: true),
+      onRefresh: () =>
+          ref.read(activitiesControllerProvider.notifier).load(refresh: true),
       child: ListView.builder(
         controller: _scrollController,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
@@ -438,56 +491,66 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
   /// Flattens the page into featured card, day headings and cards.
   List<Widget> _buildRows(AppLocalizations t, ActivitiesState state) {
     final locale = Localizations.localeOf(context).toString();
+    final reminders = ref.watch(eventRemindersProvider);
     final rows = <Widget>[];
+    if (state.query.primary == PrimaryFilter.specialDays) {
+      rows
+        ..add(_specialDaysLink(t))
+        ..add(const SizedBox(height: 12));
+    }
     if (state.featured != null) {
       rows
-        ..add(FeaturedActivityCard(
-          activity: state.featured!,
-          onOpen: () => _open(state.featured!),
-        ))
-        ..add(const SizedBox(height: 18));
+        ..add(
+          FeaturedActivityCard(
+            activity: state.featured!,
+            onOpen: () => _open(state.featured!),
+          ),
+        )
+        ..add(const SizedBox(height: 16));
     }
     DateTime? currentDay;
     for (final activity in state.items) {
       if (currentDay == null || !_sameDay(currentDay, activity.localDay)) {
         currentDay = activity.localDay;
-        rows.add(Padding(
-          padding: EdgeInsets.only(
-              top: rows.isEmpty ? 0 : 18, bottom: 10),
-          child: Row(
-            children: [
-              ActivityDateBlock(
-                date: currentDay,
-                dimmed: currentDay.isBefore(_today),
+        rows.add(
+          Padding(
+            padding: EdgeInsets.only(top: rows.isEmpty ? 0 : 14, bottom: 10),
+            child: Semantics(
+              header: true,
+              child: Text(
+                dayEyebrow(t, locale, currentDay, DateTime.now()).toUpperCase(),
+                style: JcfText.eyebrow.copyWith(color: JcfColors.ink500),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  dayHeading(t, locale, currentDay, DateTime.now()),
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: JcfColors.inkOnLight,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ));
+        );
       } else {
         rows.add(const SizedBox(height: 12));
       }
-      rows.add(ActivityCard(
-        key: ValueKey('activity-${activity.id}'),
-        activity: activity,
-        onOpen: () => _open(activity),
-        onReminder: () => _toggleReminder(activity),
-        onSave: () => _toggleSave(activity),
-        onRegister: () => _register(activity),
-      ));
+      rows.add(
+        ActivityCard(
+          key: ValueKey('activity-${activity.rowKey}'),
+          activity: activity,
+          reminderOn: reminders.isOn(activity.id),
+          onOpen: () => _open(activity),
+          onReminder: () => _remind(activity),
+        ),
+      );
     }
     return rows;
   }
+
+  Widget _specialDaysLink(AppLocalizations t) => JcfListRow(
+    key: const ValueKey('activities-special-days-link'),
+    title: t.eventsSeeSpecialDays,
+    leading: const JcfIconTile(
+      icon: Icons.star_rounded,
+      tone: JcfTone.purple,
+      size: 40,
+    ),
+    showChevron: true,
+    onTap: () => context.push('/events/special-days'),
+  );
 
   // --- calendar --------------------------------------------------------
 
@@ -499,50 +562,49 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
         ? const <Activity>[]
         : [
             for (final activity in state.items)
-              if (_sameDay(activity.localDay, selected)) activity
+              if (_sameDay(activity.localDay, selected)) activity,
           ];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
-        Container(
+        JcfCard(
+          flat: true,
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: _hairline),
-          ),
           child: Column(
             children: [
               Row(
                 children: [
                   IconButton(
-                    onPressed: () => setState(() => _calendarMonth =
-                        DateTime(_calendarMonth.year,
-                            _calendarMonth.month - 1, 1)),
+                    onPressed: () => setState(
+                      () => _calendarMonth = DateTime(
+                        _calendarMonth.year,
+                        _calendarMonth.month - 1,
+                        1,
+                      ),
+                    ),
                     tooltip: t.activitiesPreviousMonth,
                     icon: const Icon(Icons.chevron_left_rounded),
-                    color: _muted,
+                    color: JcfColors.ink500,
                   ),
                   Expanded(
                     child: Text(
-                      DateFormat('MMMM yyyy', locale)
-                          .format(_calendarMonth),
+                      DateFormat('MMMM yyyy', locale).format(_calendarMonth),
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: JcfColors.inkOnLight,
-                      ),
+                      style: JcfText.title,
                     ),
                   ),
                   IconButton(
-                    onPressed: () => setState(() => _calendarMonth =
-                        DateTime(_calendarMonth.year,
-                            _calendarMonth.month + 1, 1)),
+                    onPressed: () => setState(
+                      () => _calendarMonth = DateTime(
+                        _calendarMonth.year,
+                        _calendarMonth.month + 1,
+                        1,
+                      ),
+                    ),
                     tooltip: t.activitiesNextMonth,
                     icon: const Icon(Icons.chevron_right_rounded),
-                    color: _muted,
+                    color: JcfColors.ink500,
                   ),
                 ],
               ),
@@ -556,7 +618,23 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 12, 4, 0),
+          child: EventCategoryLegend(),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            key: const ValueKey('calendar-special-days-link'),
+            onPressed: () => context.push('/events/special-days'),
+            icon: const Icon(Icons.star_rounded, size: 18),
+            label: Text(t.eventsSeeSpecialDays),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(JcfSpacing.minTap, JcfSpacing.minTap),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
         if (selected == null)
           ActivityPlaceholder(
             icon: Icons.touch_app_rounded,
@@ -571,19 +649,19 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
             title: t.activitiesNothingScheduled,
             body: t.activitiesNothingScheduledBody,
             actionLabel: t.activitiesClearDay,
-            onAction: () => ref
-                .read(activitiesControllerProvider.notifier)
-                .selectDay(null),
+            onAction: () =>
+                ref.read(activitiesControllerProvider.notifier).selectDay(null),
           )
         else
           for (final activity in onDay) ...[
             ActivityCard(
-              key: ValueKey('calendar-activity-${activity.id}'),
+              key: ValueKey('calendar-activity-${activity.rowKey}'),
               activity: activity,
+              reminderOn: ref.watch(
+                eventRemindersProvider.select((s) => s.isOn(activity.id)),
+              ),
               onOpen: () => _open(activity),
-              onReminder: () => _toggleReminder(activity),
-              onSave: () => _toggleSave(activity),
-              onRegister: () => _register(activity),
+              onReminder: () => _remind(activity),
             ),
             const SizedBox(height: 12),
           ],
@@ -599,94 +677,30 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
       if (activity.access.signInRequired) {
         context.push('/login');
       } else {
-        _snack(activity.access.reason == 'students_only'
-            ? t.activitiesStudentsOnly
-            : t.activitiesStudentsOnly);
+        _snack(
+          activity.access.reason == 'students_only'
+              ? t.activitiesStudentsOnly
+              : t.activitiesStudentsOnly,
+        );
       }
       return;
     }
-    // The server names a destination; the app owns the route. A live
-    // session opens the player; anything else opens a sheet built from the
-    // row already in hand, which costs no request and keeps the reader's
-    // place in the schedule.
-    if (activity.destination.type == 'live') {
-      context.push('/live/${activity.destination.eventId}');
+    // The server names a destination; the app owns the route: the player
+    // for a live session, the programme's page for a programme's dates,
+    // the event page (design 8.3) otherwise.
+    openEvent(context, activity);
+  }
+
+  /// The reminder sheet (design 8.4); reminders live on this phone.
+  void _remind(Activity activity) {
+    if (activity.cancelled) {
+      _snack(AppLocalizations.of(context)!.activitiesCancelled);
       return;
     }
-    ActivityDetailSheet.show(
-      context,
-      activity: activity,
-      onReminder: () => _toggleReminder(activity),
-      onSave: () => _toggleSave(activity),
-      onRegister: () => _register(activity),
-    );
+    EventReminderSheet.show(context, activity);
   }
 
-  bool _requireSignIn() {
-    if (!ref.read(isLoggedInProvider)) {
-      context.push('/login');
-      return true;
-    }
-    return false;
-  }
-
-  Future<void> _toggleReminder(Activity activity) async {
-    if (_requireSignIn()) return;
-    final t = AppLocalizations.of(context)!;
-    final wasOn = activity.reminderSet;
-    final ok = await ref
-        .read(activitiesControllerProvider.notifier)
-        .toggleReminder(activity);
-    if (!mounted) return;
-    _snack(ok
-        ? (wasOn ? t.reminderOffSnack : t.reminderOnSnack)
-        : t.genericError);
-  }
-
-  Future<void> _toggleSave(Activity activity) async {
-    if (_requireSignIn()) return;
-    final t = AppLocalizations.of(context)!;
-    final wasSaved = activity.saved;
-    final ok = await ref
-        .read(activitiesControllerProvider.notifier)
-        .toggleSave(activity);
-    if (!mounted) return;
-    _snack(ok
-        ? (wasSaved ? t.activitiesUnsavedSnack : t.activitiesSavedSnack)
-        : t.genericError);
-  }
-
-  Future<void> _register(Activity activity) async {
-    final t = AppLocalizations.of(context)!;
-    if (activity.registration.state == RegistrationState.external) {
-      final url = Uri.tryParse(activity.registration.externalUrl);
-      if (url != null) {
-        await launchUrl(url, mode: LaunchMode.externalApplication);
-      }
-      return;
-    }
-    if (_requireSignIn()) return;
-
-    final cancelling =
-        activity.registration.mine != MyRegistration.none &&
-            activity.registration.mine != MyRegistration.cancelled;
-    final info = await ref
-        .read(activitiesControllerProvider.notifier)
-        .register(activity, cancel: cancelling);
-    if (!mounted) return;
-    if (info == null) {
-      _snack(t.activitiesRegistrationFailed);
-      return;
-    }
-    _snack(switch (info.mine) {
-      MyRegistration.registered =>
-        t.activitiesRegistrationConfirmed(activity.title),
-      MyRegistration.waitlisted =>
-        t.activitiesWaitlistConfirmed(activity.title),
-      _ => t.activitiesPlaceReleased,
-    });
-  }
-
-  void _snack(String message) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(message)));
+  void _snack(String message) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(message)));
 }

@@ -3,87 +3,66 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jcf_ui/jcf_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../../core/brand.dart';
 import '../auth/auth_controller.dart';
+import '../downloads/download_controller.dart';
+import '../music/music_widgets.dart' show sizeLabel;
 
-/// Sign-out confirmation (design/18): logo, warning that a new verification
-/// code will be needed, destructive Sign Out vs filled Stay Signed In.
+/// Sign-out confirmation (design 2.10): a bottom sheet that says what
+/// signing out costs (a new code next time) and what it clears, with the
+/// safe choice first. Since design 21.16 it also says exactly what goes:
+/// the downloads on this phone (count and size), the saved membership
+/// card, and practice reminders (SessionCleanup clears them all).
 Future<void> showSignOutDialog(BuildContext context, WidgetRef ref) {
-  final t = AppLocalizations.of(context)!;
-  return showDialog<void>(
+  final downloads = ref.read(downloadControllerProvider).done;
+  final bytes = downloads.fold<int>(0, (sum, r) => sum + r.sizeBytes);
+  return showJcfSheet<void>(
     context: context,
-    builder: (dialogContext) => Dialog(
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 26, 24, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const JcfLogo(size: 84),
-            const SizedBox(height: 16),
-            Text(
-              t.signOutQuestion,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: JcfColors.inkOnLight,
-                fontFamily: JcfTypography.bodyFamily,
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-              ),
+    builder: (sheetContext) {
+      final t = AppLocalizations.of(sheetContext)!;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(t.signOutQuestion, style: JcfText.h2),
+          ),
+          const SizedBox(height: 6),
+          Text(t.signOutWarning, style: JcfText.body),
+          const SizedBox(height: 14),
+          JcfNote(icon: Icons.info_outline_rounded, child: Text(t.signOutNote)),
+          const SizedBox(height: 10),
+          JcfNote(
+            key: const ValueKey('sign-out-cleared'),
+            icon: Icons.phone_iphone_rounded,
+            tone: JcfTone.gold,
+            child: Text(
+              downloads.isEmpty
+                  ? t.stSignOutClearsCard
+                  : t.stSignOutClears(
+                      downloads.length,
+                      sizeLabel(sheetContext, bytes),
+                    ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              t.signOutWarning,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Color(0xFF54689B),
-                fontFamily: JcfTypography.bodyFamily,
-                fontSize: 15.5,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 22),
-            OutlinedButton(
-              onPressed: () async {
-                Navigator.of(dialogContext).pop();
-                await ref.read(authControllerProvider.notifier).logout();
-              },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFD64545),
-                minimumSize: const Size.fromHeight(54),
-                side: const BorderSide(color: Color(0xFFD64545), width: 1.6),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(27)),
-                textStyle: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  fontFamily: JcfTypography.bodyFamily,
-                ),
-              ),
-              child: Text(t.signOutConfirm),
-            ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              style: FilledButton.styleFrom(
-                backgroundColor: JcfColors.skyPrimary,
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(54),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(27)),
-                textStyle: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  fontFamily: JcfTypography.bodyFamily,
-                ),
-              ),
-              child: Text(t.staySignedIn),
-            ),
-          ],
-        ),
-      ),
-    ),
+          ),
+          const SizedBox(height: 8),
+          Text(t.stSignOutReminders, style: JcfText.small),
+          const SizedBox(height: 18),
+          JcfButton(
+            label: t.staySignedIn,
+            onPressed: () => Navigator.of(sheetContext).pop(),
+          ),
+          const SizedBox(height: 8),
+          JcfButton(
+            label: t.signOutConfirm,
+            variant: JcfButtonVariant.danger,
+            onPressed: () async {
+              Navigator.of(sheetContext).pop();
+              await ref.read(authControllerProvider.notifier).logout();
+            },
+          ),
+        ],
+      );
+    },
   );
 }

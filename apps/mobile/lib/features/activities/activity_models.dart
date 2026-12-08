@@ -186,16 +186,152 @@ class ActivityFacilitator {
 /// owns its own paths.
 @immutable
 class ActivityDestination {
-  const ActivityDestination({required this.type, required this.eventId});
+  const ActivityDestination({
+    required this.type,
+    required this.eventId,
+    this.programSlug = '',
+  });
 
-  final String type; // live | activity
+  final String type; // live | activity | programme
   final int eventId;
+
+  /// For a programme entry: the programme page to open.
+  final String programSlug;
 
   factory ActivityDestination.fromJson(Map<String, dynamic>? json, int id) =>
       ActivityDestination(
         type: json?['type'] as String? ?? 'activity',
         eventId: json?['event_id'] as int? ?? id,
+        programSlug: json?['program_slug'] as String? ?? '',
       );
+}
+
+/// The calendar's four colours (design 8.1, D-234). Unknown reads as a
+/// centre gathering, the most ordinary kind.
+enum EventCategory { centre, online, programme, specialDay }
+
+EventCategory eventCategoryFrom(String? raw) => switch (raw) {
+      'online' => EventCategory.online,
+      'programme' => EventCategory.programme,
+      'special_day' => EventCategory.specialDay,
+      _ => EventCategory.centre,
+    };
+
+extension EventCategoryWire on EventCategory {
+  String get wire => switch (this) {
+        EventCategory.centre => 'centre',
+        EventCategory.online => 'online',
+        EventCategory.programme => 'programme',
+        EventCategory.specialDay => 'special_day',
+      };
+}
+
+/// The hosting centre: the venue row, Directions and the leader (8.3).
+@immutable
+class EventCentre {
+  const EventCentre({
+    required this.id,
+    required this.name,
+    this.location = '',
+    this.address = '',
+    this.latitude,
+    this.longitude,
+    this.leaderName = '',
+    this.leaderTitle = '',
+  });
+
+  final int id;
+  final String name;
+  final String location;
+  final String address;
+  final double? latitude;
+  final double? longitude;
+  final String leaderName;
+  final String leaderTitle;
+
+  static EventCentre? fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    final id = json['id'];
+    if (id is! int) return null;
+    return EventCentre(
+      id: id,
+      name: json['name'] as String? ?? '',
+      location: json['location'] as String? ?? '',
+      address: json['address'] as String? ?? '',
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      leaderName: json['leader_name'] as String? ?? '',
+      leaderTitle: json['leader_title'] as String? ?? '',
+    );
+  }
+}
+
+enum RecurrenceFrequency { weekly, yearly }
+
+/// How an event repeats. Structured, so the app writes "Every Sunday ·
+/// 8:00" in the reader's language rather than showing the server's
+/// English.
+@immutable
+class EventRecurrence {
+  const EventRecurrence({
+    required this.frequency,
+    required this.weekday,
+    this.hour,
+    this.minute,
+    this.until,
+  });
+
+  final RecurrenceFrequency frequency;
+
+  /// [DateTime.monday] (1) … [DateTime.sunday] (7).
+  final int weekday;
+  final int? hour;
+  final int? minute;
+  final DateTime? until;
+
+  static EventRecurrence? fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    final time = (json['time'] as String?)?.split(':');
+    final until = json['until'] as String?;
+    return EventRecurrence(
+      frequency: json['frequency'] == 'yearly'
+          ? RecurrenceFrequency.yearly
+          : RecurrenceFrequency.weekly,
+      weekday: (json['weekday'] as int? ?? 1).clamp(1, 7),
+      hour: time == null ? null : int.tryParse(time[0]),
+      minute: time == null || time.length < 2 ? null : int.tryParse(time[1]),
+      until: until == null ? null : DateTime.tryParse(until),
+    );
+  }
+}
+
+/// Whether the caller gets the joining link, and if not, why (8.3).
+@immutable
+class OnlineJoin {
+  const OnlineJoin({
+    this.available = false,
+    this.url = '',
+    this.platform = '',
+    this.reason = '',
+  });
+
+  final bool available;
+  final String url;
+  final String platform;
+
+  /// '' | not_online | sign_in | not_allowed | register | no_link |
+  /// programme
+  final String reason;
+
+  factory OnlineJoin.fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return const OnlineJoin();
+    return OnlineJoin(
+      available: json['available'] as bool? ?? false,
+      url: json['url'] as String? ?? '',
+      platform: json['platform'] as String? ?? '',
+      reason: json['reason'] as String? ?? '',
+    );
+  }
 }
 
 DateTime? _parseDate(Object? raw) =>
@@ -226,6 +362,16 @@ class Activity {
     required this.fee,
     required this.destination,
     this.facilitator,
+    this.category = EventCategory.centre,
+    this.venue = '',
+    this.city = '',
+    this.onlinePlatform = '',
+    this.centre,
+    this.programSlug = '',
+    this.recurrence,
+    this.onlineJoin = const OnlineJoin(),
+    this.occurrenceKey = '',
+    this.audience = 'public',
     this.reminderSet = false,
     this.saved = false,
     this.cancelled = false,
@@ -256,6 +402,24 @@ class Activity {
   final ActivityFee fee;
   final ActivityDestination destination;
   final ActivityFacilitator? facilitator;
+  final EventCategory category;
+  final String venue;
+  final String city;
+  final String onlinePlatform;
+  final EventCentre? centre;
+  final String programSlug;
+  final EventRecurrence? recurrence;
+  final OnlineJoin onlineJoin;
+
+  /// Unique per occurrence: a weekly sitting comes back once per week
+  /// with the same [id], so lists key and dedupe on this.
+  final String occurrenceKey;
+
+  /// public | members | students — who the event is for.
+  final String audience;
+
+  /// The server's old "remind me" flag. Kept for API compatibility only;
+  /// event reminders now live on the device (D-202, D-238).
   final bool reminderSet;
   final bool saved;
   final bool cancelled;
@@ -271,6 +435,16 @@ class Activity {
 
   bool get isOnline =>
       format == ActivityFormat.online || format == ActivityFormat.hybrid;
+
+  bool get isRecurring => recurrence != null;
+
+  /// A programme's dates, which open the programme page (D-236).
+  bool get isProgrammeEntry => destination.type == 'programme';
+
+  /// The key a list uses for this row.
+  String get rowKey => occurrenceKey.isNotEmpty
+      ? occurrenceKey
+      : '$id:${startsAt.toIso8601String()}';
 
   bool get isInPerson =>
       format == ActivityFormat.inPerson || format == ActivityFormat.hybrid;
@@ -305,6 +479,21 @@ class Activity {
           json['destination'] as Map<String, dynamic>?, id),
       facilitator: ActivityFacilitator.fromJson(
           json['facilitator'] as Map<String, dynamic>?),
+      category: eventCategoryFrom(json['category'] as String?),
+      venue: json['venue'] as String? ?? '',
+      city: json['city'] as String? ?? '',
+      onlinePlatform: json['online_platform'] as String? ?? '',
+      centre: EventCentre.fromJson(json['centre']),
+      programSlug:
+          (json['program'] as Map<String, dynamic>?)?['slug'] as String? ??
+              '',
+      recurrence: EventRecurrence.fromJson(json['recurrence']),
+      onlineJoin: OnlineJoin.fromJson(json['online_join']),
+      occurrenceKey: json['occurrence_key'] as String? ?? '',
+      audience: json['audience'] as String? ??
+          (json['access'] as Map<String, dynamic>?)?['required_audience']
+              as String? ??
+          'public',
       reminderSet: json['reminder_set'] as bool? ?? false,
       saved: json['saved'] as bool? ?? false,
       cancelled: json['cancelled'] as bool? ?? false,
@@ -319,6 +508,7 @@ class Activity {
     bool? reminderSet,
     bool? saved,
     ActivityRegistrationInfo? registration,
+    OnlineJoin? onlineJoin,
   }) =>
       Activity(
         id: id,
@@ -342,6 +532,16 @@ class Activity {
         fee: fee,
         destination: destination,
         facilitator: facilitator,
+        category: category,
+        venue: venue,
+        city: city,
+        onlinePlatform: onlinePlatform,
+        centre: centre,
+        programSlug: programSlug,
+        recurrence: recurrence,
+        onlineJoin: onlineJoin ?? this.onlineJoin,
+        occurrenceKey: occurrenceKey,
+        audience: audience,
         reminderSet: reminderSet ?? this.reminderSet,
         saved: saved ?? this.saved,
         cancelled: cancelled,
@@ -410,9 +610,14 @@ class ActivityPage {
     this.nextCursor,
     this.featured,
     this.availableFilters = const AvailableFilters(),
+    this.myCentreMissing = false,
   });
 
   final List<Activity> results;
+
+  /// "My centre" was asked for, and the reader has no centre (or is
+  /// signed out): the empty list says why.
+  final bool myCentreMissing;
   final DateTime serverTime;
   final String? nextCursor;
   final Activity? featured;
@@ -433,6 +638,8 @@ class ActivityPage {
           featuredJson == null ? null : Activity.fromJson(featuredJson),
       availableFilters: AvailableFilters.fromJson(
           json['available_filters'] as Map<String, dynamic>?),
+      myCentreMissing:
+          json.containsKey('my_centre') && json['my_centre'] == null,
     );
   }
 }
@@ -444,32 +651,72 @@ class CalendarDay {
     required this.date,
     required this.count,
     required this.hasLive,
+    this.categories = const {},
   });
 
   final DateTime date;
   final int count;
   final bool hasLive;
 
+  /// How many of each category fall on the day — the coloured dots and
+  /// the day's spoken label (design 8.1). Empty from an older server.
+  final Map<EventCategory, int> categories;
+
+  /// The categories present, in legend order.
+  List<EventCategory> get present => [
+        for (final category in EventCategory.values)
+          if ((categories[category] ?? 0) > 0) category
+      ];
+
   factory CalendarDay.fromJson(Map<String, dynamic> json) {
     final parts = (json['date'] as String).split('-');
+    final raw = json['categories'];
     return CalendarDay(
       date: DateTime(
           int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2])),
       count: json['count'] as int? ?? 0,
       hasLive: json['has_live'] as bool? ?? false,
+      categories: {
+        if (raw is Map)
+          for (final entry in raw.entries)
+            if (entry.value is int && (entry.value as int) > 0)
+              eventCategoryFrom(entry.key as String): entry.value as int,
+      },
     );
   }
 }
 
-/// The four chips above the list. `all` is the default and is never sent.
-enum PrimaryFilter { all, live, online, inPerson }
+/// The chips above the list (designs 4.7, 8.2). One is on at a time;
+/// `all` is the default and is never sent. My centre, Programmes and
+/// Special days narrow by the events scope rather than the format filter.
+enum PrimaryFilter {
+  all,
+  myCentre,
+  live,
+  online,
+  inPerson,
+  programmes,
+  specialDays,
+}
 
 extension PrimaryFilterWire on PrimaryFilter {
   String get wire => switch (this) {
         PrimaryFilter.all => 'all',
+        PrimaryFilter.myCentre => 'all',
         PrimaryFilter.live => 'live',
         PrimaryFilter.online => 'online',
         PrimaryFilter.inPerson => 'in_person',
+        PrimaryFilter.programmes => 'all',
+        PrimaryFilter.specialDays => 'all',
+      };
+
+  /// The query parameters this chip adds.
+  Map<String, String> get params => switch (this) {
+        PrimaryFilter.all => const {},
+        PrimaryFilter.myCentre => const {'centre': 'mine'},
+        PrimaryFilter.programmes => const {'category': 'programme'},
+        PrimaryFilter.specialDays => const {'category': 'special_day'},
+        _ => {'filter': wire},
       };
 }
 
@@ -542,13 +789,16 @@ class ActivityQuery {
         openToMeOnly: false,
       );
 
+  /// A plain local day for a query parameter.
+  static String dayParam(DateTime d) => _day(d);
+
   static String _day(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-'
       '${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}';
 
   Map<String, String> toParams() => {
-        if (primary != PrimaryFilter.all) 'filter': primary.wire,
+        ...primary.params,
         if (types.isNotEmpty) 'types': types.join(','),
         if (languages.isNotEmpty) 'languages': languages.join(','),
         if (fee == FeeFilter.free) 'fee': 'free',
@@ -581,5 +831,39 @@ class ActivityQuery {
         search,
         from,
         to,
+      );
+}
+
+/// A centre's own page of events (design 8.6).
+@immutable
+class CentreEvents {
+  const CentreEvents({
+    required this.centre,
+    this.isMyCentre = false,
+    this.weekly = const [],
+    this.upcoming = const [],
+  });
+
+  final EventCentre centre;
+  final bool isMyCentre;
+
+  /// Repeating gatherings, once each, dated at their next occurrence.
+  final List<Activity> weekly;
+
+  /// One-off events and programme dates, soonest first.
+  final List<Activity> upcoming;
+
+  factory CentreEvents.fromJson(Map<String, dynamic> json) => CentreEvents(
+        centre: EventCentre.fromJson(json['centre']) ??
+            const EventCentre(id: 0, name: ''),
+        isMyCentre: json['is_my_centre'] as bool? ?? false,
+        weekly: [
+          for (final row in (json['weekly'] as List? ?? []))
+            Activity.fromJson(row as Map<String, dynamic>)
+        ],
+        upcoming: [
+          for (final row in (json['upcoming'] as List? ?? []))
+            Activity.fromJson(row as Map<String, dynamic>)
+        ],
       );
 }

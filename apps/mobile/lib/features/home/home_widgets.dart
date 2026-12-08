@@ -6,400 +6,330 @@ import 'package:intl/intl.dart';
 import 'package:jcf_models/jcf_models.dart';
 import 'package:jcf_ui/jcf_ui.dart';
 
-import '../../l10n/app_localizations.dart';
 import '../../core/brand.dart';
+import '../../core/remote_image.dart';
+import '../../l10n/app_localizations.dart';
 import '../activities/home_feed.dart';
 import '../inspiration/inspiration_repository.dart';
 
-const _sub = Color(0xFF54689B);
-const _muted = Color(0xFF9AA7C7);
+/// Pieces shared by the three home screens (design 4.1–4.3), built on the
+/// Design Foundations components.
 
-/// Guest header: logo + wordmark (design/19).
-class BrandHeader extends StatelessWidget {
-  const BrandHeader({super.key, this.onSearch, this.onBell});
+/// The canvas `.cosmic` fill: the brand's deep-sky radial gradient, used
+/// behind the student hero.
+const cosmicGradient = RadialGradient(
+  center: AlignmentDirectional(0.7, -0.8),
+  radius: 1.3,
+  colors: [
+    Color(0xFF2A54E6), // canvas .cosmic first stop; no token of its own
+    JcfColors.cosmic600,
+    JcfColors.cosmic800,
+    JcfColors.cosmic900,
+  ],
+  stops: [0, 0.38, 0.7, 1],
+);
 
-  final VoidCallback? onSearch;
-  final VoidCallback? onBell;
+/// The side margin of a home screen: the canvas gutter on a phone, and a
+/// centred 560-wide column on a tablet.
+double homeGutter(BuildContext context) {
+  final width = MediaQuery.sizeOf(context).width;
+  return width >= 600 ? (width - 560) / 2 : JcfSpacing.gutter;
+}
+
+/// How much the reader has scaled text, as a factor (1.0 = default).
+double textScaleOf(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(10) / 10;
+
+/// Text with an action at its end — or, when the space is too narrow for
+/// the reader's text size, the action moved underneath, so neither is ever
+/// squeezed into overflow.
+class TextWithAction extends StatelessWidget {
+  const TextWithAction({
+    super.key,
+    required this.text,
+    required this.action,
+    this.leading,
+    this.breakpoint = 300,
+  });
+
+  final Widget text;
+  final Widget action;
+  final Widget? leading;
+
+  /// The width, at default text size, below which the action wraps.
+  final double breakpoint;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = textScaleOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked = constraints.maxWidth < breakpoint * scale;
+        final head = Row(
+          children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 12)],
+            Expanded(child: text),
+            if (!stacked) ...[const SizedBox(width: 12), action],
+          ],
+        );
+        if (!stacked) return head;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            head,
+            const SizedBox(height: 10),
+            Align(alignment: AlignmentDirectional.centerStart, child: action),
+          ],
+        );
+      },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Header
+// ---------------------------------------------------------------------------
+
+/// The home header (designs 4.1–4.3): the logo, then either the two-line
+/// wordmark (guest) or a tier badge (member, student), then search and the
+/// bell with its unread count.
+class HomeHeader extends StatelessWidget {
+  const HomeHeader({
+    super.key,
+    required this.onSearch,
+    required this.onBell,
+    this.badge,
+    this.showWordmark = false,
+    this.unreadCount = 0,
+    this.bellLabel,
+  });
+
+  final VoidCallback onSearch;
+  final VoidCallback onBell;
+
+  /// A [TierBadge] beside the actions.
+  final Widget? badge;
+  final bool showWordmark;
+  final int unreadCount;
+
+  /// Overrides the bell's spoken label (the guest's says to sign in).
+  final String? bellLabel;
 
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     return Row(
       children: [
-        const JcfLogo(size: 52),
+        Semantics(
+          label: t.splashLogoLabel,
+          image: true,
+          child: const ExcludeSemantics(child: JcfLogo(size: 46)),
+        ),
         const SizedBox(width: 10),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'JAN COSMIC\nFOUNDATION',
-                style: TextStyle(
-                  color: JcfColors.inkOnLight,
-                  fontFamily: JcfTypography.bodyFamily,
-                  fontSize: 16,
-                  height: 1.12,
-                  letterSpacing: 1.5,
-                  fontWeight: FontWeight.w800,
+          child: showWordmark
+              ? const _Wordmark()
+              : Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: badge ?? const SizedBox.shrink(),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                t.headerTagline,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _sub,
-                  fontFamily: JcfTypography.bodyFamily,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
         ),
-        if (onSearch != null)
-          _HeaderIconButton(
-              icon: Icons.search_rounded,
-              label: t.searchTitle,
-              onTap: onSearch!),
-        if (onBell != null) ...[
-          const SizedBox(width: 6),
-          _HeaderIconButton(
-              icon: Icons.notifications_none_rounded,
-              label: t.announcementsTitle,
-              onTap: onBell!),
-        ],
+        const SizedBox(width: 4),
+        JcfIconButton(
+          icon: Icons.search_rounded,
+          tooltip: t.searchTitle,
+          onPressed: onSearch,
+        ),
+        _BellButton(
+          count: unreadCount,
+          label: bellLabel ?? t.notificationsUnread(unreadCount),
+          onPressed: onBell,
+        ),
       ],
     );
   }
 }
 
-class _HeaderIconButton extends StatelessWidget {
-  const _HeaderIconButton(
-      {required this.icon, required this.label, required this.onTap});
+/// "JAN COSMIC / FOUNDATION" — the brand name, set in two lines and shrunk
+/// rather than clipped when the reader's text is large.
+class _Wordmark extends StatelessWidget {
+  const _Wordmark();
 
-  final IconData icon;
+  @override
+  Widget build(BuildContext context) {
+    final style = JcfText.title.copyWith(
+      fontSize: 16,
+      height: 1.1,
+      letterSpacing: 0.96, // .06em
+      fontWeight: FontWeight.w800,
+    );
+    // The logo beside it carries the spoken name.
+    return ExcludeSemantics(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('JAN COSMIC', style: style),
+            Text('FOUNDATION', style: style),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BellButton extends StatelessWidget {
+  const _BellButton({
+    required this.count,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final int count;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 48,
-          height: 48,
-          child: Center(
-            child: CircleAvatar(
-              radius: 21,
-              backgroundColor: const Color(0xFFE3EEFF),
-              child: Icon(icon, color: JcfColors.inkOnLight, size: 22),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class GreetingBlock extends StatelessWidget {
-  const GreetingBlock(
-      {super.key, required this.name, required this.tagline, this.headline});
-
-  final String name;
-  final String tagline;
-  final String? headline;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context)!;
-    final hour = DateTime.now().hour;
-    final greeting = headline ??
-        (hour < 12
-            ? t.greetingMorning(name)
-            : hour < 18
-                ? t.greetingAfternoon(name)
-                : t.greetingEvening(name));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Stack(
+      clipBehavior: Clip.none,
       children: [
-        Text(
-          greeting,
-          style: const TextStyle(
-            color: JcfColors.inkOnLight,
-            fontFamily: JcfTypography.bodyFamily,
-            fontSize: 30,
-            height: 1.1,
-            fontWeight: FontWeight.w800,
-          ),
+        JcfIconButton(
+          icon: Icons.notifications_none_rounded,
+          tooltip: label,
+          onPressed: onPressed,
         ),
-        const SizedBox(height: 6),
-        Text(
-          tagline,
-          style: const TextStyle(
-            color: _sub,
-            fontFamily: JcfTypography.bodyFamily,
-            fontSize: 16,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Daily Inspiration hero — live from /inspiration/today/, with a built-in
-/// fallback quote when nothing is scheduled or the network is down.
-class InspirationHero extends StatelessWidget {
-  const InspirationHero({super.key, this.compact = false, this.inspiration});
-
-  final bool compact;
-  final Inspiration? inspiration;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context)!;
-    final quote =
-        inspiration == null ? t.defaultQuote : '“${inspiration!.quote}”';
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF0E1D8F), Color(0xFF2E6BF0)],
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            t.dailyInspirationEyebrow,
-            style: const TextStyle(
-              color: Color(0xFFB9C9F5),
-              fontFamily: JcfTypography.bodyFamily,
-              fontSize: 12,
-              letterSpacing: 2,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            quote,
-            style: TextStyle(
-              color: Colors.white,
-              fontFamily: JcfTypography.bodyFamily,
-              fontSize: compact ? 20 : 24,
-              height: 1.25,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          if (compact && inspiration != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              '— ${inspiration!.author}',
-              style: const TextStyle(
-                color: Color(0xFFB9C9F5),
-                fontFamily: JcfTypography.bodyFamily,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-          if (!compact) ...[
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: inspiration == null
-                  ? null
-                  : () => context.push('/inspirations/${inspiration!.id}'),
-              icon: const Icon(Icons.chevron_right),
-              iconAlignment: IconAlignment.end,
-              label: Text(t.readReflection),
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: JcfColors.skyPrimary,
-                disabledBackgroundColor: Colors.white70,
-                disabledForegroundColor: JcfColors.skyPrimary,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(22)),
-                textStyle: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontFamily: JcfTypography.bodyFamily,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Guest-home hero (design/19): cosmic photo card with the daily quote,
-/// swipeable through the last few inspirations, page dots below.
-class InspirationHeroCarousel extends StatefulWidget {
-  const InspirationHeroCarousel({super.key, required this.items});
-
-  final List<Inspiration> items;
-
-  @override
-  State<InspirationHeroCarousel> createState() =>
-      _InspirationHeroCarouselState();
-}
-
-class _InspirationHeroCarouselState extends State<InspirationHeroCarousel> {
-  int _page = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final items = widget.items;
-    return Column(
-      children: [
-        AspectRatio(
-          aspectRatio: 2.15,
-          child: items.isEmpty
-              ? const _HeroSlide(inspiration: null)
-              : PageView(
-                  onPageChanged: (i) => setState(() => _page = i),
-                  children: [
-                    for (final item in items) _HeroSlide(inspiration: item),
-                  ],
-                ),
-        ),
-        if (items.length > 1) ...[
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < items.length; i++)
-                Container(
-                  width: i == _page ? 8 : 7,
-                  height: i == _page ? 8 : 7,
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
+        if (count > 0)
+          PositionedDirectional(
+            top: 4,
+            end: 4,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: Container(
+                  constraints: const BoxConstraints(
+                    minWidth: 18,
+                    minHeight: 18,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: i == _page
-                        ? JcfColors.skyPrimary
-                        : const Color(0xFFB9C9F5),
-                    shape: BoxShape.circle,
+                    color: JcfColors.live,
+                    borderRadius: BorderRadius.circular(JcfRadii.pill),
+                    border: Border.all(color: JcfColors.white, width: 2),
+                  ),
+                  child: Text(
+                    count > 99 ? '99+' : '$count',
+                    textScaler: TextScaler.noScaling,
+                    style: JcfText.meta.copyWith(
+                      fontSize: 10,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                      color: JcfColors.white,
+                    ),
                   ),
                 ),
-            ],
+              ),
+            ),
           ),
-        ],
       ],
     );
   }
 }
 
-class _HeroSlide extends StatelessWidget {
-  const _HeroSlide({required this.inspiration});
+/// The header's tier pill: purple "Member" or blue "Student" with a cap.
+class TierBadge extends StatelessWidget {
+  const TierBadge({
+    super.key,
+    required this.label,
+    required this.tone,
+    this.icon,
+  });
 
-  final Inspiration? inspiration;
+  final String label;
+  final JcfTone tone;
+  final IconData? icon;
 
   @override
-  Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context)!;
-    final quote =
-        inspiration == null ? t.defaultQuote : '\u201c${inspiration!.quote}\u201d';
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset(
-            'assets/images/guest_daily_inspiration_hero.webp',
-            fit: BoxFit.cover,
-            alignment: AlignmentDirectional.centerEnd,
-            excludeFromSemantics: true,
-          ),
-          // Readability gradient over the start and lower edges.
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: AlignmentDirectional.centerStart,
-                end: AlignmentDirectional.centerEnd,
-                colors: [
-                  Color(0xF20B1B55),
-                  Color(0x990E2468),
-                  Colors.transparent,
-                ],
-                stops: [0.0, 0.55, 0.95],
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  t.dailyInspirationEyebrow,
-                  style: const TextStyle(
-                    color: Color(0xFFB9C9F5),
-                    fontFamily: JcfTypography.bodyFamily,
-                    fontSize: 11,
-                    letterSpacing: 2,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: FractionallySizedBox(
-                    alignment: AlignmentDirectional.centerStart,
-                    widthFactor: 0.68,
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                        quote,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontFamily: JcfTypography.bodyFamily,
-                          fontSize: 16,
-                          height: 1.22,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                FilledButton.icon(
-                  onPressed: inspiration == null
-                      ? null
-                      : () => context.push('/inspirations/${inspiration!.id}'),
-                  icon: const Icon(Icons.chevron_right, size: 18),
-                  iconAlignment: IconAlignment.end,
-                  label: Text(t.readReflection),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: JcfColors.skyPrimary,
-                    disabledBackgroundColor: Colors.white70,
-                    disabledForegroundColor: JcfColors.skyPrimary,
-                    visualDensity: VisualDensity.compact,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(22)),
-                    textStyle: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      fontFamily: JcfTypography.bodyFamily,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 32),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    decoration: BoxDecoration(
+      color: tone.surface,
+      borderRadius: BorderRadius.circular(JcfRadii.pill),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 16, color: tone.ink),
+          const SizedBox(width: 6),
         ],
-      ),
-    );
-  }
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: JcfText.meta.copyWith(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: tone.ink,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
+/// A small pill with a leading icon, e.g. the orange streak badge.
+class IconBadge extends StatelessWidget {
+  const IconBadge({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.tone,
+  });
+
+  final String label;
+  final IconData icon;
+  final JcfTone tone;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 26),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+    decoration: BoxDecoration(
+      color: tone.surface,
+      borderRadius: BorderRadius.circular(JcfRadii.pill),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: tone.accent),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            label,
+            style: JcfText.meta.copyWith(
+              fontWeight: FontWeight.w700,
+              color: tone.ink,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Section heading
+// ---------------------------------------------------------------------------
+
+/// The canvas `.sec-head`: an h2 heading and an optional "See All" link.
 class SectionTitle extends StatelessWidget {
   const SectionTitle({super.key, required this.title, this.onSeeAll});
 
@@ -410,39 +340,35 @@ class SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              color: JcfColors.inkOnLight,
-              fontFamily: JcfTypography.bodyFamily,
-              fontSize: 18.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
+          child: Semantics(header: true, child: Text(title, style: JcfText.h2)),
         ),
         if (onSeeAll != null)
-          TextButton(
-            onPressed: onSeeAll,
-            style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                visualDensity: VisualDensity.compact),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  t.seeAll,
-                  style: const TextStyle(
-                    color: JcfColors.skyPrimary,
-                    fontFamily: JcfTypography.bodyFamily,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
+          Semantics(
+            button: true,
+            label: '${t.seeAll}, $title',
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: onSeeAll,
+              borderRadius: BorderRadius.circular(JcfRadii.sm),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: JcfSpacing.minTap,
+                  minWidth: JcfSpacing.minTap,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Text(
+                      t.seeAll,
+                      style: JcfText.link.copyWith(fontSize: 14),
+                    ),
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded,
-                    size: 17, color: JcfColors.skyPrimary),
-              ],
+              ),
             ),
           ),
       ],
@@ -450,8 +376,115 @@ class SectionTitle extends StatelessWidget {
   }
 }
 
-/// One shared title size for the journey cards: the largest size at
-/// which the longest title still fits one line, so the cards stay uniform.
+// ---------------------------------------------------------------------------
+// Guest home (4.1)
+// ---------------------------------------------------------------------------
+
+/// The guest's daily inspiration: one photo hero, navy fading in from the
+/// start edge, the quote and a white "Read Reflection" button.
+class GuestInspirationHero extends StatelessWidget {
+  const GuestInspirationHero({super.key, this.inspiration});
+
+  final Inspiration? inspiration;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context)!;
+    final quote = inspiration == null
+        ? t.defaultQuote
+        : '“${inspiration!.quote}”';
+    final open = inspiration == null
+        ? null
+        : () => context.push('/inspirations/${inspiration!.id}');
+    return Semantics(
+      container: true,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: ConstrainedBox(
+          // 200 in the design; taller only when the reader's text is.
+          constraints: const BoxConstraints(minHeight: 200),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/images/guest_daily_inspiration_hero.webp',
+                  fit: BoxFit.cover,
+                  alignment: AlignmentDirectional.centerEnd,
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, _, _) => const DecoratedBox(
+                    decoration: BoxDecoration(gradient: cosmicGradient),
+                  ),
+                ),
+              ),
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.centerStart,
+                      end: AlignmentDirectional.centerEnd,
+                      colors: [
+                        Color(0xD9060E4A), // cosmic900 at 85%
+                        Color(0x59060E4A), // cosmic900 at 35%
+                        Color(0x00060E4A),
+                      ],
+                      stops: [0, 0.7, 1],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 240),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            t.dailyInspiration.toUpperCase(),
+                            style: JcfText.eyebrow.copyWith(
+                              color: JcfColors.sky200,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            quote,
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            style: JcfText.h2.copyWith(
+                              fontSize: 20,
+                              color: JcfColors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    JcfButton(
+                      label: t.readReflection,
+                      onPressed: open,
+                      variant: JcfButtonVariant.white,
+                      size: JcfButtonSize.small,
+                      trailingIcon: Icons.chevron_right_rounded,
+                      expand: false,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The largest title size (at most 13) at which every one of [titles]
+/// fits on one line in [innerWidth], so the three journey cards share one
+/// size and no title wraps or clips mid-word.
 double journeyTitleSize(List<String> titles, double innerWidth) {
   var size = 13.0;
   for (final title in titles) {
@@ -473,8 +506,9 @@ double journeyTitleSize(List<String> titles, double innerWidth) {
   return size;
 }
 
-/// Journey shortcut card: its own artwork on top, title, one-line copy and
-/// an action chevron (guest home spec).
+/// One "Begin your journey" shortcut: a white card with an illustration
+/// on top, a one-line title and a line of copy with a chevron. Sits in a
+/// horizontal row where the next card peeks in.
 class JourneyCard extends StatelessWidget {
   const JourneyCard({
     super.key,
@@ -499,26 +533,20 @@ class JourneyCard extends StatelessWidget {
       child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ClipRRect(
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(18)),
-                child: Image.asset(
-                  image,
-                  height: 84,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  excludeFromSemantics: true,
-                  errorBuilder: (_, _, _) => Container(
-                    height: 84,
-                    color: const Color(0xFFE3EEFF),
-                  ),
-                ),
+              Image.asset(
+                image,
+                height: 84,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                excludeFromSemantics: true,
+                errorBuilder: (_, _, _) =>
+                    Container(height: 84, color: JcfColors.sky100),
               ),
               Expanded(
                 child: Padding(
@@ -532,7 +560,7 @@ class JourneyCard extends StatelessWidget {
                         overflow: TextOverflow.visible,
                         softWrap: false,
                         style: TextStyle(
-                          color: JcfColors.inkOnLight,
+                          color: JcfColors.ink900,
                           fontFamily: JcfTypography.bodyFamily,
                           fontSize: titleSize,
                           fontWeight: FontWeight.w800,
@@ -549,7 +577,7 @@ class JourneyCard extends StatelessWidget {
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color: _sub,
+                                  color: JcfColors.ink500,
                                   fontFamily: JcfTypography.bodyFamily,
                                   fontSize: 10.5,
                                   height: 1.3,
@@ -557,7 +585,7 @@ class JourneyCard extends StatelessWidget {
                               ),
                             ),
                             const Icon(Icons.chevron_right_rounded,
-                                size: 16, color: Color(0xFF122B63)),
+                                size: 16, color: JcfColors.ink900),
                           ],
                         ),
                       ),
@@ -573,8 +601,8 @@ class JourneyCard extends StatelessWidget {
   }
 }
 
-/// Live & Upcoming event card: artwork background, status badge, title,
-/// localized time and a contextual CTA. Status is derived from server
+/// The guest's live card: a white row with a 96×72 thumbnail, a status
+/// badge, the title and when and where. Status is derived from the server's
 /// times, never cached as "live".
 class LiveUpcomingCard extends StatelessWidget {
   const LiveUpcomingCard({super.key, required this.item});
@@ -586,202 +614,68 @@ class LiveUpcomingCard extends StatelessWidget {
     final t = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context).toString();
     final status = item.status(DateTime.now());
-    final (statusLabel, statusColor) = switch (status) {
-      'live' => (t.statusLive, const Color(0xFFE02D3C)),
-      'starting_soon' => (t.statusStartingSoon, const Color(0xFFF59A23)),
-      _ => (t.statusUpcoming, JcfColors.skyPrimary),
+    final (statusLabel, tone) = switch (status) {
+      'live' => (t.statusLive, JcfTone.live),
+      'starting_soon' => (t.statusStartingSoon, JcfTone.rose),
+      _ => (t.statusUpcoming, JcfTone.blue),
     };
+    final day = DateFormat('EEE, d MMM', locale).format(item.startsAt);
     final when = item.allDay
-        ? DateFormat('EEE, d MMM', locale).format(item.startsAt)
-        : '${DateFormat('EEE, d MMM', locale).format(item.startsAt)} \u2022 '
-            '${DateFormat.jm(locale).format(item.startsAt)}';
-    final format = item.venue.isEmpty ? t.onlineLabel : item.venue;
+        ? day
+        : '$day · ${DateFormat.jm(locale).format(item.startsAt)}';
+    final where = item.venue.isEmpty ? t.onlineLabel : item.venue;
 
     return Semantics(
       button: true,
-      label: '$statusLabel. ${item.title}. $when. $format',
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Material(
-          color: const Color(0xFF102454),
-          child: InkWell(
-            onTap: () => item.programSlug != null
-                ? context.push('/programs/${item.programSlug}')
-                : context.push('/activities'),
-            child: AspectRatio(
-              aspectRatio: 1.95,
-              child: Stack(
-                fit: StackFit.expand,
+      label: '$statusLabel. ${item.title}. $when. $where',
+      excludeSemantics: true,
+      child: JcfCard(
+        padding: const EdgeInsets.all(12),
+        onTap: () => context.push(homeItemRoute(item)),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.asset(
+                'assets/images/guest_live_upcoming.webp',
+                width: 96,
+                height: 72,
+                fit: BoxFit.cover,
+                excludeFromSemantics: true,
+                errorBuilder: (_, _, _) => const SizedBox(
+                  width: 96,
+                  height: 72,
+                  child: ColoredBox(color: JcfColors.sky100),
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Image.asset(
-                    'assets/images/guest_live_upcoming.webp',
-                    fit: BoxFit.cover,
-                    excludeFromSemantics: true,
+                  JcfBadge(label: statusLabel, tone: tone, dot: true),
+                  const SizedBox(height: 4),
+                  Text(
+                    item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: JcfText.h3.copyWith(fontSize: 15),
                   ),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        colors: [
-                          Color(0xE0102454),
-                          Color(0x66102454),
-                          Colors.transparent,
-                        ],
-                        stops: [0.0, 0.55, 1.0],
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: statusColor,
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (status == 'live') ...[
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: const BoxDecoration(
-                                    color: Colors.white,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 5),
-                              ],
-                              Text(
-                                statusLabel.toUpperCase(),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontFamily: JcfTypography.bodyFamily,
-                                  fontSize: 10.5,
-                                  letterSpacing: 1,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          item.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontFamily: JcfTypography.bodyFamily,
-                            fontSize: 17,
-                            height: 1.2,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '$when  \u00b7  $format',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFFD7E2F8),
-                            fontFamily: JcfTypography.bodyFamily,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                        const SizedBox(height: 9),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: Text(
-                            status == 'live' ? t.joinLive : t.viewDetails,
-                            style: const TextStyle(
-                              color: JcfColors.skyPrimary,
-                              fontFamily: JcfTypography.bodyFamily,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  const SizedBox(height: 2),
+                  Text('$when · $where', style: JcfText.meta),
                 ],
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-class UpcomingProgramCard extends StatelessWidget {
-  const UpcomingProgramCard({super.key, required this.program});
-
-  final Program program;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => context.push('/programs/${program.slug}'),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              const CircleAvatar(
-                radius: 24,
-                backgroundColor: Color(0xFFE3EEFF),
-                child: Icon(Icons.event_rounded, color: JcfColors.skyPrimary),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${program.title} (${program.year})',
-                      style: const TextStyle(
-                        color: JcfColors.inkOnLight,
-                        fontFamily: JcfTypography.bodyFamily,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    if (program.venue.isNotEmpty)
-                      Text(
-                        program.venue,
-                        style: const TextStyle(
-                            color: _sub,
-                            fontFamily: JcfTypography.bodyFamily,
-                            fontSize: 14),
-                      ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right, color: _muted),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
+/// A public teaching: 120×76 thumbnail with a duration badge when the
+/// length is known, the title and "Video · author".
 class TeachingCard extends StatelessWidget {
   const TeachingCard({super.key, required this.teaching});
 
@@ -789,111 +683,350 @@ class TeachingCard extends StatelessWidget {
 
   String get _duration {
     final s = teaching.durationSeconds;
-    if (s == null || s == 0) return '';
-    final m = (s ~/ 60).toString();
+    if (s == null || s <= 0) return '';
+    final h = s ~/ 3600;
+    final m = (s % 3600) ~/ 60;
     final r = (s % 60).toString().padLeft(2, '0');
-    return '$m:$r';
+    return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$r' : '$m:$r';
   }
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+    final t = AppLocalizations.of(context)!;
+    final kind = teaching.mediaKind == 'audio' ? t.kindAudio : t.kindVideo;
+    final by = teaching.author.isNotEmpty ? teaching.author : teaching.format;
+    final meta = by.isEmpty ? kind : '$kind · $by';
+    const fallback = 'assets/images/guest_public_teaching.webp';
+
+    return Semantics(
+      button: true,
+      label: [
+        teaching.topic,
+        meta,
+        if (_duration.isNotEmpty) _duration,
+      ].join('. '),
+      excludeSemantics: true,
+      child: JcfCard(
+        padding: const EdgeInsets.all(12),
         onTap: () => context.push('/lessons/${teaching.slug}'),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: teaching.thumbnailUrl.isEmpty
-                        ? Image.asset(
-                            'assets/images/guest_public_teaching.webp',
-                            height: 74,
-                            width: 110,
-                            fit: BoxFit.cover,
-                          )
-                        : Image.network(
-                            teaching.thumbnailUrl,
-                            height: 74,
-                            width: 110,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => Image.asset(
-                              'assets/images/guest_public_teaching.webp',
-                              height: 74,
-                              width: 110,
-                              fit: BoxFit.cover,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                width: 120,
+                height: 76,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    RemoteImage(
+                      url: teaching.thumbnailUrl,
+                      asset: fallback,
+                      width: 120,
+                      height: 76,
+                    ),
+                    if (_duration.isNotEmpty)
+                      PositionedDirectional(
+                        end: 6,
+                        bottom: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: JcfTone.dark.surface,
+                            borderRadius: BorderRadius.circular(JcfRadii.pill),
+                          ),
+                          child: Text(
+                            _duration,
+                            textScaler: TextScaler.noScaling,
+                            style: JcfText.meta.copyWith(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: JcfColors.white,
                             ),
                           ),
-                  ),
-                  if (_duration.isNotEmpty)
-                    Positioned(
-                      right: 6,
-                      bottom: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.black87,
-                          borderRadius: BorderRadius.circular(6),
                         ),
-                        child: Text(_duration,
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 11)),
                       ),
-                    ),
-                ],
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      teaching.topic,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: JcfColors.inkOnLight,
-                        fontFamily: JcfTypography.bodyFamily,
-                        fontSize: 15,
-                        height: 1.2,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      teaching.author.isNotEmpty
-                          ? teaching.author
-                          : teaching.format,
-                      style: const TextStyle(
-                          color: _sub,
-                          fontFamily: JcfTypography.bodyFamily,
-                          fontSize: 13),
-                    ),
-                    if (teaching.description.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        teaching.description,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: _sub,
-                            fontFamily: JcfTypography.bodyFamily,
-                            fontSize: 12.5,
-                            height: 1.3),
-                      ),
-                    ],
                   ],
                 ),
               ),
-              const Icon(Icons.more_vert_rounded, color: _muted, size: 20),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    teaching.topic,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: JcfText.h3.copyWith(fontSize: 15),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(meta, style: JcfText.meta),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The guest's navy sign-in bar, floating above the tab bar (4.1).
+class GuestSignInBar extends StatelessWidget {
+  const GuestSignInBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context)!;
+    void signIn() => context.push('/login');
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x4D060E4A),
+            blurRadius: 30,
+            offset: Offset(0, 14),
+          ),
+        ],
+      ),
+      child: Material(
+        color: JcfColors.ink900,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: signIn,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 12, 12),
+            child: TextWithAction(
+              text: Semantics(
+                container: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      t.alreadyPartOfJcf,
+                      style: JcfText.body.copyWith(
+                        fontSize: 14.5,
+                        height: 1.3,
+                        fontWeight: FontWeight.w700,
+                        color: JcfColors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      t.signInBannerSub,
+                      style: JcfText.small.copyWith(
+                        fontSize: 12.5,
+                        height: 1.35,
+                        color: JcfColors.sky200,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              action: JcfButton(
+                label: t.signIn,
+                onPressed: signIn,
+                size: JcfButtonSize.small,
+                expand: false,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The sign-in prompt a guest gets from the bell: notifications are
+/// personal, so there is nothing to show until they sign in.
+Future<void> showGuestSignInSheet(BuildContext context) {
+  return showJcfSheet<void>(
+    context: context,
+    builder: (sheetContext) {
+      final t = AppLocalizations.of(sheetContext)!;
+      return SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Center(
+              child: JcfIconTile(
+                icon: Icons.notifications_none_rounded,
+                size: 64,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Semantics(
+              header: true,
+              child: Text(
+                t.guestNotificationsTitle,
+                textAlign: TextAlign.center,
+                style: JcfText.h2,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              t.signInBannerSub,
+              textAlign: TextAlign.center,
+              style: JcfText.body,
+            ),
+            const SizedBox(height: 20),
+            JcfButton(
+              label: t.signIn,
+              onPressed: () {
+                Navigator.of(sheetContext).pop();
+                context.push('/login');
+              },
+            ),
+            const SizedBox(height: 8),
+            JcfButton(
+              label: t.notNow,
+              variant: JcfButtonVariant.ghost,
+              onPressed: () => Navigator.of(sheetContext).pop(),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// The sign-in call used inside other screens (Practice, More for a guest).
+class SignInBanner extends StatelessWidget {
+  const SignInBanner({
+    super.key,
+    required this.title,
+    required this.sub,
+    required this.cta,
+  });
+
+  final String title;
+  final String sub;
+  final String cta;
+
+  @override
+  Widget build(BuildContext context) {
+    return JcfCard(
+      color: JcfColors.sky100,
+      flat: true,
+      padding: const EdgeInsets.all(16),
+      child: TextWithAction(
+        breakpoint: 340,
+        leading: const JcfIconTile(
+          icon: Icons.groups_rounded,
+          size: 44,
+          tone: JcfTone.blue,
+        ),
+        text: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: JcfText.title.copyWith(fontSize: 14.5)),
+            const SizedBox(height: 3),
+            Text(sub, style: JcfText.meta.copyWith(color: JcfColors.ink500)),
+          ],
+        ),
+        action: JcfButton(
+          label: cta,
+          onPressed: () => context.push('/login'),
+          size: JcfButtonSize.small,
+          expand: false,
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Signed-in homes (4.2, 4.3)
+// ---------------------------------------------------------------------------
+
+/// The member home's light inspiration card (132 high): photo at the end,
+/// white fading in from the start, a dark quote under the eyebrow.
+class LightInspirationCard extends StatelessWidget {
+  const LightInspirationCard({super.key, this.inspiration});
+
+  final Inspiration? inspiration;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context)!;
+    final quote = inspiration == null
+        ? t.defaultQuote
+        : '“${inspiration!.quote}”';
+    return Semantics(
+      button: inspiration != null,
+      label: '${t.dailyInspiration}. $quote',
+      excludeSemantics: true,
+      child: JcfCard(
+        padding: EdgeInsets.zero,
+        onTap: inspiration == null
+            ? null
+            : () => context.push('/inspirations/${inspiration!.id}'),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 132),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/images/member_home/member_home_welcome_hero.webp',
+                  fit: BoxFit.cover,
+                  alignment: AlignmentDirectional.centerEnd,
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.centerStart,
+                      end: AlignmentDirectional.centerEnd,
+                      colors: [
+                        JcfColors.white,
+                        JcfColors.white,
+                        Color(0x99FFFFFF),
+                        Color(0x00FFFFFF),
+                      ],
+                      stops: [0, 0.38, 0.6, 0.85],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 16,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 240),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        t.dailyInspiration.toUpperCase(),
+                        style: JcfText.eyebrow,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        quote,
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                        style: JcfText.h3.copyWith(fontSize: 18, height: 1.25),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -902,235 +1035,106 @@ class TeachingCard extends StatelessWidget {
   }
 }
 
-class SignInBanner extends StatelessWidget {
-  const SignInBanner(
-      {super.key, required this.title, required this.sub, required this.cta});
+/// A round tinted icon tile with its label underneath (member shortcuts,
+/// More groups).
+class ShortcutTile extends StatelessWidget {
+  const ShortcutTile({
+    super.key,
+    required this.icon,
+    required this.tone,
+    required this.label,
+    required this.onTap,
+    this.size = 56,
+  });
 
-  final String title;
-  final String sub;
-  final String cta;
+  final IconData icon;
+  final JcfTone tone;
+  final String label;
+  final VoidCallback onTap;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFE3EEFF),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          const CircleAvatar(
-            radius: 22,
-            backgroundColor: Color(0xFFCFE0FB),
-            child: Icon(Icons.groups_rounded,
-                color: JcfColors.skyPrimary, size: 24),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: JcfSpacing.minTap),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
+                JcfIconTile(icon: icon, tone: tone, size: size),
+                const SizedBox(height: 6),
                 Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: JcfColors.inkOnLight,
-                    fontFamily: JcfTypography.bodyFamily,
-                    fontSize: 14,
+                  label,
+                  textAlign: TextAlign.center,
+                  style: JcfText.meta.copyWith(
+                    fontSize: 12.5,
                     height: 1.2,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
+                    color: JcfColors.ink900,
                   ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  sub,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      color: _sub,
-                      fontFamily: JcfTypography.bodyFamily,
-                      fontSize: 11.5,
-                      height: 1.25),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          FilledButton.icon(
-            onPressed: () => context.push('/login'),
-            icon: const Icon(Icons.arrow_forward, size: 16),
-            iconAlignment: IconAlignment.end,
-            label: Text(cta),
-            style: FilledButton.styleFrom(
-              backgroundColor: JcfColors.skyPrimary,
-              foregroundColor: Colors.white,
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(22)),
-              textStyle: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                fontFamily: JcfTypography.bodyFamily,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class EyebrowCard extends StatelessWidget {
-  const EyebrowCard({
+/// Lays [children] out in rows of [columns], each cell an equal share of
+/// the width (the canvas's `grid-template-columns: repeat(n, 1fr)`).
+class TileGrid extends StatelessWidget {
+  const TileGrid({
     super.key,
-    required this.eyebrow,
-    required this.icon,
-    required this.title,
-    required this.ctaLabel,
-    required this.onTap,
+    required this.columns,
+    required this.children,
+    this.spacing = 8,
+    this.runSpacing = 0,
   });
 
-  final String eyebrow;
-  final IconData icon;
-  final String title;
-  final String ctaLabel;
-  final VoidCallback onTap;
+  final int columns;
+  final List<Widget> children;
+  final double spacing;
+  final double runSpacing;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: const Color(0xFFE3EEFF),
-                child: Icon(icon, size: 20, color: JcfColors.skyPrimary),
-              ),
-              const SizedBox(width: 8),
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i += columns) {
+      if (rows.isNotEmpty && runSpacing > 0) {
+        rows.add(SizedBox(height: runSpacing));
+      }
+      rows.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var c = 0; c < columns; c++) ...[
+              if (c > 0) SizedBox(width: spacing),
               Expanded(
-                child: Text(
-                  eyebrow,
-                  style: const TextStyle(
-                    color: _sub,
-                    fontFamily: JcfTypography.bodyFamily,
-                    fontSize: 10.5,
-                    letterSpacing: 1.2,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                child: i + c < children.length
+                    ? children[i + c]
+                    : const SizedBox.shrink(),
               ),
             ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: JcfColors.inkOnLight,
-              fontFamily: JcfTypography.bodyFamily,
-              fontSize: 17,
-              height: 1.2,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: onTap,
-              icon: const Icon(Icons.chevron_right, size: 18),
-              iconAlignment: IconAlignment.end,
-              label: Text(ctaLabel, overflow: TextOverflow.ellipsis),
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFE3EEFF),
-                foregroundColor: JcfColors.skyPrimary,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20)),
-                textStyle: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontFamily: JcfTypography.bodyFamily,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+          ],
+        ),
+      );
+    }
+    return Column(mainAxisSize: MainAxisSize.min, children: rows);
   }
 }
 
-class QuickAction {
-  const QuickAction(
-      this.icon, this.tint, this.bg, this.label, this.sub, this.onTap);
-  final IconData icon;
-  final Color tint;
-  final Color bg;
-  final String label;
-  final String sub;
-  final VoidCallback onTap;
-}
-
-class QuickActionRow extends StatelessWidget {
-  const QuickActionRow({super.key, required this.items});
-
-  final List<QuickAction> items;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (final item in items)
-          Expanded(
-            child: InkWell(
-              onTap: item.onTap,
-              borderRadius: BorderRadius.circular(16),
-              child: Column(
-                children: [
-                  CircleAvatar(
-                    radius: 28,
-                    backgroundColor: item.bg,
-                    child: Icon(item.icon, color: item.tint, size: 28),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    item.label,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: JcfColors.inkOnLight,
-                      fontFamily: JcfTypography.bodyFamily,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Text(
-                    item.sub,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: _sub,
-                        fontFamily: JcfTypography.bodyFamily,
-                        fontSize: 10.5),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
+/// The member home's announcement: image on the start side, eyebrow,
+/// title and a line of the body.
 class AnnouncementCard extends StatelessWidget {
   const AnnouncementCard({super.key, required this.announcement});
 
@@ -1139,212 +1143,65 @@ class AnnouncementCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            t.announcementEyebrow,
-            style: const TextStyle(
-              color: JcfColors.skyPrimary,
-              fontFamily: JcfTypography.bodyFamily,
-              fontSize: 11,
-              letterSpacing: 1.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            announcement.title,
-            style: const TextStyle(
-              color: JcfColors.inkOnLight,
-              fontFamily: JcfTypography.bodyFamily,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            announcement.body,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-                color: _sub,
-                fontFamily: JcfTypography.bodyFamily,
-                fontSize: 14.5,
-                height: 1.3),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () => context.push('/announcements'),
-              icon: const Icon(Icons.chevron_right, size: 18),
-              iconAlignment: IconAlignment.end,
-              label: Text(t.learnMore),
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFE3EEFF),
-                foregroundColor: JcfColors.skyPrimary,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20)),
-                textStyle: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontFamily: JcfTypography.bodyFamily,
+    return Semantics(
+      button: true,
+      label:
+          '${t.announcementEyebrow}. ${announcement.title}. '
+          '${announcement.listSummary}',
+      excludeSemantics: true,
+      child: JcfCard(
+        padding: EdgeInsets.zero,
+        onTap: () => context.push('/announcements'),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 96),
+          child: Stack(
+            children: [
+              // The image fills the card's height, whatever the text makes it.
+              PositionedDirectional(
+                start: 0,
+                top: 0,
+                bottom: 0,
+                width: 112,
+                child: RemoteImage(
+                  url: announcement.imageUrl,
+                  asset:
+                      'assets/images/member_home/'
+                      'member_home_community_announcement.webp',
+                  width: 112,
+                  height: 112,
                 ),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Student journey hero (design/21) — level/progress data arrives with the
-/// practice/progress slices; until then it carries the user into Learn.
-class JourneyHero extends StatelessWidget {
-  const JourneyHero(
-      {super.key, required this.eyebrow, required this.cta,
-      required this.onTap});
-
-  final String eyebrow;
-  final String cta;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF0A1668), Color(0xFF1B3BD8)],
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            eyebrow,
-            style: const TextStyle(
-              color: Color(0xFFB9C9F5),
-              fontFamily: JcfTypography.bodyFamily,
-              fontSize: 12,
-              letterSpacing: 2,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              const Expanded(
-                child: JcfLogo(size: 84, onDark: true),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(126, 14, 14, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t.announcementEyebrow.toUpperCase(),
+                      style: JcfText.eyebrow.copyWith(fontSize: 10.5),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      announcement.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: JcfText.h3.copyWith(fontSize: 15),
+                    ),
+                    if (announcement.listSummary.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        announcement.listSummary,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: JcfText.meta,
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: onTap,
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: Text(cta),
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: JcfColors.skyPrimary,
-                minimumSize: const Size.fromHeight(50),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(25)),
-                textStyle: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  fontFamily: JcfTypography.bodyFamily,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class TodaysPracticeCard extends StatelessWidget {
-  const TodaysPracticeCard(
-      {super.key, required this.title, required this.cta,
-      required this.onTap, this.streakLabel});
-
-  final String title;
-  final String cta;
-  final VoidCallback onTap;
-  final String? streakLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          const CircleAvatar(
-            radius: 26,
-            backgroundColor: Color(0xFFDDF3E4),
-            child:
-                Icon(Icons.spa_rounded, color: Color(0xFF2E9E5B), size: 28),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: JcfColors.inkOnLight,
-                    fontFamily: JcfTypography.bodyFamily,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                if (streakLabel != null)
-                  Text(
-                    streakLabel!,
-                    style: const TextStyle(
-                      color: Color(0xFFF08A24),
-                      fontFamily: JcfTypography.bodyFamily,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          FilledButton.icon(
-            onPressed: onTap,
-            icon: const Icon(Icons.play_arrow_rounded, size: 20),
-            label: Text(cta),
-            style: FilledButton.styleFrom(
-              backgroundColor: JcfColors.skyPrimary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(22)),
-              textStyle: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontFamily: JcfTypography.bodyFamily,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

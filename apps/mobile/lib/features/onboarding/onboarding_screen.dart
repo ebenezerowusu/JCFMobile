@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../l10n/app_localizations.dart';
 import '../welcome/welcome_widgets.dart'
     show WelcomeErrorMessage, warmWhite;
+import '../notifications/notification_primer_prefs.dart';
 import 'onboarding_pages.dart';
 import 'onboarding_prefs.dart';
 import 'onboarding_widgets.dart';
@@ -57,10 +58,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     });
     try {
       await ref.read(onboardingPrefsProvider).markSeen(method: method);
+      final askAboutNotifications =
+          await ref.read(notificationPrimerPrefsProvider).shouldShow();
       if (!mounted) return;
       // Replace, so neither the system Back button nor the router can
-      // return to onboarding — or, behind it, to the splash.
-      context.go('/welcome');
+      // return to onboarding — or, behind it, to the splash. Design 1:
+      // notifications (1.7) come next, then the access choice (1.8).
+      context.go(askAboutNotifications
+          ? '/notification-permission?next=/access-choice'
+          : '/access-choice');
     } catch (_) {
       if (!mounted) return;
       // Nothing is persisted, so navigating would show onboarding again

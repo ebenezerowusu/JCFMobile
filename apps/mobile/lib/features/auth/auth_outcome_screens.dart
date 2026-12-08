@@ -1,68 +1,96 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jcf_ui/jcf_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../../core/brand.dart';
-import '../../core/launch.dart';
 import 'auth_controller.dart';
 import 'auth_widgets.dart';
 import 'verify_code_screen.dart';
 
 const kSupportEmail = 'support@jancosmicfoundation.org';
 
-/// "We couldn't find your record" (design/15).
-class RecordNotFoundScreen extends StatelessWidget {
-  const RecordNotFoundScreen({super.key});
+/// Contact not found (design 2.6): says what was searched for, explains
+/// that accounts come from JCF's records, and offers the ways forward.
+class RecordNotFoundScreen extends ConsumerWidget {
+  const RecordNotFoundScreen({super.key, this.identifier});
+
+  /// What the reader entered, shown back to them.
+  final String? identifier;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context)!;
-    return Scaffold(
-      backgroundColor: JcfColors.skySurface,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    final entered = identifier;
+    final body = t.recordNotFoundBody(entered ?? '');
+    return AuthScaffold(
+      body: [
+        const SizedBox(height: 16),
+        const AuthBubble(
+            icon: Icons.person_search_rounded, badgeIcon: Icons.search_rounded),
+        const SizedBox(height: 18),
+        AuthTitle(
+          badge: JcfBadge(label: t.notFoundBadge),
+          title: t.recordNotFoundTitle,
+          body: entered == null || entered.isEmpty
+              ? TextSpan(text: body)
+              : _emphasise(body, entered),
+        ),
+        const SizedBox(height: 18),
+        JcfCard(
+          flat: true,
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AuthHeader(
-                title: t.recordNotFoundTitle,
-                subtitle: t.recordNotFoundSub,
+              const JcfIconTile(icon: Icons.lightbulb_outline_rounded, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(t.notFoundTip,
+                    style: JcfText.small.copyWith(color: JcfColors.ink700)),
               ),
-              const SizedBox(height: 24),
-              const Icon(Icons.person_search_rounded,
-                  size: 120, color: JcfColors.skyPrimary),
-              const SizedBox(height: 28),
-              AuthPrimaryButton(
-                label: t.tryAnotherDetail,
-                onPressed: () => Navigator.of(context).maybePop(),
-              ),
-              const SizedBox(height: 12),
-              AuthOutlinedButton(
-                label: t.continueAsGuest,
-                onPressed: () => context.go('/notification-permission'),
-              ),
-              const SizedBox(height: 10),
-              AuthLink(
-                label: t.contactSupport,
-                underline: true,
-                onPressed: () => openExternalUrl('mailto:$kSupportEmail'),
-              ),
-              const SizedBox(height: 16),
             ],
           ),
         ),
-      ),
+      ],
+      actions: [
+        JcfButton(
+          label: t.tryDifferentDetail,
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        const SizedBox(height: 10),
+        JcfButton(
+          label: t.continueAsGuest,
+          variant: JcfButtonVariant.outline,
+          onPressed: () => continueAsGuestFromAuth(context, ref),
+        ),
+        const SizedBox(height: 4),
+        JcfButton(
+          label: t.findCentreToJoin,
+          variant: JcfButtonVariant.ghost,
+          onPressed: () => context.push('/centres'),
+        ),
+      ],
     );
+  }
+
+  static InlineSpan _emphasise(String sentence, String bold) {
+    final at = sentence.indexOf(bold);
+    if (at < 0) return TextSpan(text: sentence);
+    return TextSpan(children: [
+      TextSpan(text: sentence.substring(0, at)),
+      authEmphasis(bold),
+      TextSpan(text: sentence.substring(at + bold.length)),
+    ]);
   }
 }
 
-/// "Your access is being reviewed" (design/16).
+/// Awaiting approval (design 2.7): the record exists but member or student
+/// access is not approved yet. Check Again carries straight on into code
+/// entry once it is.
 class ApprovalPendingScreen extends ConsumerStatefulWidget {
-  const ApprovalPendingScreen({super.key, required this.identifier,
-      required this.isPhone});
+  const ApprovalPendingScreen(
+      {super.key, required this.identifier, required this.isPhone});
 
   final String identifier;
   final bool isPhone;
@@ -92,8 +120,7 @@ class _ApprovalPendingScreenState extends ConsumerState<ApprovalPendingScreen> {
           builder: (_) => VerifyCodeScreen(
             identifier: widget.identifier,
             isPhone: widget.isPhone,
-            maskedDestination: result.maskedDestination,
-            retryAfter: result.retryAfter,
+            result: result,
           ),
         ));
       } else {
@@ -111,151 +138,64 @@ class _ApprovalPendingScreenState extends ConsumerState<ApprovalPendingScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
-    return Scaffold(
-      backgroundColor: JcfColors.skySurface,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+    return AuthScaffold(
+      body: [
+        const SizedBox(height: 16),
+        const AuthBubble(
+          icon: Icons.person_rounded,
+          badgeIcon: Icons.schedule_rounded,
+          badgeColor: JcfColors.orange,
+        ),
+        const SizedBox(height: 18),
+        AuthTitle(
+          badge: JcfBadge(
+              label: t.approvalPendingChip, tone: JcfTone.orange, dot: true),
+          title: t.accessReviewTitle,
+          bodyText: t.accessReviewSub,
+        ),
+        const SizedBox(height: 18),
+        JcfNote(
+          icon: Icons.menu_book_rounded,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 8),
-              const JcfLogo(size: 120),
-              const SizedBox(height: 18),
-              // Avatar with the pending clock badge.
-              SizedBox(
-                height: 130,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const CircleAvatar(
-                      radius: 62,
-                      backgroundColor: Colors.white,
-                      child: CircleAvatar(
-                        radius: 54,
-                        backgroundColor: Color(0xFFDCE9FF),
-                        child: Icon(Icons.person_rounded,
-                            size: 64, color: JcfColors.skyPrimary),
-                      ),
-                    ),
-                    Positioned(
-                      right: 92,
-                      bottom: 6,
-                      child: Container(
-                        height: 40,
-                        width: 40,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFF08A24),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.schedule_rounded,
-                            size: 24, color: Colors.white),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Center(
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFDEED9),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    t.approvalPendingChip,
-                    style: const TextStyle(
-                      color: Color(0xFFE07B12),
-                      fontFamily: JcfTypography.bodyFamily,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                t.accessReviewTitle,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: JcfColors.inkOnLight,
-                  fontFamily: JcfTypography.bodyFamily,
-                  fontSize: 30,
-                  height: 1.15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                t.accessReviewSub,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF54689B),
-                  fontFamily: JcfTypography.bodyFamily,
-                  fontSize: 16,
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE3EEFF),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Row(
-                  children: [
-                    const CircleAvatar(
-                      radius: 24,
-                      backgroundColor: Colors.white,
-                      child: Icon(Icons.menu_book_rounded,
-                          color: JcfColors.skyPrimary),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        t.browseWhileWaiting,
-                        style: const TextStyle(
-                          color: JcfColors.inkOnLight,
-                          fontFamily: JcfTypography.bodyFamily,
-                          fontSize: 15.5,
-                          height: 1.3,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_notice != null) ...[
-                const SizedBox(height: 12),
-                Text(_notice!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Color(0xFFE07B12))),
-              ],
-              const SizedBox(height: 20),
-              AuthPrimaryButton(
-                label: t.continueAsGuest,
-                onPressed: () => context.go('/notification-permission'),
-              ),
-              const SizedBox(height: 12),
-              AuthOutlinedButton(
-                label: _busy ? '…' : t.checkAgain,
-                onPressed: _busy ? null : _checkAgain,
-              ),
-              const SizedBox(height: 10),
-              AuthLink(
-                label: t.contactSupport,
-                underline: true,
-                onPressed: () => openExternalUrl('mailto:$kSupportEmail'),
-              ),
-              const SizedBox(height: 16),
+              Text(t.pendingNoteBrowse,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text(t.pendingNoteCentre),
             ],
           ),
         ),
-      ),
+        if (_notice != null) ...[
+          const SizedBox(height: 12),
+          Semantics(
+            liveRegion: true,
+            child: Text(_notice!,
+                textAlign: TextAlign.center,
+                style: JcfText.small.copyWith(color: JcfColors.warnInk)),
+          ),
+        ],
+      ],
+      actions: [
+        JcfButton(
+          label: t.continueAsGuest,
+          onPressed: () => continueAsGuestFromAuth(context, ref),
+        ),
+        const SizedBox(height: 10),
+        JcfButton(
+          label: t.checkAgain,
+          icon: Icons.refresh_rounded,
+          variant: JcfButtonVariant.outline,
+          loading: _busy,
+          onPressed: _busy ? null : _checkAgain,
+        ),
+        const SizedBox(height: 4),
+        JcfButton(
+          label: t.contactYourCentre,
+          variant: JcfButtonVariant.ghost,
+          onPressed: () => context.push('/centres'),
+        ),
+      ],
     );
   }
 }

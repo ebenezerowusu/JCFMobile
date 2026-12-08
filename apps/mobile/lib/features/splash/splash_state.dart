@@ -39,6 +39,7 @@ enum SplashStage {
 const splashRouteAllowlist = <String>{
   '/home',
   '/welcome',
+  '/access-choice',
   '/onboarding',
   '/language-selection',
   '/lessons',
@@ -65,6 +66,7 @@ class MaintenanceInfo {
     this.title,
     this.message,
     this.allowOffline = false,
+    this.expectedBack,
   });
 
   final bool enabled;
@@ -72,12 +74,18 @@ class MaintenanceInfo {
   final String? message;
   final bool allowOffline;
 
+  /// When staff expect the app back, if they said. Shown in local time.
+  final DateTime? expectedBack;
+
   factory MaintenanceInfo.fromJson(Map<String, dynamic>? json) =>
       MaintenanceInfo(
         enabled: json?['enabled'] as bool? ?? false,
         title: json?['title'] as String?,
         message: json?['message'] as String?,
         allowOffline: json?['allow_offline'] as bool? ?? false,
+        expectedBack: DateTime.tryParse(
+                json?['expected_back'] as String? ?? '')
+            ?.toLocal(),
       );
 }
 

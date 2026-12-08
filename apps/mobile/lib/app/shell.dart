@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:jcf_ui/jcf_ui.dart';
 
+import '../features/player/mini_player.dart';
 import '../l10n/app_localizations.dart';
 
 /// Bottom-nav shell (designs 19-31): Home · Learn · Practice · Programs ·
@@ -15,39 +16,44 @@ class HomeShell extends StatelessWidget {
     final t = AppLocalizations.of(context)!;
     return Scaffold(
       body: navigationShell,
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0xFFE3EEFF),
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: (i) => navigationShell.goBranch(
-          i,
-          initialLocation: i == navigationShell.currentIndex,
-        ),
-        destinations: [
-          NavigationDestination(
-              icon: const Icon(Icons.home_outlined),
-              selectedIcon:
-                  const Icon(Icons.home, color: JcfColors.skyPrimary),
-              label: t.tabHome),
-          NavigationDestination(
-              icon: const Icon(Icons.menu_book_outlined),
-              selectedIcon:
-                  const Icon(Icons.menu_book, color: JcfColors.skyPrimary),
-              label: t.tabLearn),
-          NavigationDestination(
-              icon: const Icon(Icons.spa_outlined),
-              selectedIcon: const Icon(Icons.spa, color: JcfColors.skyPrimary),
-              label: t.tabPractice),
-          NavigationDestination(
-              icon: const Icon(Icons.grid_view_outlined),
-              selectedIcon: const Icon(Icons.grid_view_rounded,
-                  color: JcfColors.skyPrimary),
-              label: t.tabPrograms),
-          NavigationDestination(
-              icon: const Icon(Icons.more_horiz),
-              selectedIcon:
-                  const Icon(Icons.more_horiz, color: JcfColors.skyPrimary),
-              label: t.tabMore),
+      // The mini player docks above the tab bar on every tab while
+      // something is loaded (design "Mini player"); it is nothing otherwise.
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const MiniPlayer(),
+          // Design Foundations tab bar (canvas "TabBar" board).
+          JcfTabBar(
+            currentIndex: navigationShell.currentIndex,
+            onSelected: (i) => navigationShell.goBranch(
+              i,
+              // Tapping the current tab returns to its first screen.
+              initialLocation: i == navigationShell.currentIndex,
+            ),
+            items: [
+              JcfTabItem(
+                icon: Icons.home_outlined,
+                selectedIcon: Icons.home_rounded,
+                label: t.tabHome,
+              ),
+              JcfTabItem(
+                icon: Icons.menu_book_outlined,
+                selectedIcon: Icons.menu_book_rounded,
+                label: t.tabLearn,
+              ),
+              JcfTabItem(
+                icon: Icons.spa_outlined,
+                selectedIcon: Icons.spa_rounded,
+                label: t.tabPractice,
+              ),
+              JcfTabItem(
+                icon: Icons.layers_outlined,
+                selectedIcon: Icons.layers_rounded,
+                label: t.tabPrograms,
+              ),
+              JcfTabItem(icon: Icons.menu_rounded, label: t.tabMore),
+            ],
+          ),
         ],
       ),
     );

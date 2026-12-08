@@ -17,16 +17,16 @@ enum LiveStatus {
   unavailable;
 
   static LiveStatus parse(String? value) => switch (value) {
-        'scheduled' => LiveStatus.scheduled,
-        'starting_soon' => LiveStatus.startingSoon,
-        'live' => LiveStatus.live,
-        'ended' => LiveStatus.ended,
-        'replay_processing' => LiveStatus.replayProcessing,
-        'replay_available' => LiveStatus.replayAvailable,
-        'cancelled' => LiveStatus.cancelled,
-        'rescheduled' => LiveStatus.rescheduled,
-        _ => LiveStatus.unavailable,
-      };
+    'scheduled' => LiveStatus.scheduled,
+    'starting_soon' => LiveStatus.startingSoon,
+    'live' => LiveStatus.live,
+    'ended' => LiveStatus.ended,
+    'replay_processing' => LiveStatus.replayProcessing,
+    'replay_available' => LiveStatus.replayAvailable,
+    'cancelled' => LiveStatus.cancelled,
+    'rescheduled' => LiveStatus.rescheduled,
+    _ => LiveStatus.unavailable,
+  };
 
   bool get isBeforeStart =>
       this == LiveStatus.scheduled || this == LiveStatus.startingSoon;
@@ -89,13 +89,32 @@ class LiveStream {
   final bool pipAllowed;
 
   factory LiveStream.fromJson(Map<String, dynamic> json) => LiveStream(
-        playbackUrl: json['playback_url'] as String? ?? '',
-        playbackType: json['playback_type'] as String? ?? 'hls',
-        dvrEnabled: json['dvr_enabled'] as bool? ?? false,
-        lowLatency: json['low_latency'] as bool? ?? false,
-        captionsUrl: json['captions_url'] as String? ?? '',
-        pipAllowed: json['pip_allowed'] as bool? ?? false,
-      );
+    playbackUrl: json['playback_url'] as String? ?? '',
+    playbackType: json['playback_type'] as String? ?? 'hls',
+    dvrEnabled: json['dvr_enabled'] as bool? ?? false,
+    lowLatency: json['low_latency'] as bool? ?? false,
+    captionsUrl: json['captions_url'] as String? ?? '',
+    pipAllowed: json['pip_allowed'] as bool? ?? false,
+  );
+}
+
+/// A chapter of a replay (design 9.11).
+class ReplayChapter {
+  const ReplayChapter({required this.at, required this.title});
+
+  final Duration at;
+  final String title;
+
+  static ReplayChapter? fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    final at = json['at_seconds'];
+    final title = json['title'] as String? ?? '';
+    if (at is! int || at < 0 || title.isEmpty) return null;
+    return ReplayChapter(
+      at: Duration(seconds: at),
+      title: title,
+    );
+  }
 }
 
 class ReplayMedia {
@@ -105,6 +124,8 @@ class ReplayMedia {
     required this.thumbnailUrl,
     this.durationSeconds,
     this.captionsUrl = '',
+    this.chapters = const [],
+    this.progressSeconds = 0,
   });
 
   final String playbackUrl;
@@ -113,15 +134,96 @@ class ReplayMedia {
   final int? durationSeconds;
   final String captionsUrl;
 
+  /// In order, from the server.
+  final List<ReplayChapter> chapters;
+
+  /// Where this member stopped, as the server last heard (0 for a guest).
+  final int progressSeconds;
+
   bool get ready => processingStatus == 'available' && playbackUrl.isNotEmpty;
 
   factory ReplayMedia.fromJson(Map<String, dynamic> json) => ReplayMedia(
-        playbackUrl: json['playback_url'] as String? ?? '',
-        processingStatus: json['processing_status'] as String? ?? 'none',
-        thumbnailUrl: json['thumbnail_url'] as String? ?? '',
-        durationSeconds: json['duration_seconds'] as int?,
-        captionsUrl: json['captions_url'] as String? ?? '',
-      );
+    playbackUrl: json['playback_url'] as String? ?? '',
+    processingStatus: json['processing_status'] as String? ?? 'none',
+    thumbnailUrl: json['thumbnail_url'] as String? ?? '',
+    durationSeconds: json['duration_seconds'] as int?,
+    captionsUrl: json['captions_url'] as String? ?? '',
+    chapters: [
+      for (final row in (json['chapters'] as List? ?? const []))
+        ?ReplayChapter.fromJson(row),
+    ]..sort((a, b) => a.at.compareTo(b.at)),
+    progressSeconds: json['progress_seconds'] as int? ?? 0,
+  );
+}
+
+double _money(Object? value) => switch (value) {
+  num n => n.toDouble(),
+  String s => double.tryParse(s) ?? 0,
+  _ => 0,
+};
+
+/// What gifts during a stream support (design 9.8).
+class LiveCause {
+  const LiveCause({
+    required this.id,
+    required this.title,
+    this.goalAmount = 0,
+    this.raisedAmount = 0,
+    this.progressPercent = 0,
+  });
+
+  final int id;
+  final String title;
+  final double goalAmount;
+  final double raisedAmount;
+  final int progressPercent;
+
+  bool get hasGoal => goalAmount > 0;
+
+  factory LiveCause.fromJson(Map<String, dynamic> json) => LiveCause(
+    id: json['id'] as int? ?? 0,
+    title: json['title'] as String? ?? '',
+    goalAmount: _money(json['goal_amount']),
+    raisedAmount: _money(json['raised_amount']),
+    progressPercent: json['progress_percent'] as int? ?? 0,
+  );
+}
+
+/// Giving during a stream (S-03): the give sheet's data.
+class LiveGiving {
+  const LiveGiving({
+    required this.enabled,
+    this.currency = 'GHS',
+    this.suggestedAmounts = const [20, 50, 100],
+    this.cause,
+    this.sessionGiftCount = 0,
+    this.sessionTotal = 0,
+  });
+
+  final bool enabled;
+  final String currency;
+  final List<int> suggestedAmounts;
+
+  /// Null for general giving.
+  final LiveCause? cause;
+  final int sessionGiftCount;
+  final double sessionTotal;
+
+  factory LiveGiving.fromJson(Map<String, dynamic> json) {
+    final amounts = [
+      for (final a in (json['suggested_amounts'] as List? ?? const []))
+        if (a is num && a > 0) a.toInt(),
+    ];
+    final cause = json['cause'];
+    return LiveGiving(
+      enabled: json['enabled'] as bool? ?? false,
+      currency: json['currency'] as String? ?? 'GHS',
+      suggestedAmounts: amounts.isEmpty ? const [20, 50, 100] : amounts,
+      cause: cause is Map<String, dynamic> ? LiveCause.fromJson(cause) : null,
+      sessionGiftCount: json['session_gift_count'] as int? ?? 0,
+      sessionTotal: _money(json['session_total']),
+    );
+  }
 }
 
 class LiveChatConfig {
@@ -144,14 +246,14 @@ class LiveChatConfig {
   final bool readOnly;
 
   factory LiveChatConfig.fromJson(Map<String, dynamic> json) => LiveChatConfig(
-        enabled: json['enabled'] as bool? ?? false,
-        visibleToGuests: json['visible_to_guests'] as bool? ?? false,
-        authRequiredToPost:
-            json['authentication_required_to_post'] as bool? ?? true,
-        slowModeSeconds: json['slow_mode_seconds'] as int? ?? 0,
-        maxMessageLength: json['max_message_length'] as int? ?? 300,
-        readOnly: json['read_only'] as bool? ?? false,
-      );
+    enabled: json['enabled'] as bool? ?? false,
+    visibleToGuests: json['visible_to_guests'] as bool? ?? false,
+    authRequiredToPost:
+        json['authentication_required_to_post'] as bool? ?? true,
+    slowModeSeconds: json['slow_mode_seconds'] as int? ?? 0,
+    maxMessageLength: json['max_message_length'] as int? ?? 300,
+    readOnly: json['read_only'] as bool? ?? false,
+  );
 }
 
 class LiveAccess {
@@ -166,10 +268,10 @@ class LiveAccess {
   final bool signInRequired;
 
   factory LiveAccess.fromJson(Map<String, dynamic> json) => LiveAccess(
-        allowed: json['allowed'] as bool? ?? false,
-        requiredTier: json['required_tier'] as String? ?? 'public',
-        signInRequired: json['sign_in_required'] as bool? ?? false,
-      );
+    allowed: json['allowed'] as bool? ?? false,
+    requiredTier: json['required_tier'] as String? ?? 'public',
+    signInRequired: json['sign_in_required'] as bool? ?? false,
+  );
 }
 
 class LiveEventDetail {
@@ -197,6 +299,10 @@ class LiveEventDetail {
     this.stream,
     this.replay,
     this.cancellationNote = '',
+    this.joinedCount = 0,
+    this.giving,
+    this.questionsEnabled = false,
+    this.questionsOpen = false,
   });
 
   final int id;
@@ -222,6 +328,29 @@ class LiveEventDetail {
   final LiveStream? stream;
   final ReplayMedia? replay;
   final String cancellationNote;
+
+  /// Whether the session takes questions (design 10): the player's
+  /// Questions tab reads them from the session's queue.
+  final bool questionsEnabled;
+  final bool questionsOpen;
+
+  /// Everyone who played the stream ("Joined live", design 9.9).
+  final int joinedCount;
+
+  /// Null when the server sends none (older servers): Give opens the
+  /// causes list instead of the give sheet.
+  final LiveGiving? giving;
+
+  /// Giving during the stream is open (design 9.8).
+  bool get canGiveHere => giving?.enabled ?? false;
+
+  /// The join window opens 15 minutes before the start (server rule).
+  static const joinWindow = Duration(minutes: 15);
+
+  /// Before the join window: the stream detail page (9.2), not yet the
+  /// waiting room (9.14).
+  bool isPreLive(DateTime now) =>
+      status.isBeforeStart && startsAt.difference(now) > joinWindow;
 
   /// What should actually play right now, if anything.
   String? get playableUrl {
@@ -259,6 +388,10 @@ class LiveEventDetail {
         stream: stream,
         replay: replay,
         cancellationNote: cancellationNote,
+        joinedCount: joinedCount,
+        giving: giving,
+        questionsEnabled: questionsEnabled,
+        questionsOpen: questionsOpen,
       );
 
   factory LiveEventDetail.fromJson(Map<String, dynamic> json) {
@@ -286,10 +419,19 @@ class LiveEventDetail {
       facilitator: obj('facilitator') == null
           ? null
           : LiveFacilitator.fromJson(obj('facilitator')!),
-      stream: obj('stream') == null ? null : LiveStream.fromJson(obj('stream')!),
-      replay:
-          obj('replay') == null ? null : ReplayMedia.fromJson(obj('replay')!),
+      stream: obj('stream') == null
+          ? null
+          : LiveStream.fromJson(obj('stream')!),
+      replay: obj('replay') == null
+          ? null
+          : ReplayMedia.fromJson(obj('replay')!),
       cancellationNote: json['cancellation_note'] as String? ?? '',
+      joinedCount: json['joined_count'] as int? ?? 0,
+      giving: obj('giving') == null
+          ? null
+          : LiveGiving.fromJson(obj('giving')!),
+      questionsEnabled: obj('questions')?['enabled'] as bool? ?? false,
+      questionsOpen: obj('questions')?['open'] as bool? ?? false,
     );
   }
 }
@@ -331,30 +473,32 @@ class LiveChatMessage {
         pinned: json['pinned'] as bool? ?? false,
         createdAt:
             DateTime.tryParse(json['created_at'] as String? ?? '')?.toLocal() ??
-                DateTime.now(),
+            DateTime.now(),
         contactId: json['contact_id'] as int?,
       );
 }
 
 class LiveChatPage {
-  const LiveChatPage(
-      {required this.enabled, required this.messages, this.pinned});
+  const LiveChatPage({
+    required this.enabled,
+    required this.messages,
+    this.pinned,
+  });
 
   final bool enabled;
   final List<LiveChatMessage> messages;
   final LiveChatMessage? pinned;
 
   factory LiveChatPage.fromJson(Map<String, dynamic> json) => LiveChatPage(
-        enabled: json['enabled'] as bool? ?? false,
-        messages: [
-          for (final row in (json['results'] as List? ?? []))
-            LiveChatMessage.fromJson(row as Map<String, dynamic>)
-        ],
-        pinned: json['pinned'] == null
-            ? null
-            : LiveChatMessage.fromJson(
-                json['pinned'] as Map<String, dynamic>),
-      );
+    enabled: json['enabled'] as bool? ?? false,
+    messages: [
+      for (final row in (json['results'] as List? ?? []))
+        LiveChatMessage.fromJson(row as Map<String, dynamic>),
+    ],
+    pinned: json['pinned'] == null
+        ? null
+        : LiveChatMessage.fromJson(json['pinned'] as Map<String, dynamic>),
+  );
 }
 
 /// Thrown when chat is closed to this viewer.
@@ -373,8 +517,7 @@ class LiveRepository {
 
   Future<LiveEventDetail> load(int eventId) async {
     try {
-      final res =
-          await _dio.get<Map<String, dynamic>>('events/$eventId/live/');
+      final res = await _dio.get<Map<String, dynamic>>('events/$eventId/live/');
       return LiveEventDetail.fromJson(res.data!);
     } on DioException catch (error) {
       if (error.response?.statusCode == 404) throw const LiveEventNotFound();
@@ -400,7 +543,9 @@ class LiveRepository {
 
   Future<LiveChatMessage> send(int eventId, String text) async {
     final res = await _dio.post<Map<String, dynamic>>(
-        'events/$eventId/chat/', data: {'text': text});
+      'events/$eventId/chat/',
+      data: {'text': text},
+    );
     return LiveChatMessage.fromJson(res.data!);
   }
 
@@ -412,7 +557,9 @@ class LiveRepository {
 
   Future<Map<String, int>> react(int eventId, String kind) async {
     final res = await _dio.post<Map<String, dynamic>>(
-        'events/$eventId/reaction/', data: {'kind': kind});
+      'events/$eventId/reaction/',
+      data: {'kind': kind},
+    );
     final counts = res.data?['counts'] as Map<String, dynamic>? ?? const {};
     return {for (final e in counts.entries) e.key: e.value as int};
   }
@@ -429,19 +576,23 @@ class LiveRepository {
   /// never merely because the screen opened.
   Future<int> heartbeat(int eventId, String key) async {
     final res = await _dio.post<Map<String, dynamic>>(
-        'events/$eventId/viewer-session/', data: {'key': key});
+      'events/$eventId/viewer-session/',
+      data: {'key': key},
+    );
     return res.data?['viewer_count'] as int? ?? 0;
   }
 
-  Future<void> endViewerSession(int eventId, String key) =>
-      _dio.delete('events/$eventId/viewer-session/',
-          queryParameters: {'key': key});
+  Future<void> endViewerSession(int eventId, String key) => _dio.delete(
+    'events/$eventId/viewer-session/',
+    queryParameters: {'key': key},
+  );
 }
 
-final liveRepositoryProvider =
-    Provider<LiveRepository>((ref) => LiveRepository(ref.watch(dioProvider)));
+final liveRepositoryProvider = Provider<LiveRepository>(
+  (ref) => LiveRepository(ref.watch(dioProvider)),
+);
 
-final liveEventProvider =
-    FutureProvider.family.autoDispose<LiveEventDetail, int>((ref, id) {
-  return ref.watch(liveRepositoryProvider).load(id);
-});
+final liveEventProvider = FutureProvider.family
+    .autoDispose<LiveEventDetail, int>((ref, id) {
+      return ref.watch(liveRepositoryProvider).load(id);
+    });

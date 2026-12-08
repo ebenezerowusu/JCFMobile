@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../core/webvtt_captions.dart';
+
 /// What the player exposes to the UI.
 class LivePlaybackState {
   const LivePlaybackState({
@@ -11,6 +13,9 @@ class LivePlaybackState {
     this.position = Duration.zero,
     this.duration = Duration.zero,
     this.error,
+    this.captionsOn = false,
+    this.captionText = '',
+    this.speed = 1.0,
   });
 
   final bool initialized;
@@ -20,6 +25,15 @@ class LivePlaybackState {
   final Duration position;
   final Duration duration;
   final Object? error;
+
+  /// Whether the viewer asked for captions.
+  final bool captionsOn;
+
+  /// The caption cue at the current position ('' between cues).
+  final String captionText;
+
+  /// Playback speed (replays, design 9.12).
+  final double speed;
 
   bool get hasError => error != null;
 
@@ -32,16 +46,21 @@ class LivePlaybackState {
     Duration? duration,
     Object? error,
     bool clearError = false,
-  }) =>
-      LivePlaybackState(
-        initialized: initialized ?? this.initialized,
-        playing: playing ?? this.playing,
-        buffering: buffering ?? this.buffering,
-        muted: muted ?? this.muted,
-        position: position ?? this.position,
-        duration: duration ?? this.duration,
-        error: clearError ? null : (error ?? this.error),
-      );
+    bool? captionsOn,
+    String? captionText,
+    double? speed,
+  }) => LivePlaybackState(
+    initialized: initialized ?? this.initialized,
+    playing: playing ?? this.playing,
+    buffering: buffering ?? this.buffering,
+    muted: muted ?? this.muted,
+    position: position ?? this.position,
+    duration: duration ?? this.duration,
+    error: clearError ? null : (error ?? this.error),
+    captionsOn: captionsOn ?? this.captionsOn,
+    captionText: captionText ?? this.captionText,
+    speed: speed ?? this.speed,
+  );
 }
 
 /// The application's own playback contract.
@@ -51,11 +70,19 @@ class LivePlaybackState {
 abstract class LivePlaybackController extends ValueNotifier<LivePlaybackState> {
   LivePlaybackController() : super(const LivePlaybackState());
 
-  Future<void> initialize(String url);
+  /// [captionsUrl] is a WebVTT file; empty when the stream has none.
+  Future<void> initialize(String url, {String captionsUrl = ''});
   Future<void> play();
   Future<void> pause();
   Future<void> setMuted(bool muted);
   Future<void> seekTo(Duration position);
+
+  /// Shows or hides captions (only meaningful when a captions file exists).
+  void setCaptions(bool on) => value = value.copyWith(captionsOn: on);
+
+  /// Playback speed for a replay; a live stream stays at 1×.
+  Future<void> setSpeed(double speed) async =>
+      value = value.copyWith(speed: speed);
 
   /// Jump back to the live edge (DVR only).
   Future<void> jumpToLive();
@@ -70,14 +97,20 @@ abstract class LivePlaybackController extends ValueNotifier<LivePlaybackState> {
 class VideoPlayerPlaybackController extends LivePlaybackController {
   VideoPlayerController? _controller;
   String? _url;
+  String _captionsUrl = '';
   bool _disposed = false;
 
   @override
-  Future<void> initialize(String url) async {
+  Future<void> initialize(String url, {String captionsUrl = ''}) async {
     _url = url;
+    _captionsUrl = captionsUrl;
     await _controller?.dispose();
-    final controller =
-        VideoPlayerController.networkUrl(Uri.parse(url));
+    final controller = VideoPlayerController.networkUrl(
+      Uri.parse(url),
+      closedCaptionFile: captionsUrl.isEmpty
+          ? null
+          : loadWebVttCaptions(captionsUrl),
+    );
     _controller = controller;
     controller.addListener(_onUpdate);
     try {
@@ -104,6 +137,7 @@ class VideoPlayerPlaybackController extends LivePlaybackController {
       position: v.position,
       duration: v.duration,
       muted: v.volume == 0,
+      captionText: v.caption.text,
       error: v.hasError ? v.errorDescription : null,
       clearError: !v.hasError,
     );
@@ -122,8 +156,13 @@ class VideoPlayerPlaybackController extends LivePlaybackController {
   }
 
   @override
-  Future<void> seekTo(Duration position) async =>
-      _controller?.seekTo(position);
+  Future<void> seekTo(Duration position) async => _controller?.seekTo(position);
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    await _controller?.setPlaybackSpeed(speed);
+    value = value.copyWith(speed: speed);
+  }
 
   @override
   Future<void> jumpToLive() async {
@@ -137,8 +176,8 @@ class VideoPlayerPlaybackController extends LivePlaybackController {
   Future<void> retry() async {
     final url = _url;
     if (url == null) return;
-    value = const LivePlaybackState();
-    await initialize(url);
+    value = LivePlaybackState(captionsOn: value.captionsOn);
+    await initialize(url, captionsUrl: _captionsUrl);
     await play();
   }
 
@@ -171,7 +210,7 @@ class VideoPlayerPlaybackController extends LivePlaybackController {
 /// A no-op engine for tests and for states with nothing to play.
 class InertPlaybackController extends LivePlaybackController {
   @override
-  Future<void> initialize(String url) async {
+  Future<void> initialize(String url, {String captionsUrl = ''}) async {
     value = value.copyWith(initialized: true);
   }
 
@@ -194,9 +233,8 @@ class InertPlaybackController extends LivePlaybackController {
       value = value.copyWith(position: value.duration, playing: true);
 
   @override
-  Future<void> retry() async => value = const LivePlaybackState(
-        initialized: true,
-      );
+  Future<void> retry() async =>
+      value = const LivePlaybackState(initialized: true);
 
   @override
   Widget buildSurface() => const SizedBox.expand();

@@ -70,7 +70,8 @@ Map<String, dynamic> lessonJson({
       'download': download ??
           {'downloadable': false, 'state': 'unavailable',
            'progress_percentage': 0},
-      'destination': destination ?? {'type': type, 'lesson_id': lessonId},
+      'destination': destination ??
+          {'type': type, 'lesson_id': lessonId, 'slug': 'lesson-$lessonId'},
     };
 
 Map<String, dynamic> resumeJson({
@@ -99,6 +100,7 @@ Map<String, dynamic> courseJson({
   int totalModules = 4,
   int totalLessons = 12,
   Map<String, dynamic>? access,
+  String? slug,
 }) =>
     {
       'enrolment_id': 3,
@@ -118,7 +120,11 @@ Map<String, dynamic> courseJson({
       'status': status,
       'access': access ?? accessJson(),
       'last_accessed_at': DateTime.now().toIso8601String(),
-      'destination': {'type': 'course', 'course_id': courseId},
+      'destination': {
+        'type': 'course',
+        'course_id': courseId,
+        'slug': ?slug,
+      },
     };
 
 Map<String, dynamic> recommendationJson({
@@ -210,6 +216,16 @@ class FakeLearningRepository implements LearningRepository {
   }
 
   @override
+  Future<HistoryPage> history({int offset = 0, int limit = 50}) async =>
+      const HistoryPage(results: []);
+
+  @override
+  Future<void> hideFromHistory(int lessonId) async {}
+
+  @override
+  Future<void> clearHistory() async {}
+
+  @override
   Future<LessonSummary?> reportProgress(int lessonId,
           {required int percent, int? positionSeconds}) async =>
       null;
@@ -245,8 +261,13 @@ Widget harness(
                                 '/practice', '/more'])
               GoRoute(path: path, builder: (_, _) => const Placeholder()),
             GoRoute(
+                path: '/lessons/series/:slug',
+                builder: (_, state) =>
+                    Text('course:${state.pathParameters['slug']}')),
+            GoRoute(
                 path: '/lessons/:id',
-                builder: (_, _) => const Placeholder()),
+                builder: (_, state) =>
+                    Text('lesson:${state.pathParameters['id']}')),
             GoRoute(
                 path: '/live/:id', builder: (_, _) => const Placeholder()),
           ],
@@ -451,7 +472,7 @@ void main() {
     testWidgets('a member gets the hub', (tester) async {
       await tester.pumpWidget(harness(FakeLearningRepository()));
       await tester.pumpAndSettle();
-      expect(find.text('Continue Learning'), findsOneWidget);
+      expect(find.text('Continue learning'), findsOneWidget);
     });
   });
 
@@ -497,9 +518,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ResumeLearningHero), findsOneWidget);
       expect(find.text('RESUME WHERE YOU LEFT OFF'), findsOneWidget);
-      expect(find.text('42% complete'), findsOneWidget);
-      expect(find.text('18 min left'), findsOneWidget);
+      expect(find.text('42%'), findsOneWidget);
+      // The badge on the artwork: type and time left (design 4.8).
+      expect(find.text('Video · 18 min left'), findsOneWidget);
       expect(find.text('Continue'), findsWidgets);
+      // The design drops the separate heading above the card.
+      expect(find.text('Resume where you left off'), findsNothing);
     });
 
     testWidgets('is replaced by a prompt when there is nothing to resume',
@@ -519,7 +543,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('12'), findsOneWidget);
       expect(find.text('4'), findsOneWidget);
-      expect(find.text('Lessons completed'), findsOneWidget);
+      expect(find.text('Lessons done'), findsOneWidget);
+      // Four stats: courses done, and hours in place of the always-zero
+      // "Downloaded".
+      expect(find.text('Courses done'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('Hours learned'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('Downloaded'), findsNothing);
     });
 
     testWidgets('a zero streak is shown plainly', (tester) async {
@@ -542,8 +573,8 @@ void main() {
       await tester.pumpWidget(harness(FakeLearningRepository()));
       await tester.pumpAndSettle();
       expect(find.text('Foundations of Conscious Living'), findsWidgets);
-      expect(find.text('42%'), findsOneWidget);
-      expect(find.text('4 modules'), findsOneWidget);
+      expect(find.text('5 of 12 lessons'), findsOneWidget);
+      expect(find.text('Your active courses'), findsOneWidget);
     });
 
     testWidgets('an expired course is marked and cannot be opened',
@@ -563,12 +594,23 @@ void main() {
       expect(find.byType(SnackBar), findsOneWidget);
     });
 
-    testWidgets('a completed course offers a review', (tester) async {
+    testWidgets('a course card opens the course page by its slug',
+        (tester) async {
+      await tester.pumpWidget(harness(FakeLearningRepository(pages: [
+        hubJson(courses: [courseJson(slug: 'foundations')]),
+      ])));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(ActiveCourseCard));
+      await tester.pumpAndSettle();
+      expect(find.text('course:foundations'), findsOneWidget);
+    });
+
+    testWidgets('a completed course is marked completed', (tester) async {
       await tester.pumpWidget(harness(FakeLearningRepository(pages: [
         hubJson(courses: [courseJson(status: 'completed', progress: 100)]),
       ])));
       await tester.pumpAndSettle();
-      expect(find.text('Review Course'), findsOneWidget);
+      // Marked in words on the artwork, not by colour alone.
       expect(find.text('Completed'), findsWidgets);
     });
 
@@ -587,8 +629,8 @@ void main() {
       await tester.pumpAndSettle();
       await scrollTo(tester, find.byType(UpNextLessonTile));
       expect(find.byType(UpNextLessonTile), findsOneWidget);
-      expect(find.text('Video'), findsOneWidget);
-      expect(find.text('18 min'), findsOneWidget);
+      expect(find.text('Up next'), findsOneWidget);
+      expect(find.text('Video · 18 min · Not started'), findsOneWidget);
     });
 
     testWidgets('a completed lesson carries a check and the word',
@@ -600,7 +642,83 @@ void main() {
       await scrollTo(tester, find.byType(UpNextLessonTile));
       // Never colour alone: the icon and the word both appear.
       expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
-      expect(find.text('Completed'), findsWidgets);
+      expect(find.text('Video · 18 min · Completed'), findsOneWidget);
+    });
+
+    testWidgets('a lesson opens the lesson screen by its slug',
+        (tester) async {
+      await tester.pumpWidget(harness(FakeLearningRepository(pages: [
+        hubJson(lessons: [
+          lessonJson(lessonId: 12, destination: {
+            'type': 'video',
+            'lesson_id': 12,
+            'slug': 'opening-the-practice',
+          }),
+        ]),
+      ])));
+      await tester.pumpAndSettle();
+      await scrollTo(tester, find.byType(UpNextLessonTile));
+      await tester.tap(find.byType(UpNextLessonTile));
+      await tester.pumpAndSettle();
+      // The lesson screen fetches teachings/<slug>/ — an id would 404.
+      expect(find.text('lesson:opening-the-practice'), findsOneWidget);
+    });
+
+    testWidgets('a live lesson opens the lesson screen, not an event',
+        (tester) async {
+      await tester.pumpWidget(harness(FakeLearningRepository(pages: [
+        hubJson(lessons: [
+          lessonJson(lessonId: 12, type: 'live', destination: {
+            'type': 'live',
+            'lesson_id': 12,
+            'slug': 'live-satsang',
+          }),
+        ]),
+      ])));
+      await tester.pumpAndSettle();
+      await scrollTo(tester, find.byType(UpNextLessonTile));
+      await tester.tap(find.byType(UpNextLessonTile));
+      await tester.pumpAndSettle();
+      expect(find.text('lesson:live-satsang'), findsOneWidget);
+    });
+
+    testWidgets('a lesson with no slug says so rather than opening a 404',
+        (tester) async {
+      await tester.pumpWidget(harness(FakeLearningRepository(pages: [
+        hubJson(lessons: [
+          lessonJson(lessonId: 12,
+              destination: {'type': 'video', 'lesson_id': 12}),
+        ]),
+      ])));
+      await tester.pumpAndSettle();
+      await scrollTo(tester, find.byType(UpNextLessonTile));
+      await tester.tap(find.byType(UpNextLessonTile));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('lesson:'), findsNothing);
+      expect(find.text("This lesson can't be opened right now."),
+          findsOneWidget);
+    });
+
+    testWidgets('a prerequisite opens by its slug', (tester) async {
+      await tester.pumpWidget(harness(FakeLearningRepository(pages: [
+        hubJson(lessons: [
+          lessonJson(status: 'locked', prerequisite: {
+            'required': true,
+            'satisfied': false,
+            'prerequisite_lesson_id': 7,
+            'prerequisite_lesson_slug': 'opening-the-practice',
+            'prerequisite_title': 'Opening the Practice',
+            'reason': 'incomplete_prerequisite',
+          }),
+        ]),
+      ])));
+      await tester.pumpAndSettle();
+      await scrollTo(tester, find.byType(UpNextLessonTile));
+      await tester.tap(find.byType(UpNextLessonTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Opening the Practice'));
+      await tester.pumpAndSettle();
+      expect(find.text('lesson:opening-the-practice'), findsOneWidget);
     });
 
     testWidgets('a locked lesson opens its prerequisite instead',
@@ -618,7 +736,7 @@ void main() {
       ])));
       await tester.pumpAndSettle();
       await scrollTo(tester, find.byType(UpNextLessonTile));
-      expect(find.text('Locked'), findsOneWidget);
+      expect(find.text('Video · 18 min · Locked'), findsOneWidget);
 
       await tester.tap(find.byType(UpNextLessonTile));
       await tester.pumpAndSettle();
@@ -747,6 +865,40 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('design 4.8 chrome: no overflow menu, no Clear all',
+        (tester) async {
+      await tester.pumpWidget(harness(FakeLearningRepository(
+          pages: [hubJson(resume: resumeJson())])));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.more_vert_rounded), findsNothing);
+      expect(find.byTooltip('Search'), findsOneWidget);
+      await scrollTo(tester, find.byType(UpNextLessonTile));
+      expect(find.text('Clear all'), findsNothing);
+    });
+
+    testWidgets('fits 320×568 at text scale 1.6', (tester) async {
+      tester.view.physicalSize = const Size(320 * 3, 568 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(harness(
+        FakeLearningRepository(pages: [
+          hubJson(
+            resume: resumeJson(),
+            recommendations: [recommendationJson()],
+          ),
+        ]),
+        textScale: 1.6,
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final list = find.byType(Scrollable).first;
+      for (var i = 0; i < 10; i++) {
+        await tester.drag(list, const Offset(0, -300));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
     });
 
     testWidgets('renders right-to-left without overflow', (tester) async {

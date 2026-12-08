@@ -26,6 +26,7 @@ class ActivityItem {
     this.durationMinutes,
     this.activityId,
     this.programSlug,
+    this.liveEventId,
   });
 
   final String kind; // live | practice | gathering | programme
@@ -40,6 +41,9 @@ class ActivityItem {
   final int? durationMinutes;
   final int? activityId;
   final String? programSlug;
+
+  /// Set when the item is a live stream: a tap opens its player (9.2–9.4).
+  final int? liveEventId;
 
   /// live | starting_soon | upcoming — derived, so a cached item can never
   /// claim to be live after it has ended.
@@ -66,6 +70,9 @@ class ActivityItem {
         reminderSet: activity.reminderSet,
         durationMinutes: activity.durationMinutes,
         activityId: activity.id,
+        liveEventId: activity.destination.type == 'live'
+            ? activity.destination.eventId
+            : null,
       );
 }
 
@@ -84,3 +91,11 @@ final upcomingActivitiesProvider =
         ActivityItem.fromActivity(activity)
   ];
 });
+
+/// Where a home card's item opens: a programme's page, a live stream's
+/// player, or the events list.
+String homeItemRoute(ActivityItem item) {
+  if (item.programSlug != null) return '/programs/${item.programSlug}';
+  if (item.liveEventId != null) return '/live/${item.liveEventId}';
+  return '/activities';
+}

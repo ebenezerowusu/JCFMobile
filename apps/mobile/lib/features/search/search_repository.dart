@@ -19,10 +19,11 @@ class SearchResult {
     this.minutes,
     this.date,
     this.locked = false,
-    this.views,
+    this.isFree = false,
   });
 
-  /// video | audio | practice | programme | event | centre | announcement
+  /// video | audio | written | practice | programme | event | centre |
+  /// announcement
   final String kind;
   final String title;
   final String subtitle;
@@ -35,23 +36,35 @@ class SearchResult {
   final int? minutes;
   final String? date;
   final bool locked;
-  final int? views;
+
+  /// A free intro practice (practices only).
+  final bool isFree;
+
+  /// The filter chip this result counts towards (design 4.13).
+  String get category => switch (kind) {
+    'video' || 'audio' || 'written' => 'teachings',
+    'practice' => 'practices',
+    'programme' => 'programmes',
+    'event' => 'events',
+    'centre' => 'centres',
+    _ => 'announcements',
+  };
 
   factory SearchResult.fromJson(Map<String, dynamic> json) => SearchResult(
-        kind: json['kind'] as String,
-        title: json['title'] as String? ?? '',
-        subtitle: json['subtitle'] as String? ?? '',
-        description: json['description'] as String? ?? '',
-        audience: json['audience'] as String? ?? 'public',
-        slug: json['slug'] as String?,
-        id: json['id'] as int?,
-        thumbnailUrl: json['thumbnail_url'] as String? ?? '',
-        durationSeconds: json['duration_seconds'] as int?,
-        minutes: json['minutes'] as int?,
-        date: json['date'] as String?,
-        locked: json['locked'] as bool? ?? false,
-        views: json['views'] as int?,
-      );
+    kind: json['kind'] as String,
+    title: json['title'] as String? ?? '',
+    subtitle: json['subtitle'] as String? ?? '',
+    description: json['description'] as String? ?? '',
+    audience: json['audience'] as String? ?? 'public',
+    slug: json['slug'] as String?,
+    id: json['id'] as int?,
+    thumbnailUrl: json['thumbnail_url'] as String? ?? '',
+    durationSeconds: json['duration_seconds'] as int?,
+    minutes: json['minutes'] as int?,
+    date: json['date'] as String?,
+    locked: json['locked'] as bool? ?? false,
+    isFree: json['is_free'] as bool? ?? false,
+  );
 }
 
 class SearchRepository {
@@ -59,12 +72,17 @@ class SearchRepository {
 
   final Dio _dio;
 
-  Future<List<SearchResult>> search(String query) async {
+  /// Searches every domain, or one with [kind] (teachings, practices,
+  /// programmes, events, centres, announcements). A [kind] with an empty
+  /// [query] lists that category.
+  Future<List<SearchResult>> search(String query, {String? kind}) async {
     final res = await _dio.get<Map<String, dynamic>>(
-        'search/', queryParameters: {'q': query});
+      'search/',
+      queryParameters: {if (query.isNotEmpty) 'q': query, 'kind': ?kind},
+    );
     return [
       for (final row in (res.data?['results'] as List? ?? []))
-        SearchResult.fromJson(row as Map<String, dynamic>)
+        SearchResult.fromJson(row as Map<String, dynamic>),
     ];
   }
 
@@ -75,10 +93,10 @@ class SearchRepository {
 }
 
 final searchRepositoryProvider = Provider<SearchRepository>(
-    (ref) => SearchRepository(ref.watch(dioProvider)));
+  (ref) => SearchRepository(ref.watch(dioProvider)),
+);
 
-final popularSearchesProvider =
-    FutureProvider.autoDispose<List<String>>((ref) {
+final popularSearchesProvider = FutureProvider.autoDispose<List<String>>((ref) {
   return ref.watch(searchRepositoryProvider).popular();
 });
 
@@ -108,5 +126,6 @@ class RecentSearchStore {
   }
 }
 
-final recentSearchStoreProvider =
-    Provider<RecentSearchStore>((ref) => RecentSearchStore());
+final recentSearchStoreProvider = Provider<RecentSearchStore>(
+  (ref) => RecentSearchStore(),
+);

@@ -123,6 +123,7 @@ class LessonPrerequisite {
     required this.required_,
     required this.satisfied,
     this.prerequisiteLessonId,
+    this.prerequisiteLessonSlug,
     this.prerequisiteTitle = '',
     this.reason = '',
   });
@@ -130,6 +131,9 @@ class LessonPrerequisite {
   final bool required_;
   final bool satisfied;
   final int? prerequisiteLessonId;
+
+  /// What the lesson screen is addressed by. The id alone cannot open it.
+  final String? prerequisiteLessonSlug;
   final String prerequisiteTitle;
   final String reason;
 
@@ -140,6 +144,8 @@ class LessonPrerequisite {
         required_: json?['required'] as bool? ?? false,
         satisfied: json?['satisfied'] as bool? ?? true,
         prerequisiteLessonId: json?['prerequisite_lesson_id'] as int?,
+        prerequisiteLessonSlug:
+            _nonEmpty(json?['prerequisite_lesson_slug'] as String?),
         prerequisiteTitle: json?['prerequisite_title'] as String? ?? '',
         reason: json?['reason'] as String? ?? '',
       );
@@ -186,10 +192,14 @@ class LearningDownload {
 /// the app maps it to a path it already knows.
 @immutable
 class LearningDestination {
-  const LearningDestination({required this.type, required this.id});
+  const LearningDestination({required this.type, required this.id, this.slug});
 
   final String type;
   final int id;
+
+  /// A lesson's slug. The lesson route and `teachings/<slug>/` are addressed
+  /// by it, so a lesson destination without one cannot be opened.
+  final String? slug;
 
   factory LearningDestination.fromJson(
       Map<String, dynamic>? json, int fallbackId) {
@@ -199,9 +209,13 @@ class LearningDestination {
     return LearningDestination(
       type: json?['type'] as String? ?? 'written',
       id: id,
+      slug: _nonEmpty(json?['slug'] as String?),
     );
   }
 }
+
+String? _nonEmpty(String? value) =>
+    (value == null || value.isEmpty) ? null : value;
 
 @immutable
 class LearningSummary {
@@ -254,6 +268,7 @@ class LessonSummary {
     this.courseImageUrl = '',
     this.remainingSeconds,
     this.lastAccessedAt,
+    this.kind = '',
   });
 
   final int lessonId;
@@ -279,6 +294,18 @@ class LessonSummary {
   final String courseImageUrl;
   final int? remainingSeconds;
   final DateTime? lastAccessedAt;
+
+  /// video | audio | written — what plays it; empty from an older server.
+  final String kind;
+
+  /// [kind], falling back to the lesson type.
+  String get mediaKind => kind.isNotEmpty
+      ? kind
+      : switch (type) {
+          LessonType.audio => 'audio',
+          LessonType.video || LessonType.live => 'video',
+          _ => 'written',
+        };
 
   bool get isLocked => status == LessonStatus.locked;
 
@@ -315,6 +342,7 @@ class LessonSummary {
       courseImageUrl: json['course_image_url'] as String? ?? '',
       remainingSeconds: json['remaining_seconds'] as int?,
       lastAccessedAt: _date(json['last_accessed_at']),
+      kind: json['kind'] as String? ?? '',
     );
   }
 }
@@ -468,6 +496,7 @@ class ContinueLearningPayload {
     required this.fetchedAt,
     this.resumeItem,
     this.recommendations = const [],
+    this.inProgress = const [],
   });
 
   final LearningSummary summary;
@@ -476,6 +505,10 @@ class ContinueLearningPayload {
   final DateTime fetchedAt;
   final LessonSummary? resumeItem;
   final List<CourseRecommendation> recommendations;
+
+  /// Everything started and not finished — Continue watching /
+  /// listening (design 5.24).
+  final List<LessonSummary> inProgress;
 
   bool get isEmpty =>
       resumeItem == null &&
@@ -499,6 +532,10 @@ class ContinueLearningPayload {
       recommendations: [
         for (final row in (json['recommendations'] as List? ?? []))
           CourseRecommendation.fromJson(row as Map<String, dynamic>)
+      ],
+      inProgress: [
+        for (final row in (json['in_progress'] as List? ?? []))
+          LessonSummary.fromJson(row as Map<String, dynamic>)
       ],
     );
   }
@@ -557,4 +594,64 @@ class LearningFilter {
 
   @override
   int get hashCode => Object.hash(status, contentType, downloadedOnly);
+}
+
+/// A teaching in the member's viewing & listening history (design 5.23).
+@immutable
+class HistoryEntry {
+  const HistoryEntry({
+    required this.lessonId,
+    required this.slug,
+    required this.title,
+    required this.kind,
+    required this.lastViewedAt,
+    this.imageUrl = '',
+    this.courseCategory = 'other',
+    this.durationSeconds,
+    this.progressPercentage = 0,
+    this.completed = false,
+  });
+
+  final int lessonId;
+  final String slug;
+  final String title;
+
+  /// video | audio | written
+  final String kind;
+  final DateTime lastViewedAt;
+  final String imageUrl;
+  final String courseCategory;
+  final int? durationSeconds;
+  final int progressPercentage;
+  final bool completed;
+
+  factory HistoryEntry.fromJson(Map<String, dynamic> json) => HistoryEntry(
+        lessonId: json['lesson_id'] as int,
+        slug: json['slug'] as String? ?? '',
+        title: json['title'] as String? ?? '',
+        kind: json['kind'] as String? ?? 'video',
+        lastViewedAt: _date(json['last_viewed_at']) ?? DateTime.now(),
+        imageUrl: json['image_url'] as String? ?? '',
+        courseCategory: json['course_category'] as String? ?? 'other',
+        durationSeconds: json['duration_seconds'] as int?,
+        progressPercentage: clampPercent(json['progress_percentage']),
+        completed: json['completed'] as bool? ?? false,
+      );
+}
+
+/// One page of history.
+@immutable
+class HistoryPage {
+  const HistoryPage({required this.results, this.nextOffset});
+
+  final List<HistoryEntry> results;
+  final int? nextOffset;
+
+  factory HistoryPage.fromJson(Map<String, dynamic> json) => HistoryPage(
+        results: [
+          for (final row in (json['results'] as List? ?? []))
+            HistoryEntry.fromJson(row as Map<String, dynamic>)
+        ],
+        nextOffset: json['next_offset'] as int?,
+      );
 }

@@ -1,3 +1,16 @@
+/// A topic a teaching is tagged with (Awareness, Healing…), edited by staff.
+class TopicRef {
+  const TopicRef({required this.slug, required this.name});
+
+  final String slug;
+  final String name;
+
+  factory TopicRef.fromJson(Map<String, dynamic> json) => TopicRef(
+        slug: json['slug'] as String? ?? '',
+        name: json['name'] as String? ?? '',
+      );
+}
+
 /// A lesson/teaching (mirrors the API's teaching serializers).
 class Teaching {
   const Teaching({
@@ -16,6 +29,11 @@ class Teaching {
     this.description = '',
     this.youtubeUrl = '',
     this.mediaUrl = '',
+    this.kind = '',
+    this.lessonType = '',
+    this.topics = const [],
+    this.pathName = '',
+    this.createdAt,
   });
 
   final int id;
@@ -31,12 +49,27 @@ class Teaching {
   final String thumbnailUrl;
   final String? seriesSlug;
 
+  /// video | audio | written — the library's format, derived on the server
+  /// from the lesson type and media kind. Empty from an older server.
+  final String kind;
+  final String lessonType;
+  final List<TopicRef> topics;
+
+  /// What opens a locked teaching ("InnerSpace path"); empty when open.
+  final String pathName;
+  final DateTime? createdAt;
+
   // Detail-only fields
   final String description;
   final String youtubeUrl;
   final String mediaUrl;
 
   bool get isPremium => tier == 'premium';
+
+  bool get isFree => !isPremium;
+
+  /// [kind], falling back to the media kind for an older server.
+  String get effectiveKind => kind.isNotEmpty ? kind : mediaKind;
 
   factory Teaching.fromJson(Map<String, dynamic> json) => Teaching(
         id: json['id'] as int,
@@ -54,5 +87,15 @@ class Teaching {
         description: json['description'] as String? ?? '',
         youtubeUrl: json['youtube_url'] as String? ?? '',
         mediaUrl: json['media_url'] as String? ?? '',
+        kind: json['kind'] as String? ?? '',
+        lessonType: json['lesson_type'] as String? ?? '',
+        topics: [
+          for (final row in (json['topics'] as List? ?? const []))
+            if (row is Map<String, dynamic>) TopicRef.fromJson(row),
+        ],
+        pathName: json['path_name'] as String? ?? '',
+        createdAt: json['created_at'] is String
+            ? DateTime.tryParse(json['created_at'] as String)
+            : null,
       );
 }

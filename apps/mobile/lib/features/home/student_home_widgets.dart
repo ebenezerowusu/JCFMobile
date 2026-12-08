@@ -3,9 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:jcf_ui/jcf_ui.dart';
 
-import '../../core/brand.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/remote_image.dart' show RemoteImage;
+import 'home_widgets.dart' show IconBadge, cosmicGradient;
 import 'student_home_repository.dart';
 
 const _sub = Color(0xFF667085);
@@ -18,168 +18,72 @@ const _amber = Color(0xFFF79009);
 
 const _assetRoot = 'assets/images/student_home';
 
-/// Header: logo, greeting, student badge, search, notifications, avatar.
-class StudentHomeHeader extends StatelessWidget {
-  const StudentHomeHeader(
-      {super.key, required this.summary, required this.unreadCount});
+/// "Welcome back," over the student's name in display type (4.3).
+class StudentWelcome extends StatelessWidget {
+  const StudentWelcome({super.key, required this.name});
 
-  final StudentSummary summary;
-  final int unreadCount;
+  final String? name;
 
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
-    final name = summary.displayName;
-    final hour = DateTime.now().hour;
-    final greeting = name == null
-        ? t.welcomeBackGeneric
-        : hour < 12
-            ? t.greetingMorning(name)
-            : hour < 18
-                ? t.greetingAfternoon(name)
-                : t.greetingEvening(name);
-
-    return Row(
-      children: [
-        const JcfLogo(size: 44),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                greeting,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _ink,
-                  fontFamily: JcfTypography.bodyFamily,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF2FF),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  t.studentChipLabel,
-                  style: const TextStyle(
-                    color: JcfColors.skyPrimary,
-                    fontFamily: JcfTypography.bodyFamily,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        _IconAction(
-          icon: Icons.search_rounded,
-          label: t.searchTitle,
-          onTap: () => context.push('/search'),
-        ),
-        _IconAction(
-          icon: Icons.notifications_none_rounded,
-          label: t.notificationsTitle,
-          badge: unreadCount,
-          onTap: () => context.push('/notifications'),
-        ),
-        Semantics(
-          button: true,
-          label: t.profileTitle,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () => context.push('/profile'),
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: Center(
-                child: CircleAvatar(
-                  radius: 18,
-                  backgroundColor: JcfColors.skyPrimary,
-                  child: Text(
-                    (name ?? '•').characters.first.toUpperCase(),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontFamily: JcfTypography.bodyFamily,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
+    if (name == null) {
+      return Semantics(
+        header: true,
+        child: Text(t.welcomeBackGeneric, style: JcfText.display),
+      );
+    }
+    return Semantics(
+      header: true,
+      label: '${t.welcomeBackLead} $name',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            t.welcomeBackLead,
+            style: JcfText.body.copyWith(
+              fontWeight: FontWeight.w600,
+              color: JcfColors.ink700,
             ),
           ),
-        ),
-      ],
-    );
-  }
-}
-
-class _IconAction extends StatelessWidget {
-  const _IconAction(
-      {required this.icon, required this.label, required this.onTap,
-      this.badge = 0});
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final int badge;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: label,
-      value: badge > 0 ? '$badge' : null,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 48,
-          height: 48,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Icon(icon, color: _ink, size: 24),
-              if (badge > 0)
-                PositionedDirectional(
-                  top: 10,
-                  end: 8,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                    constraints: const BoxConstraints(minWidth: 16),
-                    decoration: BoxDecoration(
-                      color: _red,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Text(
-                      badge > 99 ? '99+' : '$badge',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontFamily: JcfTypography.bodyFamily,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
+          const SizedBox(height: 2),
+          Text(name!, style: JcfText.display),
+        ],
       ),
     );
   }
 }
 
-/// Enrolled-programme hero with progress.
+/// Makes the hero's level tappable when it opens the journey; otherwise
+/// just the child.
+class _HeroTapTarget extends StatelessWidget {
+  const _HeroTapTarget({required this.child, this.onTap});
+
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (onTap == null) return child;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey('student-hero-journey'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// The dark cosmic programme hero (4.3): programme as the eyebrow, the
+/// level large, the module under it, a thick progress bar and a full-width
+/// white "Continue Lesson n".
+///
+/// A curriculum authored without modules has no levels; the hero then
+/// names the course instead of inventing "Level 1".
 class StudentProgramHero extends StatelessWidget {
   const StudentProgramHero({
     super.key,
@@ -187,168 +91,309 @@ class StudentProgramHero extends StatelessWidget {
     required this.onContinue,
     required this.showAllPrograms,
     required this.onViewAll,
+    this.course,
+    this.onOpenJourney,
   });
 
   final ProgramEnrolment enrolment;
+  final CourseProgress? course;
   final VoidCallback onContinue;
   final bool showAllPrograms;
   final VoidCallback onViewAll;
+
+  /// Opens the journey map (6.11) from the level; only when there are
+  /// levels to show.
+  final VoidCallback? onOpenJourney;
 
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     final percent = enrolment.clampedPercent;
-    final meta = [enrolment.cohort, enrolment.intake]
-        .where((s) => s.isNotEmpty)
-        .join('  ·  ');
+    final course = this.course;
+    final level = course?.levelNumber;
 
-    return Semantics(
-      label: '${enrolment.programTitle}. '
-          '${t.programProgressSemantics(percent)}',
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+    final String headline;
+    final String subline;
+    if (level != null) {
+      headline = t.levelLabel(level);
+      subline = course!.levelTitle;
+    } else if (course != null && course.courseTitle.isNotEmpty) {
+      headline = course.courseTitle;
+      subline = enrolment.currentModuleTitle;
+    } else {
+      headline = enrolment.programTitle;
+      subline = enrolment.currentModuleTitle;
+    }
+    final eyebrow = headline == enrolment.programTitle
+        ? t.myProgramEyebrow
+        : enrolment.programTitle;
+
+    final number = course?.lessonNumber;
+    final cta = course == null
+        ? t.continueLesson
+        : course.finished
+        ? t.reviewLesson
+        : !course.started
+        ? t.startLesson
+        : number != null
+        ? t.continueLessonNumber(number)
+        : t.continueLesson;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(gradient: cosmicGradient),
         child: Stack(
           children: [
             Positioned.fill(
-              child: RemoteImage(
-                url: enrolment.imageUrl,
-                asset: '$_assetRoot/student_home_program_hero.webp',
-                width: MediaQuery.sizeOf(context).width,
-                height: 220,
-              ),
-            ),
-            const Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: AlignmentDirectional.centerStart,
-                    end: AlignmentDirectional.centerEnd,
-                    colors: [Color(0xF2102454), Color(0xAA102454),
-                      Color(0x33102454)],
-                    stops: [0.0, 0.6, 1.0],
-                  ),
+              child: Opacity(
+                opacity: 0.55,
+                child: RemoteImage(
+                  url: enrolment.imageUrl,
+                  asset: '$_assetRoot/student_home_program_hero.webp',
+                  width: MediaQuery.sizeOf(context).width,
+                  height: 240,
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(20),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
+                children: [
+                  _HeroTapTarget(
+                    onTap: level != null ? onOpenJourney : null,
+                    child: Semantics(
+                      container: true,
+                      button: level != null && onOpenJourney != null,
+                      hint: level != null && onOpenJourney != null
+                          ? t.journeyOpenHint
+                          : null,
+                      label:
+                          '${enrolment.programTitle}. $headline. $subline. '
+                          '${t.programProgressSemantics(percent)}',
+                      excludeSemantics: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            eyebrow.toUpperCase(),
+                            style: JcfText.eyebrow.copyWith(
+                              color: JcfColors.sky200,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            headline,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: JcfText.display.copyWith(
+                              fontSize: 30,
+                              height: 1.05,
+                              color: JcfColors.white,
+                            ),
+                          ),
+                          if (subline.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              subline,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: JcfText.h3.copyWith(
+                                color: JcfColors.white,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: JcfProgressBar(
+                                  value: percent / 100,
+                                  height: 10,
+                                  onDark: true,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                '$percent%',
+                                style: JcfText.body.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: JcfColors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  JcfButton(
+                    label: cta,
+                    icon: Icons.play_arrow_rounded,
+                    variant: JcfButtonVariant.white,
+                    onPressed: onContinue,
+                  ),
+                  if (showAllPrograms) ...[
+                    const SizedBox(height: 4),
+                    Center(
+                      child: TextButton(
+                        onPressed: onViewAll,
+                        style: TextButton.styleFrom(
+                          foregroundColor: JcfColors.white,
+                          minimumSize: const Size(
+                            JcfSpacing.minTap,
+                            JcfSpacing.minTap,
+                          ),
+                          textStyle: JcfText.button.copyWith(fontSize: 14),
+                        ),
+                        child: Text(t.viewAllPrograms),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Today's practice" (4.3): the streak badge, the suggested practice and
+/// Start. The practice comes from practice/summary, not the student
+/// payload, so it has its own loading — and simply stays away until there
+/// is something to suggest.
+class StudentTodaysPracticeCard extends StatelessWidget {
+  const StudentTodaysPracticeCard({
+    super.key,
+    required this.title,
+    required this.minutes,
+    required this.streakDays,
+    required this.onStart,
+  });
+
+  final String title;
+  final int minutes;
+  final int streakDays;
+  final VoidCallback onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context)!;
+    return JcfCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(t.todaysLearning, style: JcfText.h3),
+              ),
+              if (streakDays > 0)
+                IconBadge(
+                  label: t.dayStreak(streakDays),
+                  icon: Icons.local_fire_department_rounded,
+                  tone: JcfTone.orange,
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const JcfIconTile(
+                icon: Icons.spa_rounded,
+                tone: JcfTone.green,
+                size: 56,
+                rounded: true,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: JcfText.h3.copyWith(fontSize: 15.5)),
+                    Text(t.minutesShort(minutes), style: JcfText.meta),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              JcfButton(
+                label: t.startLabel,
+                onPressed: onStart,
+                size: JcfButtonSize.small,
+                expand: false,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The locked "Next step" row (4.3): what opens next and what opens it.
+class StudentNextStepCard extends StatelessWidget {
+  const StudentNextStepCard({super.key, required this.step});
+
+  final StudentNextStep step;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context)!;
+    final number = step.lessonNumber;
+    final title = number == null
+        ? step.lessonTitle
+        : t.lessonNumbered(number, step.lessonTitle);
+    final level = step.requiresLevel;
+    final rule = t.completeToUnlock(
+      level != null ? t.levelLabel(level) : step.requiresLessonTitle,
+    );
+    return Semantics(
+      container: true,
+      label: '${t.nextStepEyebrow}. $title. $rule',
+      excludeSemantics: true,
+      child: JcfCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: JcfColors.sky100,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(
+                Icons.lock_outline_rounded,
+                size: 20,
+                color: JcfColors.ink500,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    t.myProgramEyebrow,
-                    style: const TextStyle(
-                      color: Color(0xFFB9C9F5),
-                      fontFamily: JcfTypography.bodyFamily,
-                      fontSize: 11,
-                      letterSpacing: 2,
-                      fontWeight: FontWeight.w700,
+                    t.nextStepEyebrow.toUpperCase(),
+                    style: JcfText.eyebrow.copyWith(
+                      fontSize: 10.5,
+                      color: JcfColors.ink500,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    enrolment.programTitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontFamily: JcfTypography.bodyFamily,
-                      fontSize: 20,
-                      height: 1.2,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  if (meta.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      meta,
-                      style: const TextStyle(
-                        color: Color(0xFFD7E2F8),
-                        fontFamily: JcfTypography.bodyFamily,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ],
-                  if (enrolment.currentModuleTitle.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      enrolment.currentModuleTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontFamily: JcfTypography.bodyFamily,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: percent / 100,
-                            minHeight: 7,
-                            backgroundColor: Colors.white24,
-                            valueColor:
-                                const AlwaysStoppedAnimation(_green),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        '$percent%',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontFamily: JcfTypography.bodyFamily,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      FilledButton(
-                        onPressed: onContinue,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: JcfColors.skyPrimary,
-                          visualDensity: VisualDensity.compact,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20)),
-                          textStyle: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            fontFamily: JcfTypography.bodyFamily,
-                          ),
-                        ),
-                        child: Text(t.continueProgram),
-                      ),
-                      if (showAllPrograms)
-                        TextButton(
-                          onPressed: onViewAll,
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            visualDensity: VisualDensity.compact,
-                            textStyle: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              fontFamily: JcfTypography.bodyFamily,
-                            ),
-                          ),
-                          child: Text(t.viewAllPrograms),
-                        ),
-                    ],
-                  ),
+                  const SizedBox(height: 2),
+                  Text(title, style: JcfText.h3.copyWith(fontSize: 15)),
+                  Text(rule, style: JcfText.meta),
                 ],
               ),
             ),
@@ -396,8 +441,12 @@ class StudentTaskCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: [title, subtitle, ?statusLabel,
-        if (percent != null) '$percent%'].join('. '),
+      label: [
+        title,
+        subtitle,
+        ?statusLabel,
+        if (percent != null) '$percent%',
+      ].join('. '),
       child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
@@ -411,7 +460,8 @@ class StudentTaskCard extends StatelessWidget {
                 children: [
                   ClipRRect(
                     borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(18)),
+                      top: Radius.circular(18),
+                    ),
                     child: RemoteImage(
                       url: imageUrl,
                       asset: asset,
@@ -426,7 +476,9 @@ class StudentTaskCard extends StatelessWidget {
                       start: 8,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: statusColor ?? _sub,
                           borderRadius: BorderRadius.circular(11),
@@ -545,15 +597,19 @@ class StudentTaskCard extends StatelessWidget {
                           foregroundColor: Colors.white,
                           visualDensity: VisualDensity.compact,
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(18)),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
                           textStyle: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
                             fontFamily: JcfTypography.bodyFamily,
                           ),
                         ),
-                        child: Text(cta,
-                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Text(
+                          cta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ],
@@ -601,7 +657,8 @@ class StudentLiveClassCard extends StatelessWidget {
       'cancelled' => t.viewUpdate,
       _ => t.viewDetails,
     };
-    final when = '${DateFormat('EEE, d MMM', locale).format(liveClass.startsAt)}'
+    final when =
+        '${DateFormat('EEE, d MMM', locale).format(liveClass.startsAt)}'
         ' · ${DateFormat.jm(locale).format(liveClass.startsAt)}';
     final meta = [
       when,
@@ -634,8 +691,11 @@ class StudentLiveClassCard extends StatelessWidget {
                       gradient: LinearGradient(
                         begin: Alignment.bottomCenter,
                         end: Alignment.topCenter,
-                        colors: [Color(0xF2102454), Color(0x88102454),
-                          Colors.transparent],
+                        colors: [
+                          Color(0xF2102454),
+                          Color(0x88102454),
+                          Colors.transparent,
+                        ],
                         stops: [0.0, 0.6, 1.0],
                       ),
                     ),
@@ -651,7 +711,9 @@ class StudentLiveClassCard extends StatelessWidget {
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 5),
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
                             decoration: BoxDecoration(
                               color: color,
                               borderRadius: BorderRadius.circular(13),
@@ -739,7 +801,8 @@ class StudentLiveClassCard extends StatelessWidget {
                           foregroundColor: JcfColors.skyPrimary,
                           visualDensity: VisualDensity.compact,
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20)),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
                           textStyle: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
@@ -817,13 +880,17 @@ class StudentProgressSummary extends StatelessWidget {
                   _Stat(
                     icon: Icons.menu_book_rounded,
                     label: t.lessonsCompleted(
-                        progress.completedLessons, progress.totalLessons),
+                      progress.completedLessons,
+                      progress.totalLessons,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   _Stat(
                     icon: Icons.self_improvement_rounded,
-                    label: t.practicesCompleted(progress.completedPractices,
-                        progress.requiredPractices),
+                    label: t.practicesCompleted(
+                      progress.completedPractices,
+                      progress.requiredPractices,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   _Stat(
@@ -872,8 +939,11 @@ class _Stat extends StatelessWidget {
 
 /// Milestone card. The client never awards a milestone.
 class StudentMilestoneCard extends StatelessWidget {
-  const StudentMilestoneCard(
-      {super.key, required this.milestone, required this.onTap});
+  const StudentMilestoneCard({
+    super.key,
+    required this.milestone,
+    required this.onTap,
+  });
 
   final StudentMilestone milestone;
   final VoidCallback onTap;
@@ -885,13 +955,13 @@ class StudentMilestoneCard extends StatelessWidget {
     final (label, color, icon) = achieved
         ? (t.milestoneAchieved, _gold, Icons.emoji_events_rounded)
         : milestone.status == 'locked'
-            ? (t.milestoneLocked, _sub, Icons.lock_rounded)
-            : (t.statusInProgress, JcfColors.skyPrimary,
-                Icons.trending_up_rounded);
+        ? (t.milestoneLocked, _sub, Icons.lock_rounded)
+        : (t.statusInProgress, JcfColors.skyPrimary, Icons.trending_up_rounded);
 
     return Semantics(
       button: true,
-      label: '${milestone.title}. $label. '
+      label:
+          '${milestone.title}. $label. '
           '${t.programProgressSemantics(milestone.clampedPercent)}',
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
@@ -904,8 +974,7 @@ class StudentMilestoneCard extends StatelessWidget {
                 Positioned.fill(
                   child: RemoteImage(
                     url: milestone.imageUrl,
-                    asset:
-                        '$_assetRoot/student_home_progress_milestone.webp',
+                    asset: '$_assetRoot/student_home_progress_milestone.webp',
                     width: MediaQuery.sizeOf(context).width,
                     height: 176,
                   ),
@@ -916,8 +985,11 @@ class StudentMilestoneCard extends StatelessWidget {
                       gradient: LinearGradient(
                         begin: AlignmentDirectional.centerStart,
                         end: AlignmentDirectional.centerEnd,
-                        colors: [Color(0xF2102454), Color(0x99102454),
-                          Colors.transparent],
+                        colors: [
+                          Color(0xF2102454),
+                          Color(0x99102454),
+                          Colors.transparent,
+                        ],
                         stops: [0.0, 0.6, 1.0],
                       ),
                     ),
@@ -931,7 +1003,9 @@ class StudentMilestoneCard extends StatelessWidget {
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 9, vertical: 4),
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: color,
                           borderRadius: BorderRadius.circular(11),
@@ -1000,10 +1074,9 @@ class StudentMilestoneCard extends StatelessWidget {
                                 value: milestone.clampedPercent / 100,
                                 minHeight: 6,
                                 backgroundColor: Colors.white24,
-                                valueColor:
-                                    AlwaysStoppedAnimation(achieved
-                                        ? _gold
-                                        : _green),
+                                valueColor: AlwaysStoppedAnimation(
+                                  achieved ? _gold : _green,
+                                ),
                               ),
                             ),
                           ),
@@ -1028,7 +1101,8 @@ class StudentMilestoneCard extends StatelessWidget {
                           foregroundColor: JcfColors.skyPrimary,
                           visualDensity: VisualDensity.compact,
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20)),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
                           textStyle: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
@@ -1081,8 +1155,10 @@ class StudentMentorCard extends StatelessWidget {
             const CircleAvatar(
               radius: 22,
               backgroundColor: Color(0xFFEAF2FF),
-              child: Icon(Icons.support_agent_rounded,
-                  color: JcfColors.skyPrimary),
+              child: Icon(
+                Icons.support_agent_rounded,
+                color: JcfColors.skyPrimary,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1185,7 +1261,8 @@ class StudentMentorCard extends StatelessWidget {
                               foregroundColor: Colors.white,
                               visualDensity: VisualDensity.compact,
                               shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18)),
+                                borderRadius: BorderRadius.circular(18),
+                              ),
                               textStyle: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -1200,7 +1277,8 @@ class StudentMentorCard extends StatelessWidget {
                             foregroundColor: JcfColors.skyPrimary,
                             visualDensity: VisualDensity.compact,
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(18)),
+                              borderRadius: BorderRadius.circular(18),
+                            ),
                             textStyle: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -1224,8 +1302,11 @@ class StudentMentorCard extends StatelessWidget {
 
 /// Priority updates: icon + words carry urgency, not colour alone.
 class StudentUpdateTile extends StatelessWidget {
-  const StudentUpdateTile(
-      {super.key, required this.update, required this.onTap});
+  const StudentUpdateTile({
+    super.key,
+    required this.update,
+    required this.onTap,
+  });
 
   final StudentUpdate update;
   final VoidCallback onTap;
@@ -1250,8 +1331,8 @@ class StudentUpdateTile extends StatelessWidget {
     final date = due != null
         ? t.dueLabel(DateFormat('d MMM', locale).format(due))
         : update.publishedAt == null
-            ? ''
-            : DateFormat('d MMM', locale).format(update.publishedAt!);
+        ? ''
+        : DateFormat('d MMM', locale).format(update.publishedAt!);
 
     return Semantics(
       button: true,
@@ -1283,8 +1364,7 @@ class StudentUpdateTile extends StatelessWidget {
                             Container(
                               width: 8,
                               height: 8,
-                              margin:
-                                  const EdgeInsetsDirectional.only(end: 6),
+                              margin: const EdgeInsetsDirectional.only(end: 6),
                               decoration: const BoxDecoration(
                                 color: JcfColors.skyPrimary,
                                 shape: BoxShape.circle,
@@ -1306,7 +1386,9 @@ class StudentUpdateTile extends StatelessWidget {
                           if (priorityLabel != null)
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 7, vertical: 3),
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
                               decoration: BoxDecoration(
                                 color: priorityColor.withValues(alpha: .12),
                                 borderRadius: BorderRadius.circular(9),
@@ -1365,8 +1447,7 @@ class StudentUpdateTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded,
-                    color: _sub, size: 20),
+                const Icon(Icons.chevron_right_rounded, color: _sub, size: 20),
               ],
             ),
           ),
@@ -1386,28 +1467,28 @@ class StudentQuickActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     (IconData, String, VoidCallback)? resolve(String id) => switch (id) {
-          'courses' => (
-              Icons.video_library_rounded,
-              t.myCourses,
-              () => context.go('/lessons'),
-            ),
-          'schedule' => (
-              Icons.calendar_month_rounded,
-              t.scheduleLabel,
-              () => context.push('/activities'),
-            ),
-          'assignments' => (
-              Icons.assignment_rounded,
-              t.assignmentsLabel,
-              () => context.go('/practice'),
-            ),
-          'downloads' => (
-              Icons.download_rounded,
-              t.downloadsLabel,
-              () => context.go('/more'),
-            ),
-          _ => null,
-        };
+      'courses' => (
+        Icons.video_library_rounded,
+        t.myCourses,
+        () => context.go('/lessons'),
+      ),
+      'schedule' => (
+        Icons.calendar_month_rounded,
+        t.scheduleLabel,
+        () => context.push('/activities'),
+      ),
+      'assignments' => (
+        Icons.assignment_rounded,
+        t.assignmentsLabel,
+        () => context.go('/practice'),
+      ),
+      'downloads' => (
+        Icons.download_rounded,
+        t.downloadsLabel,
+        () => context.go('/more'),
+      ),
+      _ => null,
+    };
 
     final resolved = [for (final a in actions) ?resolve(a.id)];
     if (resolved.isEmpty) return const SizedBox.shrink();
@@ -1429,12 +1510,17 @@ class StudentQuickActions extends StatelessWidget {
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 76),
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 6, vertical: 12),
+                      horizontal: 6,
+                      vertical: 12,
+                    ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(resolved[i].$1,
-                            color: JcfColors.skyPrimary, size: 24),
+                        Icon(
+                          resolved[i].$1,
+                          color: JcfColors.skyPrimary,
+                          size: 24,
+                        ),
                         const SizedBox(height: 6),
                         Text(
                           resolved[i].$2,

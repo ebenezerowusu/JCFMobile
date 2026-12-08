@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:jcf_ui/jcf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -109,9 +110,10 @@ class _LanguageSelectionScreenState
               child: Text(
                 t.languageSelectionTitle,
                 style: const TextStyle(
-                  fontSize: 24,
+                  fontFamily: JcfTypography.displayFamily,
+                  fontSize: 28,
                   height: 1.2,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                   color: deepNavy,
                 ),
               ),
@@ -170,7 +172,8 @@ class _LanguageSelectionScreenState
 
     if (_isFirstLaunch) {
       // Replace: the splash is behind this and must not be reachable.
-      context.go('/onboarding');
+      // The introduction comes next (design 1.2), then onboarding.
+      context.go('/welcome');
     } else {
       context.canPop() ? context.pop() : context.go('/more');
     }

@@ -5,11 +5,14 @@ import 'package:jcf_ui/jcf_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
-import '../auth/auth_widgets.dart';
 
-/// Premium-content gate (design/14): the modal card shown when a guest opens
-/// a member/student-only teaching. [onSignedIn] runs after a successful
-/// sign-in so the caller can refetch the now-unlocked content.
+/// Premium-content gate (design/14): the card shown when someone opens a
+/// students-only teaching they cannot open.
+///
+/// A guest is invited to sign in, and [onSignedIn] runs afterwards so the
+/// caller can refetch the now-unlocked content. Someone already signed in
+/// is not: they are a member without student access, signing in again
+/// would change nothing, and being asked to would read as a broken app.
 class PremiumGate extends ConsumerWidget {
   const PremiumGate({super.key, required this.onSignedIn});
 
@@ -25,98 +28,78 @@ class PremiumGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context)!;
+    final signedIn = ref.watch(isLoggedInProvider);
+    // Design 2.8: a card over the locked teaching.
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(28),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF122B63).withValues(alpha: 0.12),
-                blurRadius: 40,
-                offset: const Offset(0, 16),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: Alignment.topRight,
-                child: IconButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(Icons.close, color: Color(0xFF54689B)),
-                ),
-              ),
-              const CircleAvatar(
-                radius: 44,
-                backgroundColor: Color(0xFFE3EEFF),
-                child: Icon(Icons.lock_rounded,
-                    size: 40, color: JcfColors.skyPrimary),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                t.memberStudentContent,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: JcfColors.skyPrimary,
-                  fontFamily: JcfTypography.bodyFamily,
-                  fontSize: 13,
-                  letterSpacing: 2,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                t.signInToContinue,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: JcfColors.inkOnLight,
-                  fontFamily: JcfTypography.bodyFamily,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                t.premiumTeachingSub,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF54689B),
-                  fontFamily: JcfTypography.bodyFamily,
-                  fontSize: 16,
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 22),
-              FilledButton.icon(
-                onPressed: () => _signIn(context, ref),
-                icon: const Icon(Icons.arrow_forward, size: 20),
-                iconAlignment: IconAlignment.end,
-                label: Text(t.signIn, overflow: TextOverflow.ellipsis),
-                style: FilledButton.styleFrom(
-                  backgroundColor: JcfColors.skyPrimary,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size.fromHeight(54),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                  textStyle: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    fontFamily: JcfTypography.bodyFamily,
+        padding: const EdgeInsets.all(JcfSpacing.gutter),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: JcfColors.white,
+              borderRadius: BorderRadius.circular(JcfRadii.xl),
+              boxShadow: JcfShadows.s2,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: JcfIconButton(
+                      icon: Icons.close_rounded,
+                      flat: true,
+                      tooltip: MaterialLocalizations.of(context)
+                          .closeButtonTooltip,
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
                   ),
-                ),
+                  const Center(
+                    child: JcfIconTile(icon: Icons.lock_rounded, size: 84),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    t.memberStudentContent.toUpperCase(),
+                    textAlign: TextAlign.center,
+                    style: JcfText.eyebrow,
+                  ),
+                  const SizedBox(height: 8),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      signedIn
+                          ? t.premiumStudentsOnlyTitle
+                          : t.signInToContinue,
+                      textAlign: TextAlign.center,
+                      style: JcfText.h1,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    signedIn ? t.premiumStudentsOnlyBody : t.premiumTeachingSub,
+                    textAlign: TextAlign.center,
+                    style: JcfText.body,
+                  ),
+                  const SizedBox(height: 22),
+                  if (!signedIn) ...[
+                    JcfButton(
+                      label: t.signIn,
+                      trailingIcon: Icons.arrow_forward_rounded,
+                      onPressed: () => _signIn(context, ref),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  JcfButton(
+                    label: t.returnToPublicTeachings,
+                    variant: JcfButtonVariant.outline,
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-              AuthOutlinedButton(
-                label: t.returnToPublicTeachings,
-                onPressed: () => Navigator.of(context).maybePop(),
-              ),
-            ],
+            ),
           ),
         ),
       ),

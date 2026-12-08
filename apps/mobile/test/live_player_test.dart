@@ -3,15 +3,23 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:jcf_mobile/features/auth/auth_controller.dart';
+import 'package:jcf_mobile/features/live/live_catalog.dart';
+import 'package:jcf_mobile/features/live/live_chat_panel.dart';
 import 'package:jcf_mobile/features/live/live_models.dart';
 import 'package:jcf_mobile/features/live/live_playback_controller.dart';
 import 'package:jcf_mobile/features/live/live_player_screen.dart';
 import 'package:jcf_mobile/l10n/app_localizations.dart';
+
+import 'package:jcf_mobile/features/sessions/session_models.dart';
+
+import 'support/live_fakes.dart';
+import 'support/sessions_fakes.dart';
 
 const _chat = LiveChatConfig(
   enabled: true,
@@ -46,6 +54,7 @@ LiveEventDetail event({
   bool saved = false,
   DateTime? startsAt,
   String cancellationNote = '',
+  bool questionsEnabled = false,
 }) =>
     LiveEventDetail(
       id: 7,
@@ -71,6 +80,8 @@ LiveEventDetail event({
       stream: stream,
       replay: replay,
       cancellationNote: cancellationNote,
+      questionsEnabled: questionsEnabled,
+      questionsOpen: questionsEnabled,
     );
 
 /// A repository that never touches the network, so the chat panel's poll
@@ -125,6 +136,8 @@ void usePhone(WidgetTester tester, {double height = 1400}) {
 
 Widget harness(
   LiveEventDetail? value, {
+  List<Override> extra = const [],
+  bool openQuestions = false,
   Object? error,
   bool loggedIn = false,
   Locale locale = const Locale('en'),
@@ -137,17 +150,22 @@ Widget harness(
       GoRoute(
         path: '/live/:eventId',
         builder: (_, state) => LivePlayerScreen(
-            eventId: int.parse(state.pathParameters['eventId']!)),
+            eventId: int.parse(state.pathParameters['eventId']!),
+            openQuestions: openQuestions),
       ),
       for (final path in ['/home', '/login'])
         GoRoute(path: path, builder: (_, _) => const Placeholder()),
+      GoRoute(path: '/give', builder: (_, _) => const Text('give-screen')),
     ],
   );
 
   return ProviderScope(
     overrides: [
+      ...extra,
       isLoggedInProvider.overrideWith((ref) => loggedIn),
       liveRepositoryProvider.overrideWith((ref) => FakeLiveRepository()),
+      liveCatalogRepositoryProvider
+          .overrideWithValue(FakeLiveCatalogRepository()),
       // An inert engine: the tests are about the screen, not the codec.
       livePlaybackControllerFactoryProvider
           .overrideWithValue(InertPlaybackController.new),
@@ -232,7 +250,6 @@ void main() {
       await tester.pumpWidget(harness(event()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Live Now'), findsOneWidget);
       expect(find.text('LIVE'), findsOneWidget);
       expect(find.text('324 watching'), findsOneWidget);
       expect(find.text('Sunday Satsang: Living with Awareness'),
@@ -351,6 +368,10 @@ void main() {
       usePhone(tester);
       await tester.pumpWidget(harness(event()));
       await tester.pumpAndSettle();
+      // The subtitle names them; the About tab carries the portrait.
+      expect(find.textContaining('with Dr. Baffour Jan'), findsOneWidget);
+      await tester.tap(find.text('About'));
+      await tester.pumpAndSettle();
       expect(find.text('DJ'), findsOneWidget);
       expect(find.text('Dr. Baffour Jan'), findsWidgets);
     });
@@ -377,7 +398,7 @@ void main() {
       await tester.pumpWidget(harness(event()));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Save for Later'));
+      await tester.tap(find.byKey(const ValueKey('live-save')));
       await tester.pumpAndSettle();
       expect(find.text('Sign in to save this inspiration.'), findsOneWidget);
     });
@@ -453,7 +474,7 @@ void main() {
       usePhone(tester);
       await tester.pumpWidget(harness(event(), locale: const Locale('fr')));
       await tester.pumpAndSettle();
-      expect(find.text('En direct'), findsWidgets);
+      expect(find.text('EN DIRECT'), findsOneWidget);
       expect(find.text('Discussion'), findsOneWidget);
     });
 
@@ -480,6 +501,157 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       // No pending timers or controllers left behind.
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('design 4.6', () {
+    testWidgets('status sits over the video; there is no app bar',
+        (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(harness(event()));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.byTooltip('Back'), findsOneWidget);
+      final video = tester.getRect(find.byType(AspectRatio).first);
+      expect(tester.getRect(find.byKey(const ValueKey('live-badge'))).top,
+          greaterThanOrEqualTo(video.top));
+      expect(
+          tester.getRect(find.byKey(const ValueKey('viewer-count'))).bottom,
+          lessThanOrEqualTo(video.bottom));
+    });
+
+    testWidgets('Share, Save and Give sit in one row; Give opens giving',
+        (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(harness(event()));
+      await tester.pumpAndSettle();
+      final share = tester.getRect(find.byKey(const ValueKey('live-share')));
+      final give = tester.getRect(find.byKey(const ValueKey('live-give')));
+      expect(share.top, give.top);
+      expect(find.text('Give'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('live-give')));
+      await tester.pumpAndSettle();
+      expect(find.text('give-screen'), findsOneWidget);
+    });
+
+    testWidgets('Chat, Questions and About tabs (design 10.9, D-99 resolved)',
+        (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(harness(event()));
+      await tester.pumpAndSettle();
+      expect(find.byType(Tab), findsNWidgets(3));
+      expect(find.text('Questions'), findsOneWidget);
+      // A session without Q&A says so rather than hiding the tab.
+      await tester.tap(find.text('Questions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Questions aren’t open for this session'),
+          findsOneWidget);
+    });
+
+    testWidgets('Questions tab: answering now, upvote and ask (10.9)',
+        (tester) async {
+      usePhone(tester);
+      final repo = FakeSessionsRepository()
+        ..page = QuestionsPage(
+          open: true,
+          answeringNow: aQuestion(
+              id: 5, text: 'Lying down when unwell?', answeringNow: true),
+          questions: [aQuestion(id: 1, upvotes: 24)],
+        );
+      await tester.pumpWidget(harness(
+        event(questionsEnabled: true),
+        loggedIn: true,
+        openQuestions: true,
+        extra: [sessionsRepositoryProvider.overrideWithValue(repo)],
+      ));
+      await tester.pumpAndSettle();
+      // Opened straight on Questions.
+      expect(find.text('Lying down when unwell?'), findsOneWidget);
+      expect(find.text('DR. BAFFOUR JAN IS ANSWERING'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Upvote, 24 upvotes'));
+      await tester.pumpAndSettle();
+      expect(repo.votes, [1]);
+      await tester.enterText(
+          find.byKey(const ValueKey('live-question-input')), 'Breathing?');
+      await tester.tap(find.byKey(const ValueKey('live-question-send')));
+      await tester.pumpAndSettle();
+      expect(repo.asked.single.text, 'Breathing?');
+      expect(repo.asked.single.session, 7);
+    });
+
+    testWidgets('mute and send carry their own labels', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(harness(event(), loggedIn: true));
+      await tester.pumpAndSettle();
+      // Previously announced as "Captions" and "Share".
+      expect(find.byTooltip('Mute'), findsOneWidget);
+      expect(find.bySemanticsLabel('Send message'), findsOneWidget);
+      expect(find.bySemanticsLabel('Captions'), findsNothing);
+      expect(find.text('Say something kind…'), findsOneWidget);
+    });
+
+    testWidgets('CC appears only when the stream has captions',
+        (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(harness(event()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('captions-button')), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(harness(event(
+        stream: const LiveStream(
+          playbackUrl: 'https://stream.example.com/live.m3u8',
+          playbackType: 'hls',
+          dvrEnabled: false,
+          lowLatency: false,
+          captionsUrl: 'https://stream.example.com/live.vtt',
+          pipAllowed: true,
+        ),
+      )));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('captions-button')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('captions-button')));
+      await tester.pumpAndSettle();
+      expect(
+          tester.getSemantics(find.byKey(const ValueKey('captions-button'))),
+          isSemantics(label: 'Captions', isToggled: true));
+    });
+
+    testWidgets('full screen hides the page and comes back', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(harness(event()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Full screen'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TabBar), findsNothing);
+      await tester.tap(find.byTooltip('Exit full screen'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TabBar), findsOneWidget);
+    });
+
+    testWidgets('chat avatars take a stable colour from the name', (tester) async {
+      expect(avatarToneFor('Abena'), avatarToneFor('Abena'));
+      final tones = {
+        for (final name in ['Abena', 'Kofi', 'Marie', 'Esi', 'Ama', 'Yaw'])
+          avatarToneFor(name)
+      };
+      expect(tones.length, greaterThan(1));
+    });
+
+    testWidgets('fits 320×568 at text scale 1.6', (tester) async {
+      tester.view.physicalSize = const Size(320 * 3, 568 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+          harness(event(), loggedIn: true, textScale: 1.6));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      // The title block scrolls away under the video; the tabs pin.
+      await tester.dragFrom(const Offset(160, 400), const Offset(0, -400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('About'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
   });

@@ -1,19 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:jcf_ui/jcf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/locale_prefs.dart';
 import '../../l10n/app_localizations.dart';
-import '../notifications/notification_primer_prefs.dart';
+import '../auth/auth_controller.dart';
 import 'welcome_controller.dart';
 import 'welcome_state.dart';
 import 'welcome_widgets.dart';
 
-/// Welcome (owner spec + design 50).
+/// Introduction (design 1.2), at /welcome.
 ///
-/// Shown once, after onboarding and before authentication, to offer two
-/// ways in. It is not a gate: choosing guest grants nothing, because
-/// every protected surface still asks the server.
+/// Shown after the language choice and before onboarding. Begin leads into
+/// the tour; a member or student can sign in straight away instead. How
+/// someone enters (member or guest) is asked later, on the access choice
+/// (design 1.8), once they have seen what the app is for.
 class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key});
 
@@ -180,7 +182,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 2,
-                        color: softGold,
+                        color: eyebrowInk,
                       ),
                     ),
                     SizedBox(height: short ? 8 : 10),
@@ -188,9 +190,10 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                       t.welcomeTitle,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: short ? 24 : 27,
+                        fontFamily: JcfTypography.displayFamily,
+                        fontSize: short ? 27 : 32,
                         height: 1.2,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                         color: deepNavy,
                       ),
                     ),
@@ -205,35 +208,22 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                       ),
                     ),
                     SizedBox(height: short ? 18 : 26),
-                    if (state.errorMessage != null) ...[
+                    if (state.errorMessage == 'language_failed') ...[
                       WelcomeErrorMessage(
-                        message: state.errorMessage == 'language_failed'
-                            ? t.welcomeLanguageFailure
-                            : t.welcomeGuestFailure,
-                        onRetry: _continueAsGuest,
+                        message: t.welcomeLanguageFailure,
+                        onRetry: () => ref
+                            .read(welcomeControllerProvider.notifier)
+                            .dismissError(),
                       ),
                       const SizedBox(height: 14),
                     ],
                     WelcomeActionButton(
-                      label: t.welcomeAccountAction,
-                      loading:
-                          state.accountAction == WelcomeActionStatus.loading,
-                      enabled: !state.busy,
-                      onPressed: _beginAccountJourney,
+                      label: t.introBegin,
+                      trailingIcon: Icons.arrow_forward_rounded,
+                      onPressed: _begin,
                     ),
-                    const SizedBox(height: 12),
-                    WelcomeActionButton(
-                      label: t.welcomeGuestAction,
-                      outlined: true,
-                      loading: state.guestAction == WelcomeActionStatus.loading,
-                      enabled: !state.busy,
-                      onPressed: _continueAsGuest,
-                    ),
-                    SizedBox(height: short ? 14 : 18),
-                    WelcomeLegalAgreement(
-                      onTerms: () => context.push('/legal/terms'),
-                      onPrivacy: () => context.push('/legal/privacy'),
-                    ),
+                    SizedBox(height: short ? 12 : 16),
+                    IntroSignInPrompt(onSignIn: _signIn),
                   ],
                 ),
               ),
@@ -246,27 +236,18 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
 
   // --- actions --------------------------------------------------------
 
-  Future<void> _beginAccountJourney() async {
-    final controller = ref.read(welcomeControllerProvider.notifier);
-    if (!controller.beginAccountJourney()) return;
-    // Push, not replace: authentication can be abandoned, and the reader
-    // should come back here rather than into a half-chosen state.
-    await context.push('/login');
-    if (mounted) controller.finishAccountJourney();
-  }
+  /// Begin leads into onboarding (design 1.3). Replace, so Back from the
+  /// first onboarding page leaves the app rather than returning here.
+  void _begin() => context.go('/onboarding');
 
-  Future<void> _continueAsGuest() async {
-    final controller = ref.read(welcomeControllerProvider.notifier);
-    final ok = await controller.continueAsGuest();
-    if (!mounted || !ok) return;
-    // The notification primer sits here, at the end of the first run —
-    // after the reader has seen what the app is for, and only if they
-    // have not already answered it.
-    final askAboutNotifications =
-        await ref.read(notificationPrimerPrefsProvider).shouldShow();
+  /// A member or student can skip the tour and sign in straight away.
+  Future<void> _signIn() async {
+    // Push: abandoning sign-in returns here. When it succeeds and the
+    // notification question is still open, verify replaces the whole stack
+    // with the primer; otherwise it unwinds back to us, signed in.
+    await context.push('/login');
     if (!mounted) return;
-    // Replace, so the welcome cannot be reached again with back.
-    context.go(askAboutNotifications ? '/notification-permission' : '/home');
+    if (ref.read(isLoggedInProvider)) context.go('/home');
   }
 
   Future<void> _chooseLanguage(AppLanguage current) async {

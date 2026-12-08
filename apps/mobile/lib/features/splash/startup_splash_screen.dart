@@ -1,11 +1,15 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/config.dart';
 import '../../l10n/app_localizations.dart';
+import '../welcome/welcome_widgets.dart' show warmWhite;
+import 'launch_interruption_view.dart';
 import 'splash_controller.dart';
 import 'splash_state.dart';
 import 'splash_widgets.dart';
@@ -174,6 +178,13 @@ class _StartupSplashScreenState extends ConsumerState<StartupSplashScreen>
     // there forever waiting for a transition that already happened.
     _maybeNavigate(state);
 
+    // Maintenance and connection problems get their own light screen
+    // (designs 1.10, 1.11); everything else stays on the cosmic splash.
+    final interruption = _interruption(t, state);
+    if (interruption != null) {
+      return Scaffold(backgroundColor: warmWhite, body: interruption);
+    }
+
     return Scaffold(
       backgroundColor: splashNativeNavy,
       body: Stack(
@@ -268,54 +279,80 @@ class _StartupSplashScreenState extends ConsumerState<StartupSplashScreen>
     switch (state.stage) {
       case SplashStage.updateRequired:
         final url = state.result?.version.safeStoreUrl;
+        final latest = state.result?.version.latest ?? '';
         return SplashMessagePanel(
           title: t.splashUpdateRequiredTitle,
           message: t.splashUpdateRequiredMessage,
+          badges: [
+            if (appVersion.isNotEmpty) t.splashYourVersion(appVersion),
+            if (latest.isNotEmpty) t.splashLatestVersion(latest),
+          ],
           primaryLabel: url == null ? null : t.splashUpdateApp,
           onPrimary: url == null ? null : () => _openStore(t, url),
-        );
-
-      case SplashStage.maintenance:
-        final maintenance = state.result?.maintenance;
-        return SplashMessagePanel(
-          // The server's own words when it has them, the app's localized
-          // fallback when it does not.
-          title: maintenance?.title ?? t.splashMaintenanceTitle,
-          message: maintenance?.message ?? t.splashMaintenanceMessage,
-          primaryLabel: t.splashTryAgain,
-          onPrimary: () =>
-              ref.read(splashControllerProvider.notifier).retry(),
-          secondaryLabel: (state.result?.offlineEligible ?? false)
-              ? t.splashContinueOffline
-              : null,
-          onSecondary: () => ref
-              .read(splashControllerProvider.notifier)
-              .continueOffline(),
-        );
-
-      case SplashStage.recoverableError:
-      case SplashStage.fatalError:
-        return SplashMessagePanel(
-          title: t.splashStartupFailed,
-          message: t.splashCheckConnection,
-          primaryLabel: t.splashTryAgain,
-          busy: state.retrying,
-          onPrimary: () =>
-              ref.read(splashControllerProvider.notifier).retry(),
-          // Offered only when bootstrap said there is genuinely something
-          // cached to go back to.
-          secondaryLabel: (state.result?.offlineEligible ?? false)
-              ? t.splashContinueOffline
-              : null,
-          onSecondary: () => ref
-              .read(splashControllerProvider.notifier)
-              .continueOffline(),
+          footnote: url == null ? null : t.splashUpdateNote,
         );
 
       default:
         return SplashLoadingIndicator(
           message: state.slow ? t.splashStillPreparing : t.splashPreparing,
         );
+    }
+  }
+
+  /// The light screen for maintenance or a failed start, else null.
+  Widget? _interruption(AppLocalizations t, SplashScreenState state) {
+    final controller = ref.read(splashControllerProvider.notifier);
+    final offlineEligible = state.result?.offlineEligible ?? false;
+    switch (state.stage) {
+      case SplashStage.maintenance:
+        final maintenance = state.result?.maintenance;
+        final back = maintenance?.expectedBack;
+        final hasStaffWords = maintenance?.message != null;
+        final info = [
+          if (back != null)
+            t.splashMaintenanceExpectedBack(MaterialLocalizations.of(context)
+                .formatTimeOfDay(TimeOfDay.fromDateTime(back),
+                    alwaysUse24HourFormat:
+                        MediaQuery.alwaysUse24HourFormatOf(context))),
+          if (hasStaffWords) t.splashMaintenanceStaffNote,
+        ].join(' ');
+        return LaunchInterruptionView(
+          icon: Icons.construction_rounded,
+          badge: t.splashMaintenanceBadge,
+          // The server's own words when it has them, the app's localized
+          // fallback when it does not.
+          title: maintenance?.title ?? t.splashMaintenanceTitle,
+          message: maintenance?.message ?? t.splashMaintenanceMessage,
+          info: info.isEmpty ? null : info,
+          primaryLabel: t.splashTryAgain,
+          busy: state.retrying,
+          onPrimary: controller.retry,
+          secondaryLabel: offlineEligible ? t.splashContinueOffline : null,
+          onSecondary: controller.continueOffline,
+          footnote: offlineEligible ? t.splashMaintenanceOfflineNote : null,
+        );
+
+      case SplashStage.recoverableError:
+      case SplashStage.fatalError:
+        // A request that never reached the server reads as "offline";
+        // anything else is an honest "couldn't start".
+        final offline = state.result?.error is DioException;
+        return LaunchInterruptionView(
+          icon: offline ? Icons.wifi_off_rounded : Icons.error_outline_rounded,
+          title: offline ? t.splashOfflineTitle : t.splashStartupFailed,
+          message: offline ? t.splashOfflineMessage : t.splashCheckConnection,
+          primaryLabel: t.splashTryAgain,
+          primaryIcon: Icons.refresh_rounded,
+          busy: state.retrying,
+          onPrimary: controller.retry,
+          // Offered only when bootstrap said there is genuinely something
+          // cached to go back to.
+          secondaryLabel: offlineEligible ? t.splashContinueOffline : null,
+          onSecondary: controller.continueOffline,
+        );
+
+      default:
+        return null;
     }
   }
 

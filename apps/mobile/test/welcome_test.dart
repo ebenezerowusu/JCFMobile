@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:jcf_mobile/core/locale_prefs.dart';
-import 'package:jcf_mobile/features/notifications/notification_primer_prefs.dart';
+import 'package:jcf_mobile/features/welcome/access_choice_screen.dart';
 import 'package:jcf_mobile/features/welcome/welcome_prefs.dart';
 import 'package:jcf_mobile/features/welcome/welcome_screen.dart';
 import 'package:jcf_mobile/features/language_selection/supported_languages.dart';
@@ -46,19 +46,24 @@ Widget harness({
   TextDirection direction = TextDirection.ltr,
   bool reduceMotion = false,
   List<String>? visited,
+  String initialLocation = '/welcome',
 }) => ProviderScope(
   overrides: [if (prefs != null) welcomePrefsProvider.overrideWithValue(prefs)],
   child: Consumer(
     builder: (context, ref, _) => MaterialApp.router(
       locale: ref.watch(appLocaleProvider) ?? locale,
       routerConfig: GoRouter(
-        initialLocation: '/welcome',
+        initialLocation: initialLocation,
         routes: [
           GoRoute(path: '/welcome', builder: (_, _) => const WelcomeScreen()),
+          GoRoute(
+            path: '/access-choice',
+            builder: (_, _) => const AccessChoiceScreen(),
+          ),
           for (final path in [
             '/home',
             '/login',
-            '/notification-permission',
+            '/onboarding',
             '/legal/terms',
             '/legal/privacy',
           ])
@@ -121,8 +126,12 @@ void main() {
 
       expect(find.text('WELCOME'), findsOneWidget);
       expect(find.text('Begin your journey within'), findsOneWidget);
-      expect(find.text('Sign in or create account'), findsOneWidget);
-      expect(find.text('Continue as guest'), findsOneWidget);
+      expect(find.text('Begin'), findsOneWidget);
+      expect(find.text('Already a member or student?'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+      // How to enter is asked later, on the access choice (design 1.8).
+      expect(find.text('Explore as a guest'), findsNothing);
+      expect(find.byType(WelcomeLegalAgreement), findsNothing);
       expect(find.byType(WelcomeBrandLogo), findsOneWidget);
       expect(find.byType(WelcomeLanguageButton), findsOneWidget);
     });
@@ -132,7 +141,7 @@ void main() {
       await tester.pumpWidget(harness());
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('Continue as guest'), findsOneWidget);
+      expect(find.text('Begin'), findsOneWidget);
     });
 
     testWidgets('the default test surface does not overflow', (tester) async {
@@ -156,7 +165,7 @@ void main() {
       await tester.pumpWidget(harness());
       await tester.pumpAndSettle();
       final button = tester.getSize(
-        find.widgetWithText(FilledButton, 'Sign in or create account'),
+        find.widgetWithText(FilledButton, 'Begin'),
       );
       // Constrained, not stretched across the whole tablet.
       expect(button.width, lessThanOrEqualTo(480));
@@ -178,15 +187,28 @@ void main() {
     });
   });
 
-  group('the account action', () {
-    testWidgets('opens authentication without choosing guest', (tester) async {
+  group('the introduction actions', () {
+    testWidgets('Begin opens onboarding', (tester) async {
+      await setSurface(tester, const Size(390, 844));
+      final visited = <String>[];
+      await tester.pumpWidget(harness(visited: visited));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Begin'));
+      await tester.pumpAndSettle();
+
+      expect(visited, contains('/onboarding'));
+    });
+
+    testWidgets('Sign in opens authentication without choosing guest',
+        (tester) async {
       await setSurface(tester, const Size(390, 844));
       final prefs = FakeWelcomePrefs();
       final visited = <String>[];
       await tester.pumpWidget(harness(prefs: prefs, visited: visited));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Sign in or create account'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
 
       expect(visited, contains('/login'));
@@ -196,52 +218,59 @@ void main() {
     });
   });
 
-  group('the guest action', () {
-    testWidgets('records the choice and offers the notification primer',
-        (tester) async {
+  group('access choice (design 1.8)', () {
+    Future<void> open(WidgetTester tester,
+        {FakeWelcomePrefs? prefs, List<String>? visited}) async {
       await setSurface(tester, const Size(390, 844));
+      await tester.pumpWidget(harness(
+          prefs: prefs, visited: visited, initialLocation: '/access-choice'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('offers both ways in, the centre note and the legal line',
+        (tester) async {
+      await open(tester);
+      expect(find.text('How would you like to begin?'), findsOneWidget);
+      expect(find.text('I’m a member or student'), findsOneWidget);
+      expect(find.text('Explore as a guest'), findsOneWidget);
+      expect(find.text('Find a centre near you'), findsOneWidget);
+      expect(find.byType(WelcomeLegalAgreement), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the member card opens sign-in without choosing guest',
+        (tester) async {
       final prefs = FakeWelcomePrefs();
       final visited = <String>[];
-      await tester.pumpWidget(harness(prefs: prefs, visited: visited));
+      await open(tester, prefs: prefs, visited: visited);
+
+      await tester.tap(find.text('I’m a member or student'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Continue as guest'));
+      expect(visited, contains('/login'));
+      expect(prefs.writes, 0);
+    });
+
+    testWidgets('guest records the choice and goes home', (tester) async {
+      final prefs = FakeWelcomePrefs();
+      final visited = <String>[];
+      await open(tester, prefs: prefs, visited: visited);
+
+      await tester.tap(find.text('Explore as a guest'));
       await tester.pumpAndSettle();
 
       expect(prefs.chosen, isTrue);
-      // The primer sits at the end of the first run, once the reader has
-      // seen what the app is for.
-      expect(visited, contains('/notification-permission'));
+      // The notification question was asked before this screen.
+      expect(visited, ['/home']);
     });
 
-    testWidgets('a reader who already answered goes straight home',
+    testWidgets('a guest failure explains itself and offers a retry',
         (tester) async {
-      await setSurface(tester, const Size(390, 844));
-      SharedPreferences.setMockInitialValues({
-        'notification_primer_version': currentNotificationPrimerVersion,
-        'notification_primer_decision': 'deferred',
-        'notification_primer_decided_at': DateTime.now().toIso8601String(),
-      });
-      final prefs = FakeWelcomePrefs();
-      final visited = <String>[];
-      await tester.pumpWidget(harness(prefs: prefs, visited: visited));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Continue as guest'));
-      await tester.pumpAndSettle();
-
-      expect(visited, contains('/home'));
-      expect(visited, isNot(contains('/notification-permission')));
-    });
-
-    testWidgets('a failure explains itself and offers a retry', (tester) async {
-      await setSurface(tester, const Size(390, 844));
       final prefs = FakeWelcomePrefs(failOnWrite: true);
       final visited = <String>[];
-      await tester.pumpWidget(harness(prefs: prefs, visited: visited));
-      await tester.pumpAndSettle();
+      await open(tester, prefs: prefs, visited: visited);
 
-      await tester.tap(find.text('Continue as guest'));
+      await tester.tap(find.text('Explore as a guest'));
       await tester.pumpAndSettle();
 
       expect(find.byType(WelcomeErrorMessage), findsOneWidget);
@@ -251,39 +280,42 @@ void main() {
     });
 
     testWidgets('a second tap does not start a second journey', (tester) async {
-      await setSurface(tester, const Size(390, 844));
       final prefs = FakeWelcomePrefs();
-      await tester.pumpWidget(harness(prefs: prefs));
-      await tester.pumpAndSettle();
+      await open(tester, prefs: prefs);
 
-      final guest = find.text('Continue as guest');
+      final guest = find.text('Explore as a guest');
       await tester.tap(guest, warnIfMissed: false);
       await tester.tap(guest, warnIfMissed: false);
       await tester.pumpAndSettle();
 
       expect(prefs.writes, 1);
     });
-  });
 
-  group('legal links', () {
-    testWidgets('terms and privacy are separate destinations', (tester) async {
-      await setSurface(tester, const Size(390, 844));
-      final visited = <String>[];
-      await tester.pumpWidget(harness(visited: visited));
+    testWidgets('a wide screen does not overflow', (tester) async {
+      // Caught by the first-run test at 800x600: the width limit was
+      // inside the measured area, so text was measured at full width
+      // and drawn narrower.
+      await tester.pumpWidget(harness(initialLocation: '/access-choice'));
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
 
-      final agreement = find.byType(WelcomeLegalAgreement);
-      expect(agreement, findsOneWidget);
-
-      // Tapping the two links must reach two different screens, not one
-      // sentence that happens to be blue.
-      await tester.ensureVisible(agreement);
+    testWidgets('a short phone with large text does not overflow',
+        (tester) async {
+      await setSurface(tester, const Size(320, 568));
+      await tester.pumpWidget(
+          harness(initialLocation: '/access-choice', textScale: 1.6));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Terms of Use'),
-        findsNothing,
-        reason: 'the links are spans inside one Text.rich',
-      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('German renders without overflow', (tester) async {
+      await setSurface(tester, const Size(360, 640));
+      await tester.pumpWidget(harness(
+          locale: const Locale('de'), initialLocation: '/access-choice'));
+      await tester.pumpAndSettle();
+      expect(find.text('Als Gast entdecken'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 
@@ -321,7 +353,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Commencez votre voyage intérieur'), findsOneWidget);
-      expect(find.text("Continuer en tant qu'invité"), findsOneWidget);
+      expect(find.text('Commencer'), findsOneWidget);
     });
   });
 
@@ -330,7 +362,7 @@ void main() {
       await setSurface(tester, const Size(360, 640));
       await tester.pumpWidget(harness(locale: const Locale('pt')));
       await tester.pumpAndSettle();
-      expect(find.text('Continuar como convidado'), findsOneWidget);
+      expect(find.text('Começar'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -338,7 +370,7 @@ void main() {
       await setSurface(tester, const Size(360, 640));
       await tester.pumpWidget(harness(locale: const Locale('de')));
       await tester.pumpAndSettle();
-      expect(find.text('Als Gast fortfahren'), findsOneWidget);
+      expect(find.text('Beginnen'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

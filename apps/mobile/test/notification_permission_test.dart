@@ -675,14 +675,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('STAY CONNECTED'), findsOneWidget);
-      expect(find.text('Keep your journey in reach'), findsOneWidget);
-      expect(find.text('Live session reminders'), findsOneWidget);
-      expect(find.text('Daily practice prompts'), findsOneWidget);
-      expect(find.text('Important updates'), findsOneWidget);
+      expect(find.text('Never miss what matters to you'), findsOneWidget);
+      expect(find.text('Daily inspiration'), findsOneWidget);
+      expect(find.text('One short teaching each morning'), findsOneWidget);
+      expect(find.text('Live sessions'), findsOneWidget);
+      expect(find.text('Your programmes'), findsOneWidget);
       expect(find.text('Enable notifications'), findsOneWidget);
       expect(find.text('Not now'), findsOneWidget);
       expect(
-          find.text("You're in control. Change this anytime in Settings."),
+          find.text("You can change this anytime in Settings."),
           findsOneWidget);
     });
 
@@ -856,7 +857,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final note = tester.getRect(find.text(
-          "You're in control. Change this anytime in Settings."));
+          "You can change this anytime in Settings."));
       expect(note.bottom, lessThanOrEqualTo(844));
     });
 
@@ -888,7 +889,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      expect(find.text('Keep your journey in reach'), findsOneWidget);
+      expect(find.text('Never miss what matters to you'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -898,7 +899,7 @@ void main() {
           .pumpWidget(harness(permissions: FakePermissionService()));
       await tester.pumpAndSettle();
 
-      final row = tester.getSize(find.text('Live session reminders'));
+      final row = tester.getSize(find.text('Live sessions'));
       expect(row.width, lessThan(480));
     });
 

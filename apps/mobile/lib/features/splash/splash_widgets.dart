@@ -7,7 +7,9 @@ import '../../l10n/app_localizations.dart';
 import 'splash_state.dart';
 
 const _warmWhite = Color(0xFFF8F7F2);
-const _softGold = Color(0xFFD5A62E);
+// Design 1.1: the orbit's planet glows gold; the tagline is pale blue.
+const _taglineGold = Color(0xFFFFD27A);
+const _taglineBlue = Color(0xFFC9D8FF);
 
 /// Whether the platform has been asked to keep motion to a minimum.
 bool reducedMotion(BuildContext context) =>
@@ -210,24 +212,28 @@ class SplashBrandContent extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: compact ? 16 : 18,
+                  fontFamily: JcfTypography.displayFamily,
+                  fontSize: compact ? 19 : 22,
                   height: 1.25,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 2.2,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 3,
                   color: _warmWhite,
                 ),
               ),
               SizedBox(height: compact ? 8 : 12),
               Text(
-                t.splashTagline,
+                // Upper-cased in code, not in the translations, so each
+                // language keeps its own capitalisation rules elsewhere.
+                t.splashTagline.toUpperCase(),
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: compact ? 13 : 14.5,
+                  fontSize: compact ? 12.5 : 14,
                   height: 1.35,
                   fontWeight: FontWeight.w500,
-                  color: _softGold,
+                  letterSpacing: 3,
+                  color: _taglineBlue,
                 ),
               ),
             ],
@@ -432,9 +438,9 @@ class _OrbitPainter extends CustomPainter {
       // Two filled circles rather than a blur: a MaskFilter would force
       // an offscreen pass on the frames bootstrap is competing for.
       canvas.drawCircle(point, 4.2,
-          Paint()..color = _softGold.withValues(alpha: 0.22 * drawn));
+          Paint()..color = _taglineGold.withValues(alpha: 0.22 * drawn));
       canvas.drawCircle(point, 1.6,
-          Paint()..color = _softGold.withValues(alpha: 0.95 * drawn));
+          Paint()..color = _taglineGold.withValues(alpha: 0.95 * drawn));
     }
 
     canvas.restore();
@@ -574,10 +580,18 @@ class SplashMessagePanel extends StatelessWidget {
     this.secondaryLabel,
     this.onSecondary,
     this.busy = false,
+    this.badges = const [],
+    this.footnote,
   });
 
   final String title;
   final String message;
+
+  /// Small pills under the message, e.g. "Your version 1.0.0".
+  final List<String> badges;
+
+  /// A quiet line under the buttons.
+  final String? footnote;
   final String? primaryLabel;
   final VoidCallback? onPrimary;
   final String? secondaryLabel;
@@ -595,9 +609,10 @@ class SplashMessagePanel extends StatelessWidget {
               title,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 17,
+                fontFamily: JcfTypography.displayFamily,
+                fontSize: 24,
                 height: 1.3,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w800,
                 color: _warmWhite,
               ),
             ),
@@ -611,6 +626,36 @@ class SplashMessagePanel extends StatelessWidget {
                 color: Color(0xCCF8F7F2),
               ),
             ),
+            if (badges.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (index, badge) in badges.indexed)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        // The last badge is the one to move to.
+                        color: index == badges.length - 1 && index > 0
+                            ? const Color(0x388FE3FF)
+                            : const Color(0x24FFFFFF),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        badge,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
             if (primaryLabel != null) ...[
               const SizedBox(height: 20),
               SizedBox(
@@ -656,6 +701,15 @@ class SplashMessagePanel extends StatelessWidget {
                   ),
                   child: Text(secondaryLabel!),
                 ),
+              ),
+            ],
+            if (footnote != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                footnote!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    fontSize: 12.5, height: 1.4, color: Color(0xFFC9D8FF)),
               ),
             ],
           ],

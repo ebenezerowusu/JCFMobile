@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../auth/auth_controller.dart';
 import '../welcome/welcome_widgets.dart' show warmWhite, deepNavy;
 import 'notification_permission_controller.dart';
 import 'notification_permission_state.dart';
@@ -15,6 +16,7 @@ import 'notification_permission_widgets.dart';
 /// turn this screen into an open redirect.
 const notificationPrimerReturnAllowlist = <String>{
   '/home',
+  '/access-choice',
   '/more',
   '/lessons',
   '/practice',
@@ -324,7 +326,11 @@ class _NotificationPermissionScreenState
     _leaving = true;
     if (_isOnboarding) {
       // Replace: the first-run chain must not be walked backwards into.
-      context.go(notificationPrimerReturnRoute(widget.returnRoute));
+      final next = notificationPrimerReturnRoute(widget.returnRoute);
+      // Someone already signed in has answered the access question.
+      context.go(next == '/access-choice' && ref.read(isLoggedInProvider)
+          ? '/home'
+          : next);
       return;
     }
     if (context.canPop()) {

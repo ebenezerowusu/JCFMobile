@@ -6,11 +6,15 @@ import 'package:jcf_ui/jcf_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
+import '../home/home_widgets.dart' show SectionTitle, homeGutter;
+import '../lessons/courses_view.dart' show courseRoute;
+import '../lessons/prerequisite_sheet.dart';
+import '../lessons/teaching_models.dart' show PrerequisiteInfo;
 import 'learning_controller.dart';
 import 'learning_models.dart';
 import 'learning_widgets.dart';
 
-/// Continue Learning (owner spec + designs 43–47).
+/// Continue learning (owner spec + design 4.8).
 ///
 /// A personalised, authenticated hub. Every number on it — progress,
 /// streak, completion, what to resume — is the server's; this screen
@@ -56,15 +60,25 @@ class _ContinueLearningScreenState
     // before anything is fetched rather than shown an empty shell.
     if (!ref.watch(isLoggedInProvider)) {
       return Scaffold(
-        backgroundColor: JcfColors.skySurface,
-        appBar: _appBar(t),
+        backgroundColor: JcfColors.sky25,
         body: SafeArea(
-          child: LearningPlaceholder(
-            icon: Icons.lock_outline_rounded,
-            title: t.signInToSave,
-            body: t.learnEmptyResumeBody,
-            actionLabel: t.signIn,
-            onAction: () => context.push('/login'),
+          child: Column(
+            children: [
+              _header(t),
+              Expanded(
+                child: ListView(
+                  children: [
+                    LearningPlaceholder(
+                      icon: Icons.lock_outline_rounded,
+                      title: t.signInToSave,
+                      body: t.learnEmptyResumeBody,
+                      actionLabel: t.signIn,
+                      onAction: () => context.push('/login'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -73,64 +87,58 @@ class _ContinueLearningScreenState
     final state = ref.watch(learningHubProvider);
 
     return Scaffold(
-      backgroundColor: JcfColors.skySurface,
-      appBar: _appBar(t),
+      backgroundColor: JcfColors.sky25,
       body: SafeArea(
-        top: false,
-        child: RefreshIndicator(
-          onRefresh: () =>
-              ref.read(learningHubProvider.notifier).load(refresh: true),
-          child: _body(t, state),
+        bottom: false,
+        child: Column(
+          children: [
+            _header(t),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: () =>
+                    ref.read(learningHubProvider.notifier).load(refresh: true),
+                child: _body(t, state),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  PreferredSizeWidget _appBar(AppLocalizations t) => AppBar(
-        backgroundColor: JcfColors.skySurface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
+  /// Back, the h2 title and search (design 4.8). The old overflow menu
+  /// held only "Help", which More already offers, so it is gone.
+  Widget _header(AppLocalizations t) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+    child: Row(
+      children: [
+        JcfIconButton(
+          icon: Icons.arrow_back_rounded,
+          tooltip: t.back,
           onPressed: () =>
               context.canPop() ? context.pop() : context.go('/home'),
-          icon: const Icon(Icons.arrow_back_rounded),
-          color: JcfColors.inkOnLight,
         ),
-        title: Text(
-          t.learnHubTitle,
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: JcfColors.inkOnLight,
+        const SizedBox(width: 8),
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(t.learnHubTitle, style: JcfText.h2),
           ),
         ),
-        actions: [
-          IconButton(
-            onPressed: () => context.push('/search'),
-            tooltip: t.searchTitle,
-            icon: const Icon(Icons.search_rounded),
-            color: JcfColors.inkOnLight,
-          ),
-          PopupMenuButton<String>(
-            tooltip: t.learnHelp,
-            icon: const Icon(Icons.more_vert_rounded,
-                color: JcfColors.inkOnLight),
-            onSelected: (value) {
-              // Downloads and history have no screens yet; the entries stay
-              // out of the menu rather than opening a dead end.
-              if (value == 'help') context.push('/more');
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(value: 'help', child: Text(t.learnHelp)),
-            ],
-          ),
-        ],
-      );
+        JcfIconButton(
+          icon: Icons.search_rounded,
+          tooltip: t.searchTitle,
+          onPressed: () => context.push('/search'),
+        ),
+      ],
+    ),
+  );
 
   Widget _body(AppLocalizations t, ContinueLearningState state) {
+    final gutter = homeGutter(context) - 4;
     if (state.loading && !state.hasContent) {
       return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+        padding: EdgeInsets.fromLTRB(gutter, 6, gutter, 28),
         children: const [LearningSkeleton()],
       );
     }
@@ -152,7 +160,7 @@ class _ContinueLearningScreenState
       controller: _scroll,
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+          padding: EdgeInsets.fromLTRB(gutter, 6, gutter, 28),
           sliver: SliverList.list(children: _sections(t, state)),
         ),
       ],
@@ -171,133 +179,146 @@ class _ContinueLearningScreenState
     // --- resume hero ---
     final resume = state.resumeItem;
     if (resume != null) {
-      sections
-        ..add(LearningSectionTitle(title: t.learnResumeSection))
-        ..add(const SizedBox(height: 10))
-        ..add(ResumeLearningHero(
+      sections.add(
+        ResumeLearningHero(
           lesson: resume,
           onContinue: () => _openLesson(resume),
-        ));
+        ),
+      );
     } else {
-      sections.add(LearningPlaceholder(
-        compact: true,
-        icon: Icons.play_circle_outline_rounded,
-        title: t.learnEmptyResumeTitle,
-        body: t.learnEmptyResumeBody,
-        actionLabel: t.learnEmptyResumeAction,
-        onAction: () => context.go('/lessons'),
-      ));
+      sections.add(
+        LearningPlaceholder(
+          compact: true,
+          icon: Icons.play_circle_outline_rounded,
+          title: t.learnEmptyResumeTitle,
+          body: t.learnEmptyResumeBody,
+          actionLabel: t.learnEmptyResumeAction,
+          onAction: () => context.go('/lessons'),
+        ),
+      );
     }
 
     // --- summary ---
     sections
-      ..add(const SizedBox(height: 24))
+      ..add(const SizedBox(height: 16))
       ..add(LearningSummaryCard(summary: state.summary));
 
     // --- active courses ---
     sections
-      ..add(const SizedBox(height: 28))
-      ..add(LearningSectionTitle(
-        title: t.learnActiveCourses,
-        actionLabel: state.activeCourses.isEmpty ? null : t.learnSeeAll,
-        onAction: state.activeCourses.isEmpty
-            ? null
-            : () => context.go('/lessons'),
-      ))
-      ..add(const SizedBox(height: 12));
+      ..add(const SizedBox(height: 20))
+      ..add(
+        SectionTitle(
+          title: t.learnActiveCourses,
+          onSeeAll: state.activeCourses.isEmpty
+              ? null
+              : () => context.go('/lessons'),
+        ),
+      )
+      ..add(const SizedBox(height: 8));
 
     if (state.activeCourses.isEmpty) {
-      sections.add(LearningPlaceholder(
-        compact: true,
-        icon: Icons.school_outlined,
-        title: t.learnEmptyCoursesTitle,
-        body: t.learnEmptyCoursesBody,
-        actionLabel: t.learnEmptyCoursesAction,
-        onAction: () => context.go('/lessons'),
-      ));
+      sections.add(
+        LearningPlaceholder(
+          compact: true,
+          icon: Icons.school_outlined,
+          title: t.learnEmptyCoursesTitle,
+          body: t.learnEmptyCoursesBody,
+          actionLabel: t.learnEmptyCoursesAction,
+          onAction: () => context.go('/lessons'),
+        ),
+      );
     } else {
-      sections.add(SizedBox(
-        height: cardRailHeight(context, image: 112, text: 132),
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (notification) {
-            final metrics = notification.metrics;
-            if (metrics.axis == Axis.horizontal &&
-                metrics.pixels >= metrics.maxScrollExtent - 200) {
-              ref.read(learningHubProvider.notifier).loadMoreCourses();
-            }
-            return false;
-          },
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            // Lazy, so a long course list does not build off-screen cards.
-            itemCount: state.activeCourses.length +
-                (state.hasMoreCourses ? 1 : 0),
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
-            itemBuilder: (context, index) {
-              if (index >= state.activeCourses.length) {
-                return const SizedBox(
-                  width: 60,
-                  child: Center(
-                    child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2.2),
-                    ),
-                  ),
-                );
+      sections.add(
+        SizedBox(
+          height: cardRailHeight(
+            context,
+            image: ActiveCourseCard.imageHeight,
+            text: 100,
+          ),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              final metrics = notification.metrics;
+              if (metrics.axis == Axis.horizontal &&
+                  metrics.pixels >= metrics.maxScrollExtent - 200) {
+                ref.read(learningHubProvider.notifier).loadMoreCourses();
               }
-              final course = state.activeCourses[index];
-              return ActiveCourseCard(
-                key: ValueKey('course-${course.courseId}'),
-                course: course,
-                onOpen: () => _openCourse(course),
-              );
+              return false;
             },
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              // Lazy, so a long course list does not build off-screen cards.
+              itemCount:
+                  state.activeCourses.length + (state.hasMoreCourses ? 1 : 0),
+              // Room for the cards' shadow, which a rail would clip.
+              clipBehavior: Clip.none,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                if (index >= state.activeCourses.length) {
+                  return const SizedBox(
+                    width: 60,
+                    child: Center(
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2.2),
+                      ),
+                    ),
+                  );
+                }
+                final course = state.activeCourses[index];
+                return ActiveCourseCard(
+                  key: ValueKey('course-${course.courseId}'),
+                  course: course,
+                  onOpen: () => _openCourse(course),
+                );
+              },
+            ),
           ),
         ),
-      ));
+      );
     }
 
     // --- up next ---
+    // The screen has no filter controls, so there is no "Clear all" here.
     sections
-      ..add(const SizedBox(height: 28))
-      ..add(LearningSectionTitle(
-        title: t.learnUpNext,
-        actionLabel: state.filter.isEmpty ? null : t.learnFilterClear,
-        onAction: state.filter.isEmpty
-            ? null
-            : () => ref.read(learningHubProvider.notifier).clearFilters(),
-      ))
-      ..add(const SizedBox(height: 12));
+      ..add(const SizedBox(height: 24))
+      ..add(SectionTitle(title: t.learnUpNext))
+      ..add(const SizedBox(height: 8));
 
     if (state.upNextLessons.isEmpty) {
-      sections.add(LearningPlaceholder(
-        compact: true,
-        icon: Icons.task_alt_rounded,
-        title: t.learnEmptyUpNextTitle,
-        body: t.learnEmptyUpNextBody,
-      ));
+      sections.add(
+        LearningPlaceholder(
+          compact: true,
+          icon: Icons.task_alt_rounded,
+          title: t.learnEmptyUpNextTitle,
+          body: t.learnEmptyUpNextBody,
+        ),
+      );
     } else {
       for (final lesson in state.upNextLessons) {
         sections
-          ..add(UpNextLessonTile(
-            key: ValueKey('lesson-${lesson.lessonId}'),
-            lesson: lesson,
-            onOpen: () => _openLesson(lesson),
-          ))
-          ..add(const SizedBox(height: 10));
+          ..add(
+            UpNextLessonTile(
+              key: ValueKey('lesson-${lesson.lessonId}'),
+              lesson: lesson,
+              onOpen: () => _openLesson(lesson),
+            ),
+          )
+          ..add(const SizedBox(height: 8));
       }
       if (state.loadingMoreLessons) {
-        sections.add(const Padding(
-          padding: EdgeInsets.symmetric(vertical: 14),
-          child: Center(
-            child: SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2.2),
+        sections.add(
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2.2),
+              ),
             ),
           ),
-        ));
+        );
       }
     }
 
@@ -305,25 +326,32 @@ class _ContinueLearningScreenState
     // Hidden entirely when empty: an empty rail with a heading is noise.
     if (state.recommendations.isNotEmpty) {
       sections
-        ..add(const SizedBox(height: 28))
-        ..add(LearningSectionTitle(title: t.learnRecommended))
-        ..add(const SizedBox(height: 12))
-        ..add(SizedBox(
-          height: cardRailHeight(context, image: 96, text: 136),
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: state.recommendations.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
-            itemBuilder: (context, index) {
-              final row = state.recommendations[index];
-              return RecommendationCard(
-                key: ValueKey('recommendation-${row.courseId}'),
-                recommendation: row,
-                onOpen: () => context.push('/lessons'),
-              );
-            },
+        ..add(const SizedBox(height: 24))
+        ..add(SectionTitle(title: t.learnRecommended))
+        ..add(const SizedBox(height: 8))
+        ..add(
+          SizedBox(
+            height: cardRailHeight(
+              context,
+              image: RecommendationCard.imageHeight,
+              text: 120,
+            ),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              itemCount: state.recommendations.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                final row = state.recommendations[index];
+                return RecommendationCard(
+                  key: ValueKey('recommendation-${row.courseId}'),
+                  recommendation: row,
+                  onOpen: () => _openCourseSlug(row.destination.slug),
+                );
+              },
+            ),
           ),
-        ));
+        );
     }
 
     return sections;
@@ -333,33 +361,17 @@ class _ContinueLearningScreenState
     final locale = Localizations.localeOf(context).toString();
     final saved = state.cachedAt ?? DateTime.now();
     final now = DateTime.now();
-    final sameDay = saved.year == now.year &&
+    final sameDay =
+        saved.year == now.year &&
         saved.month == now.month &&
         saved.day == now.day;
     final when = sameDay
         ? DateFormat.jm(locale).format(saved)
         : DateFormat('d MMM', locale).add_jm().format(saved);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFDEED9),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.cloud_off_rounded,
-              size: 15, color: Color(0xFF8A4B00)),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              t.learnOfflineNotice(when),
-              style:
-                  const TextStyle(fontSize: 12, color: Color(0xFF8A4B00)),
-            ),
-          ),
-        ],
-      ),
+    return JcfNote(
+      tone: JcfTone.orange,
+      icon: Icons.cloud_off_rounded,
+      child: Text(t.learnOfflineNotice(when)),
     );
   }
 
@@ -373,23 +385,27 @@ class _ContinueLearningScreenState
       return;
     }
     if (!lesson.access.allowed) {
-      _snack(lesson.access.isExpired
-          ? t.learnStatusExpired
-          : t.premiumTeachingSub);
+      _snack(
+        lesson.access.isExpired ? t.learnStatusExpired : t.premiumTeachingSub,
+      );
       return;
     }
 
     // The server names a destination; this maps it to a route the app
     // already owns. A route string from the server is never executed.
     switch (lesson.destination.type) {
-      case 'live':
-        context.push('/live/${lesson.destination.id}');
       case 'practice':
         context.go('/practice');
       default:
-        // Video, audio, written, reflection, quiz and resource all open
-        // the lesson screen, which picks its own player from the type.
-        context.push('/lessons/${lesson.destination.id}');
+        // Every other type — live included, since a live lesson is a
+        // teaching, not an event — opens the lesson screen, which is
+        // addressed by slug and picks its own player from the type.
+        final slug = lesson.destination.slug;
+        if (slug == null) {
+          _snack(t.learnLessonUnavailable);
+          return;
+        }
+        context.push('/lessons/$slug');
     }
   }
 
@@ -399,77 +415,28 @@ class _ContinueLearningScreenState
       _snack(t.learnStatusExpired);
       return;
     }
-    context.go('/lessons');
+    _openCourseSlug(course.destination.slug);
   }
 
+  /// The course page (design 5.10); Learn home for an older server that
+  /// sends no slug.
+  void _openCourseSlug(String? slug) =>
+      slug == null ? context.go('/lessons') : context.push(courseRoute(slug));
+
+  /// The shared "Finish this first" sheet (design 5.14).
   void _showPrerequisite(AppLocalizations t, LessonSummary lesson) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.lock_rounded,
-                      size: 20, color: Color(0xFF8A4B00)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      t.learnPrerequisiteTitle,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: JcfColors.inkOnLight,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                t.learnPrerequisiteBody(
-                    lesson.prerequisite.prerequisiteTitle),
-                style: const TextStyle(
-                    fontSize: 14, height: 1.5, color: muted),
-              ),
-              const SizedBox(height: 18),
-              if (lesson.prerequisite.prerequisiteLessonId != null)
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () {
-                      Navigator.of(sheetContext).pop();
-                      context.push(
-                          '/lessons/${lesson.prerequisite.prerequisiteLessonId}');
-                    },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: JcfColors.skyPrimary,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999)),
-                      textStyle: const TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w700),
-                    ),
-                    child: Text(t.learnOpenPrerequisite(
-                        lesson.prerequisite.prerequisiteTitle)),
-                  ),
-                ),
-            ],
-          ),
-        ),
+    final pre = lesson.prerequisite;
+    showPrerequisiteSheet(
+      context,
+      lessonTitle: lesson.title,
+      prerequisite: PrerequisiteInfo(
+        title: pre.prerequisiteTitle,
+        slug: pre.prerequisiteLessonSlug,
       ),
     );
   }
 
-  void _snack(String message) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(message)));
+  void _snack(String message) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(message)));
 }

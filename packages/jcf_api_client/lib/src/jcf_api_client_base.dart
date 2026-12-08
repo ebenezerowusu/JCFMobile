@@ -21,8 +21,14 @@ class JcfApiClient {
       ..connectTimeout = const Duration(seconds: 15)
       ..receiveTimeout = const Duration(seconds: 20)
       ..headers['Accept'] = 'application/json';
-    this.dio.interceptors.add(AuthInterceptor(tokens,
-        baseUrl: baseUrl, onSessionExpired: onSessionExpired));
+    this.dio.interceptors.add(AuthInterceptor(
+      tokens,
+      baseUrl: baseUrl,
+      onSessionExpired: onSessionExpired,
+      // The refresh call and the retry share this client's transport, so
+      // whatever adapter it uses (a test double included) is honoured.
+      rawDio: () => Dio()..httpClientAdapter = this.dio.httpClientAdapter,
+    ));
   }
 
   final Dio dio;

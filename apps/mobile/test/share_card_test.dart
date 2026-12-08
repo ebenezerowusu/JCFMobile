@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:jcf_ui/jcf_ui.dart';
 
 import 'package:jcf_mobile/features/inspiration/inspiration_detail_repository.dart'
     show InspirationNotFound;
@@ -301,21 +302,80 @@ void main() {
   });
 
   group('composer', () {
-    testWidgets('shows every control with defaults applied', (tester) async {
+    Future<void> openMore(WidgetTester tester) async {
+      await tester.ensureVisible(find.byKey(
+          const ValueKey('share-card-more-options'),
+          skipOffstage: false));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('share-card-more-options')));
+      await tester.pumpAndSettle();
+    }
+
+    JcfSwitch switchIn(WidgetTester tester, String key) =>
+        tester.widget<JcfSwitch>(find.descendant(
+            of: find.byKey(ValueKey(key)), matching: find.byType(JcfSwitch)));
+
+    testWidgets('shows the design controls with defaults applied',
+        (tester) async {
       usePhone(tester);
       await tester.pumpWidget(harness(data()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Create Share Card'), findsOneWidget);
+      expect(find.text('Share card'), findsOneWidget);
+      expect(find.byTooltip('Close'), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
+      expect(find.byType(JcfSegmented<ShareCardFormat>), findsOneWidget);
       expect(find.text('Square'), findsOneWidget);
       expect(find.text('Story'), findsOneWidget);
-      expect(find.text('Choose a Style'), findsOneWidget);
+      expect(find.text('Style'), findsOneWidget);
+      expect(find.text('Show logo & website'), findsOneWidget);
+      expect(switchIn(tester, 'share-card-branding').value, isTrue);
+      expect(find.text('Save image'), findsOneWidget);
+      expect(find.byType(ShareCardCanvas), findsOneWidget);
+    });
+
+    testWidgets('style swatches are equal 54-high tiles with one ring',
+        (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(harness(data()));
+      await tester.pumpAndSettle();
+      final sizes = [
+        for (final id in ['cosmic', 'dawn', 'light'])
+          tester.getSize(find.byKey(ValueKey('template-$id')))
+      ];
+      expect(sizes.map((s) => s.width).toSet().length, 1);
+      final selected = tester.getSemantics(
+          find.byKey(const ValueKey('template-cosmic')));
+      expect(selected, isSemantics(isSelected: true));
+    });
+
+    testWidgets('the extras stay collapsed under More options (D-101)',
+        (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(harness(data()));
+      await tester.pumpAndSettle();
+      expect(find.text('More options'), findsOneWidget);
+      expect(find.text('Text Alignment'), findsNothing);
+      expect(find.text('Show Source'), findsNothing);
+
+      await openMore(tester);
       expect(find.text('Text Alignment'), findsOneWidget);
       expect(find.text('Text Color'), findsOneWidget);
       expect(find.text('Text Size'), findsOneWidget);
+      expect(find.text('Show Source'), findsOneWidget);
       expect(find.text('Show Logo'), findsOneWidget);
-      expect(find.text('Save Image'), findsOneWidget);
-      expect(find.byType(ShareCardCanvas), findsOneWidget);
+    });
+
+    testWidgets('the logo & website switch sets both', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(harness(data()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show logo & website'));
+      await tester.pumpAndSettle();
+      final canvas =
+          tester.widget<ShareCardCanvas>(find.byType(ShareCardCanvas));
+      expect(canvas.config.showLogo, isFalse);
+      expect(canvas.config.showWebsite, isFalse);
     });
 
     testWidgets('Reset is disabled until something changes', (tester) async {
@@ -323,10 +383,11 @@ void main() {
       await tester.pumpWidget(harness(data()));
       await tester.pumpAndSettle();
 
-      TextButton reset() =>
-          tester.widget<TextButton>(find.widgetWithText(TextButton, 'Reset'));
+      JcfButton reset() => tester
+          .widget<JcfButton>(find.byKey(const ValueKey('share-card-reset')));
       expect(reset().onPressed, isNull);
 
+      await openMore(tester);
       await tester.tap(find.text('Large'));
       await tester.pumpAndSettle();
       expect(reset().onPressed, isNotNull);
@@ -388,6 +449,7 @@ void main() {
       await tester.pumpWidget(harness(data()));
       await tester.pumpAndSettle();
 
+      await openMore(tester);
       await tester.tap(find.text('End'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Small'));
@@ -404,10 +466,19 @@ void main() {
       usePhone(tester);
       await tester.pumpWidget(harness(data(author: null, source: null)));
       await tester.pumpAndSettle();
-      final tile = tester.widget<SwitchListTile>(
-          find.widgetWithText(SwitchListTile, 'Show Source'));
-      expect(tile.onChanged, isNull);
-      expect(tile.value, isFalse);
+      await openMore(tester);
+      final toggle = switchIn(tester, 'share-card-show-source');
+      expect(toggle.onChanged, isNull);
+      expect(toggle.value, isFalse);
+    });
+
+    testWidgets('fits 320×568 at text scale 1.6', (tester) async {
+      usePhone(tester, width: 320, height: 568);
+      await tester.pumpWidget(harness(data(), textScale: 1.6));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await openMore(tester);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('prohibited sharing blocks the composer', (tester) async {
@@ -417,7 +488,7 @@ void main() {
       expect(find.text('This inspiration cannot be shared.'), findsOneWidget);
       expect(find.byType(ShareCardCanvas), findsNothing);
       // No export actions are offered at all.
-      expect(find.text('Save Image'), findsNothing);
+      expect(find.text('Save image'), findsNothing);
     });
 
     testWidgets('a removed inspiration explains itself', (tester) async {
@@ -440,8 +511,8 @@ void main() {
       usePhone(tester);
       await tester.pumpWidget(harness(data(), locale: const Locale('fr')));
       await tester.pumpAndSettle();
-      expect(find.text('Créer une carte'), findsOneWidget);
-      expect(find.text('Choisissez un style'), findsOneWidget);
+      expect(find.text('Carte à partager'), findsOneWidget);
+      expect(find.text('Afficher le logo et le site'), findsOneWidget);
     });
 
     testWidgets('renders at large text scale without overflow',

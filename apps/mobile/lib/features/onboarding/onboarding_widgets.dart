@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:jcf_ui/jcf_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../welcome/welcome_widgets.dart'
-    show royalBlue, deepNavy, warmWhite, softGold, supportingText;
+    show royalBlue, deepNavy, warmWhite, eyebrowInk, supportingText;
 import 'onboarding_pages.dart';
 
 const inactiveIndicator = Color(0xFFCBD3E1);
@@ -220,7 +221,7 @@ class OnboardingPageContent extends StatelessWidget {
             fontSize: 11.5,
             fontWeight: FontWeight.w700,
             letterSpacing: 2,
-            color: softGold,
+            color: eyebrowInk,
           ),
         ),
         SizedBox(height: compact ? 8 : 10),
@@ -230,9 +231,10 @@ class OnboardingPageContent extends StatelessWidget {
             page.title(t),
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: compact ? 23 : 26,
+              fontFamily: JcfTypography.displayFamily,
+              fontSize: compact ? 25 : 30,
               height: 1.2,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800,
               color: deepNavy,
             ),
           ),

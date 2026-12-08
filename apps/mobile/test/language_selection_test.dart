@@ -342,7 +342,7 @@ void main() {
   // --- confirming -------------------------------------------------------
 
   group('continue', () {
-    testWidgets('first launch saves and opens onboarding', (tester) async {
+    testWidgets('first launch saves and opens the introduction', (tester) async {
       await setSurface(tester, const Size(390, 844));
       final visited = <String>[];
       await tester.pumpWidget(harness(visited: visited));
@@ -353,7 +353,8 @@ void main() {
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
-      expect(visited, contains('/onboarding'));
+      // Design 1.2: the introduction comes before onboarding.
+      expect(visited, contains('/welcome'));
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('app_locale'), 'fr');
       expect(prefs.getBool('language_selection_completed'), isTrue);
