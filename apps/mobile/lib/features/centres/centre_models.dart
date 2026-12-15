@@ -16,6 +16,7 @@ class ServiceTime {
     this.audience = 'public',
     this.nextStartsAt,
     this.onNow = false,
+    this.noteForNext = '',
   });
 
   final int activityId;
@@ -31,6 +32,10 @@ class ServiceTime {
   final DateTime? nextStartsAt;
   final bool onNow;
 
+  /// A change for the next sitting only ("the sitting moves to the upper
+  /// hall"), shown as "This Sunday only: …" (14.6). Empty when none.
+  final String noteForNext;
+
   factory ServiceTime.fromJson(Map<String, dynamic> json) => ServiceTime(
     activityId: json['activity_id'] as int? ?? 0,
     title: json['title'] as String? ?? '',
@@ -40,6 +45,7 @@ class ServiceTime {
     audience: json['audience'] as String? ?? 'public',
     nextStartsAt: DateTime.tryParse(json['next_starts_at'] as String? ?? ''),
     onNow: json['on_now'] as bool? ?? false,
+    noteForNext: json['note_for_next'] as String? ?? '',
   );
 }
 
@@ -206,38 +212,39 @@ class Centre {
     );
   }
 
-  Centre copyWith({bool? isFollowing}) => Centre(
-    id: id,
-    name: name,
-    kind: kind,
-    city: city,
-    area: area,
-    country: country,
-    imageUrl: imageUrl,
-    latitude: latitude,
-    longitude: longitude,
-    distanceKm: distanceKm,
-    wheelchairAccess: wheelchairAccess,
-    childrensProgramme: childrensProgramme,
-    isMyCentre: isMyCentre,
-    isFollowing: isFollowing ?? this.isFollowing,
-    serviceTimes: serviceTimes,
-    address: address,
-    description: description,
-    directionsNote: directionsNote,
-    firstVisitNote: firstVisitNote,
-    leaderName: leaderName,
-    leaderTitle: leaderTitle,
-    leaderAvatarUrl: leaderAvatarUrl,
-    phone: phone,
-    email: email,
-    whatsappLink: whatsappLink,
-    telegramLink: telegramLink,
-    hasGroupLinks: hasGroupLinks,
-    office: office,
-    nextSitting: nextSitting,
-    upcomingEventsCount: upcomingEventsCount,
-  );
+  Centre copyWith({bool? isFollowing, List<ServiceTime>? serviceTimes}) =>
+      Centre(
+        id: id,
+        name: name,
+        kind: kind,
+        city: city,
+        area: area,
+        country: country,
+        imageUrl: imageUrl,
+        latitude: latitude,
+        longitude: longitude,
+        distanceKm: distanceKm,
+        wheelchairAccess: wheelchairAccess,
+        childrensProgramme: childrensProgramme,
+        isMyCentre: isMyCentre,
+        isFollowing: isFollowing ?? this.isFollowing,
+        serviceTimes: serviceTimes ?? this.serviceTimes,
+        address: address,
+        description: description,
+        directionsNote: directionsNote,
+        firstVisitNote: firstVisitNote,
+        leaderName: leaderName,
+        leaderTitle: leaderTitle,
+        leaderAvatarUrl: leaderAvatarUrl,
+        phone: phone,
+        email: email,
+        whatsappLink: whatsappLink,
+        telegramLink: telegramLink,
+        hasGroupLinks: hasGroupLinks,
+        office: office,
+        nextSitting: nextSitting,
+        upcomingEventsCount: upcomingEventsCount,
+      );
 }
 
 @immutable

@@ -3930,5 +3930,12 @@
   "rpStatusClosed": "Cerrado",
   "rpReplyFromOffice": "Respuesta de la oficina",
   "rpNoReportsTitle": "Aún no hay informes",
-  "rpNoReportsBody": "Los problemas que informes con la sesión iniciada aparecen aquí con la respuesta de la oficina."
+  "rpNoReportsBody": "Los problemas que informes con la sesión iniciada aparecen aquí con la respuesta de la oficina.",
+  "centreThisDayOnly": "Solo este {day}:",
+  "centreAddWeekdaysToCalendar": "{weekday, select, 1{Añadir los lunes a mi calendario} 2{Añadir los martes a mi calendario} 3{Añadir los miércoles a mi calendario} 4{Añadir los jueves a mi calendario} 5{Añadir los viernes a mi calendario} 6{Añadir los sábados a mi calendario} 7{Añadir los domingos a mi calendario} other{Añadir a mi calendario}}",
+  "centreAddToCalendar": "Añadir a mi calendario",
+  "centreCalendarPick": "¿Qué encuentro?",
+  "centreCalendarPickSub": "Se añade a tu calendario cada semana.",
+  "centreEveryWeekday": "Cada {day} · {time}",
+  "centreCalendarFailed": "No se pudo abrir tu calendario."
 }

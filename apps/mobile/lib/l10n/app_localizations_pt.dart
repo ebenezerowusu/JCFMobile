@@ -14583,4 +14583,42 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get rpNoReportsBody =>
       'Os problemas que comunicar com sessão iniciada aparecem aqui com a resposta da secretaria.';
+
+  @override
+  String centreThisDayOnly(String day) {
+    return 'Apenas desta vez ($day):';
+  }
+
+  @override
+  String centreAddWeekdaysToCalendar(String weekday) {
+    String _temp0 = intl.Intl.selectLogic(weekday, {
+      '1': 'Adicionar as segundas-feiras ao meu calendário',
+      '2': 'Adicionar as terças-feiras ao meu calendário',
+      '3': 'Adicionar as quartas-feiras ao meu calendário',
+      '4': 'Adicionar as quintas-feiras ao meu calendário',
+      '5': 'Adicionar as sextas-feiras ao meu calendário',
+      '6': 'Adicionar os sábados ao meu calendário',
+      '7': 'Adicionar os domingos ao meu calendário',
+      'other': 'Adicionar ao meu calendário',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get centreAddToCalendar => 'Adicionar ao meu calendário';
+
+  @override
+  String get centreCalendarPick => 'Que encontro?';
+
+  @override
+  String get centreCalendarPickSub =>
+      'É adicionado ao seu calendário todas as semanas.';
+
+  @override
+  String centreEveryWeekday(String day, String time) {
+    return 'Todas as semanas, $day · $time';
+  }
+
+  @override
+  String get centreCalendarFailed => 'Não foi possível abrir o seu calendário.';
 }

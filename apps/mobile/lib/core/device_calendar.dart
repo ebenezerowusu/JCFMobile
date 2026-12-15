@@ -18,6 +18,7 @@ class CalendarEntry {
     this.notes = '',
     this.url = '',
     this.alert,
+    this.repeatsWeekly = false,
   });
 
   final String title;
@@ -36,6 +37,10 @@ class CalendarEntry {
   /// How long before the start the calendar should alert (iOS takes it
   /// from the entry; Android's editor sets its own).
   final Duration? alert;
+
+  /// Every week from [start], with no end: a centre's weekly gathering
+  /// (design 14.6).
+  final bool repeatsWeekly;
 }
 
 abstract class CalendarAdder {
@@ -62,6 +67,9 @@ class DeviceCalendarAdder implements CalendarAdder {
       startDate: start,
       endDate: end,
       allDay: entry.allDay,
+      recurrence: entry.repeatsWeekly
+          ? cal.Recurrence(frequency: cal.Frequency.weekly)
+          : null,
       iosParams: cal.IOSParams(
         reminder: entry.alert,
         url: entry.url.isEmpty ? null : entry.url,

@@ -1336,8 +1336,14 @@ checks and backend test runs below.
 - [ ] Device checks: location prompt and "Near me" on iOS / Android; map
       apps open; `tel:` / `mailto:`; VoiceOver / TalkBack on the map pins;
       320-wide phone at largest text
-- [ ] Not built: "This Sunday only" notes and "Add Sundays to my calendar"
-      (14.6), announcement "Remind me" / linked call to action (13.2),
+- [x] 14.6 "This Sunday only" note (`Activity.note_for_one_date` /
+      `note_date`, activities 0009, dashboard activity form, API
+      `note_for_next`) and "Add Sundays to my calendar" (weekly repeating
+      calendar entry; a sheet picks the gathering when there are several
+      days) — D-333. Tests: `mobile_api/test_centres.py`,
+      `activities/tests.py` (form), `test/centre_finder_test.dart`,
+      `test/events_calendar_test.dart`
+- [ ] Not built: announcement "Remind me" / linked call to action (13.2),
       inbox retention (D-43), SMS / email delivery from the 13.7 choices
 
 ### D11 · Groups, volunteering & testimonies (sections 15–17)

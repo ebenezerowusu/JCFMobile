@@ -8,8 +8,9 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:jcf_models/jcf_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:jcf_mobile/features/auth/auth_controller.dart';
+import 'package:jcf_mobile/core/device_calendar.dart';
 import 'package:jcf_mobile/features/auth/auth_outcome_screens.dart';
+import 'package:jcf_mobile/features/auth/auth_controller.dart';
 import 'package:jcf_mobile/features/auth/auth_repository.dart';
 import 'package:jcf_mobile/features/auth/resend_help_screen.dart';
 import 'package:jcf_mobile/features/centres/centre_detail_screen.dart';
@@ -41,15 +42,33 @@ class _FakeAuth extends AuthController {
   Future<Member?> build() async => member;
 }
 
-ServiceTime _time(int weekday, String time, String title, {int inDays = 3}) =>
-    ServiceTime(
-      activityId: weekday * 100 + int.parse(time.split(':').first),
-      title: title,
-      weekday: weekday,
-      time: time,
-      durationMinutes: 90,
-      nextStartsAt: DateTime.now().add(Duration(days: inDays)),
-    );
+ServiceTime _time(
+  int weekday,
+  String time,
+  String title, {
+  int inDays = 3,
+  String note = '',
+}) => ServiceTime(
+  activityId: weekday * 100 + int.parse(time.split(':').first),
+  title: title,
+  weekday: weekday,
+  time: time,
+  durationMinutes: 90,
+  nextStartsAt: DateTime.now().add(Duration(days: inDays)),
+  noteForNext: note,
+);
+
+class FakeCalendar implements CalendarAdder {
+  FakeCalendar({this.ok = true});
+  final bool ok;
+  final added = <CalendarEntry>[];
+
+  @override
+  Future<bool> add(CalendarEntry entry) async {
+    added.add(entry);
+    return ok;
+  }
+}
 
 Centre _accra({
   bool officeOpen = true,
@@ -247,6 +266,7 @@ Widget _harness({
   FakeLocation? location,
   FakeLauncher? launcher,
   FakePrefs? prefs,
+  FakeCalendar? calendar,
   String initial = '/centres',
   Member? member = _member,
   double textScale = 1,
@@ -293,6 +313,7 @@ Widget _harness({
       ),
       centreLauncherProvider.overrideWithValue(launcher ?? FakeLauncher()),
       centrePrefsProvider.overrideWithValue(prefs ?? FakePrefs()),
+      calendarAdderProvider.overrideWithValue(calendar ?? FakeCalendar()),
     ],
     child: MaterialApp.router(
       routerConfig: router,
@@ -705,6 +726,104 @@ void main() {
       expect(find.text('Next in 3 days'), findsOneWidget);
       expect(find.text('Weekly'), findsOneWidget);
       expect(find.text('SUN'), findsOneWidget);
+      // No one-date note this week.
+      expect(find.textContaining('only:'), findsNothing);
+    });
+
+    testWidgets('a one-date note shows as "This Sunday only"', (tester) async {
+      _phone(tester);
+      final repo = FakeCentreRepository(
+        detail: _accra().copyWith(
+          serviceTimes: [
+            _time(
+              7,
+              '08:00',
+              'Sunday Sitting',
+              note: 'The sitting moves to the upper hall.',
+            ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(
+        _harness(repo: repo, initial: '/centres/1/times'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'This Sunday only: The sitting moves to the upper hall.',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('one weekday: "Add Sundays" adds a weekly entry at once', (
+      tester,
+    ) async {
+      _phone(tester);
+      final calendar = FakeCalendar();
+      final repo = FakeCentreRepository(
+        detail: _accra().copyWith(
+          serviceTimes: [_time(7, '08:00', 'Sunday Sitting')],
+        ),
+      );
+      await tester.pumpWidget(
+        _harness(repo: repo, calendar: calendar, initial: '/centres/1/times'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add Sundays to my calendar'));
+      await tester.pumpAndSettle();
+      expect(calendar.added, hasLength(1));
+      final entry = calendar.added.single;
+      expect(entry.title, 'Sunday Sitting · Accra Centre');
+      expect(entry.repeatsWeekly, isTrue);
+      expect(entry.allDay, isFalse);
+      expect(entry.end.difference(entry.start), const Duration(minutes: 90));
+      expect(entry.location, contains('12 Lagos Avenue'));
+    });
+
+    testWidgets('several days: a sheet asks which gathering', (tester) async {
+      _phone(tester);
+      final calendar = FakeCalendar();
+      await tester.pumpWidget(
+        _harness(
+          repo: FakeCentreRepository(),
+          calendar: calendar,
+          initial: '/centres/1/times',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add to my calendar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Which gathering?'), findsOneWidget);
+      expect(calendar.added, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('calendar-pick-317')));
+      await tester.pumpAndSettle();
+      expect(
+        calendar.added.single.title,
+        'Awareness Study Circle · Accra Centre',
+      );
+      expect(calendar.added.single.repeatsWeekly, isTrue);
+    });
+
+    testWidgets('a calendar that will not open says so', (tester) async {
+      _phone(tester);
+      final repo = FakeCentreRepository(
+        detail: _accra().copyWith(
+          serviceTimes: [_time(7, '08:00', 'Sunday Sitting')],
+        ),
+      );
+      await tester.pumpWidget(
+        _harness(
+          repo: repo,
+          calendar: FakeCalendar(ok: false),
+          initial: '/centres/1/times',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add Sundays to my calendar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Couldn’t open your calendar.'), findsOneWidget);
     });
 
     testWidgets('contact: call, email, copy and only safe group links', (

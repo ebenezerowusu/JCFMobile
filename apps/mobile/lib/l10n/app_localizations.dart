@@ -23699,6 +23699,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Problems you report while signed in show here with the office’s reply.'**
   String get rpNoReportsBody;
+
+  /// Lead-in to a one-week change on service times (14.6), e.g. "This Sunday only:". day = weekday name.
+  ///
+  /// In en, this message translates to:
+  /// **'This {day} only:'**
+  String centreThisDayOnly(String day);
+
+  /// Service-times button when every gathering is on one weekday (1 = Monday … 7 = Sunday).
+  ///
+  /// In en, this message translates to:
+  /// **'{weekday, select, 1{Add Mondays to my calendar} 2{Add Tuesdays to my calendar} 3{Add Wednesdays to my calendar} 4{Add Thursdays to my calendar} 5{Add Fridays to my calendar} 6{Add Saturdays to my calendar} 7{Add Sundays to my calendar} other{Add to my calendar}}'**
+  String centreAddWeekdaysToCalendar(String weekday);
+
+  /// Service-times button when gatherings fall on several days.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to my calendar'**
+  String get centreAddToCalendar;
+
+  /// Title of the sheet asking which weekly gathering to add to the calendar.
+  ///
+  /// In en, this message translates to:
+  /// **'Which gathering?'**
+  String get centreCalendarPick;
+
+  /// Line under the calendar sheet title.
+  ///
+  /// In en, this message translates to:
+  /// **'It’s added to your calendar every week.'**
+  String get centreCalendarPickSub;
+
+  /// A weekly gathering in the calendar sheet, e.g. "Every Sunday · 8:00 AM".
+  ///
+  /// In en, this message translates to:
+  /// **'Every {day} · {time}'**
+  String centreEveryWeekday(String day, String time);
+
+  /// Shown when the phone calendar could not be opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t open your calendar.'**
+  String get centreCalendarFailed;
 }
 
 class _AppLocalizationsDelegate

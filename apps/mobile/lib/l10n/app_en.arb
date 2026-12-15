@@ -16609,5 +16609,51 @@
   "rpNoReportsBody": "Problems you report while signed in show here with the office’s reply.",
   "@rpNoReportsBody": {
     "description": "Settings & system states (design 21–22): rpNoReportsBody."
+  },
+  "centreThisDayOnly": "This {day} only:",
+  "@centreThisDayOnly": {
+    "description": "Lead-in to a one-week change on service times (14.6), e.g. \"This Sunday only:\". day = weekday name.",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "centreAddWeekdaysToCalendar": "{weekday, select, 1{Add Mondays to my calendar} 2{Add Tuesdays to my calendar} 3{Add Wednesdays to my calendar} 4{Add Thursdays to my calendar} 5{Add Fridays to my calendar} 6{Add Saturdays to my calendar} 7{Add Sundays to my calendar} other{Add to my calendar}}",
+  "@centreAddWeekdaysToCalendar": {
+    "description": "Service-times button when every gathering is on one weekday (1 = Monday … 7 = Sunday).",
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      }
+    }
+  },
+  "centreAddToCalendar": "Add to my calendar",
+  "@centreAddToCalendar": {
+    "description": "Service-times button when gatherings fall on several days."
+  },
+  "centreCalendarPick": "Which gathering?",
+  "@centreCalendarPick": {
+    "description": "Title of the sheet asking which weekly gathering to add to the calendar."
+  },
+  "centreCalendarPickSub": "It’s added to your calendar every week.",
+  "@centreCalendarPickSub": {
+    "description": "Line under the calendar sheet title."
+  },
+  "centreEveryWeekday": "Every {day} · {time}",
+  "@centreEveryWeekday": {
+    "description": "A weekly gathering in the calendar sheet, e.g. \"Every Sunday · 8:00 AM\".",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "centreCalendarFailed": "Couldn’t open your calendar.",
+  "@centreCalendarFailed": {
+    "description": "Shown when the phone calendar could not be opened."
   }
 }

@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:jcf_ui/jcf_ui.dart';
 
+import '../../core/device_calendar.dart';
 import '../../core/remote_image.dart';
 import '../../l10n/app_localizations.dart';
+import '../events/event_format.dart' show weekdayName;
 import '../learning/learning_widgets.dart' show LearningPlaceholder;
 import 'centre_finder_controller.dart';
 import 'centre_finder_screen.dart' show centreFallbackImage;
@@ -445,6 +447,44 @@ class CentreTimesScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 10),
                     ],
+                    // "This Sunday only: …" — a change for the next
+                    // sitting, kept with that sitting by the server.
+                    for (final s in c.serviceTimes)
+                      if (s.noteForNext.isNotEmpty) ...[
+                        JcfNote(
+                          key: ValueKey('one-date-note-${s.activityId}'),
+                          icon: Icons.info_outline_rounded,
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: t.centreThisDayOnly(
+                                    weekdayName(locale, s.weekday),
+                                  ),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                TextSpan(text: ' ${s.noteForNext}'),
+                              ],
+                            ),
+                            style: JcfText.small.copyWith(
+                              color: JcfColors.ink700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                    if (c.serviceTimes.any((s) => s.nextStartsAt != null)) ...[
+                      const SizedBox(height: 4),
+                      JcfButton(
+                        key: const ValueKey('times-add-calendar'),
+                        label: _calendarLabel(t, c.serviceTimes),
+                        icon: Icons.event_available_outlined,
+                        variant: JcfButtonVariant.outline,
+                        onPressed: () => _addToCalendar(context, ref, c),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -453,6 +493,92 @@ class CentreTimesScreen extends ConsumerWidget {
         );
       },
     );
+  }
+
+  /// "Add Sundays to my calendar" when every gathering falls on one day,
+  /// else "Add to my calendar" (a sheet then asks which).
+  String _calendarLabel(AppLocalizations t, List<ServiceTime> times) {
+    final days = {for (final s in times) s.weekday};
+    return days.length == 1
+        ? t.centreAddWeekdaysToCalendar(days.first.toString())
+        : t.centreAddToCalendar;
+  }
+
+  Future<void> _addToCalendar(
+    BuildContext context,
+    WidgetRef ref,
+    Centre c,
+  ) async {
+    final t = AppLocalizations.of(context)!;
+    final locale = Localizations.localeOf(context).toString();
+    final messenger = ScaffoldMessenger.of(context);
+    final times = [
+      for (final s in c.serviceTimes)
+        if (s.nextStartsAt != null) s,
+    ];
+    if (times.isEmpty) return;
+    var picked = times.first;
+    if (times.length > 1) {
+      final choice = await showJcfSheet<ServiceTime>(
+        context: context,
+        builder: (sheet) => SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(t.centreCalendarPick, style: JcfText.h2),
+                ),
+                const SizedBox(height: 4),
+                Text(t.centreCalendarPickSub, style: JcfText.small),
+                const SizedBox(height: 12),
+                for (final s in times)
+                  JcfListRow(
+                    key: ValueKey('calendar-pick-${s.activityId}'),
+                    leading: const JcfIconTile(
+                      icon: Icons.event_repeat_rounded,
+                      size: 40,
+                      rounded: true,
+                    ),
+                    title: s.title,
+                    subtitle: t.centreEveryWeekday(
+                      weekdayName(locale, s.weekday),
+                      clockLabel(locale, s.time),
+                    ),
+                    showChevron: true,
+                    onTap: () => Navigator.of(sheet).pop(s),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (choice == null) return;
+      picked = choice;
+    }
+    final start = picked.nextStartsAt!.toLocal();
+    final where = [
+      if (c.address.isNotEmpty) c.address,
+      if (c.placeLine.isNotEmpty) c.placeLine,
+    ].join(', ');
+    final ok = await ref
+        .read(calendarAdderProvider)
+        .add(
+          CalendarEntry(
+            title: '${picked.title} · ${c.name}',
+            start: start,
+            end: start.add(Duration(minutes: picked.durationMinutes)),
+            allDay: false,
+            location: where.isEmpty ? c.name : where,
+            repeatsWeekly: true,
+          ),
+        );
+    if (!ok) {
+      messenger.showSnackBar(SnackBar(content: Text(t.centreCalendarFailed)));
+    }
   }
 
   (String, JcfTone) _badge(AppLocalizations t, ServiceTime s, bool soonest) {

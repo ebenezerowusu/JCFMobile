@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:add_2_calendar/add_2_calendar.dart' show Frequency;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
@@ -304,6 +305,29 @@ void main() {
       expect(routeForNotificationPayload('practice-reminder'), '/practice');
       expect(routeForNotificationPayload('event:javascript'), isNull);
       expect(routeForNotificationPayload('wake-alarm'), isNull);
+    });
+
+    test('a weekly entry repeats every week with no end', () {
+      final weekly = DeviceCalendarAdder.eventFor(
+        CalendarEntry(
+          title: 'Sunday Sitting · Accra Centre',
+          start: DateTime(2026, 12, 13, 8),
+          end: DateTime(2026, 12, 13, 9, 30),
+          allDay: false,
+          repeatsWeekly: true,
+        ),
+      );
+      expect(weekly.recurrence?.frequency, Frequency.weekly);
+      expect(weekly.recurrence?.endDate, isNull);
+      final once = DeviceCalendarAdder.eventFor(
+        CalendarEntry(
+          title: 'Gathering',
+          start: DateTime(2026, 12, 20, 16),
+          end: DateTime(2026, 12, 20, 19),
+          allDay: false,
+        ),
+      );
+      expect(once.recurrence, isNull);
     });
 
     test('the device calendar gets times, place, notes and the link', () {

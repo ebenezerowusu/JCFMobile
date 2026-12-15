@@ -3930,5 +3930,12 @@
   "rpStatusClosed": "Geschlossen",
   "rpReplyFromOffice": "Antwort des Büros",
   "rpNoReportsTitle": "Noch keine Meldungen",
-  "rpNoReportsBody": "Probleme, die du angemeldet meldest, erscheinen hier mit der Antwort des Büros."
+  "rpNoReportsBody": "Probleme, die du angemeldet meldest, erscheinen hier mit der Antwort des Büros.",
+  "centreThisDayOnly": "Nur diesen {day}:",
+  "centreAddWeekdaysToCalendar": "{weekday, select, 1{Montage zu meinem Kalender hinzufügen} 2{Dienstage zu meinem Kalender hinzufügen} 3{Mittwoche zu meinem Kalender hinzufügen} 4{Donnerstage zu meinem Kalender hinzufügen} 5{Freitage zu meinem Kalender hinzufügen} 6{Samstage zu meinem Kalender hinzufügen} 7{Sonntage zu meinem Kalender hinzufügen} other{Zu meinem Kalender hinzufügen}}",
+  "centreAddToCalendar": "Zu meinem Kalender hinzufügen",
+  "centreCalendarPick": "Welches Treffen?",
+  "centreCalendarPickSub": "Es wird jede Woche in deinen Kalender eingetragen.",
+  "centreEveryWeekday": "Jeden {day} · {time}",
+  "centreCalendarFailed": "Dein Kalender ließ sich nicht öffnen."
 }
