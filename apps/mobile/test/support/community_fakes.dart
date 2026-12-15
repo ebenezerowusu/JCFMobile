@@ -24,7 +24,7 @@ import 'events_fakes.dart';
 final communityNow = DateTime(2026, 12, 3, 9);
 
 const ama = Member(
-  id: 7,
+  id: '7',
   fullName: 'Ama Owusu',
   email: 'ama@example.com',
   phone: '',

@@ -11,13 +11,20 @@ typedef RawDioFactory = Dio Function();
 class AuthInterceptor extends QueuedInterceptor {
   AuthInterceptor(
     this._tokens, {
-    required this.baseUrl,
+    required this.authBaseUrl,
     this.onSessionExpired,
     RawDioFactory? rawDio,
   }) : _rawDio = rawDio ?? Dio.new;
 
+  /// `RequestOptions.extra` flag for sign-in steps: sent without the
+  /// stored token, and their 401 — allauth's "a step is still pending",
+  /// not an expired session — never triggers a refresh.
+  static const signInStep = 'jiva_sign_in_step';
+
   final TokenStore _tokens;
-  final String baseUrl;
+
+  /// The sign-in endpoints' root; the refresh call goes there.
+  final String authBaseUrl;
   final RawDioFactory _rawDio;
 
   /// Fired when the server rejected the refresh token — the signed-in
@@ -30,6 +37,7 @@ class AuthInterceptor extends QueuedInterceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
+    if (options.extra[signInStep] == true) return handler.next(options);
     final token = await _tokens.accessToken;
     if (token != null && token.isNotEmpty) {
       options.headers['Authorization'] = 'Bearer $token';
@@ -43,7 +51,8 @@ class AuthInterceptor extends QueuedInterceptor {
     ErrorInterceptorHandler handler,
   ) async {
     final alreadyRetried = err.requestOptions.extra['__retried'] == true;
-    if (err.response?.statusCode != 401 || alreadyRetried) {
+    final signInStep = err.requestOptions.extra[AuthInterceptor.signInStep] == true;
+    if (err.response?.statusCode != 401 || alreadyRetried || signInStep) {
       return handler.next(err);
     }
 
@@ -79,15 +88,23 @@ class AuthInterceptor extends QueuedInterceptor {
   }
 
   /// Calls the refresh endpoint with a bare Dio (no interceptor → no loop).
+  ///
+  /// The server rotates refresh tokens: the answer carries a new one and
+  /// the old one stops working, so the new one is stored at once.
   Future<_RefreshOutcome> _refresh(String refresh) async {
     try {
       final res = await _rawDio().post<Map<String, dynamic>>(
-        '${baseUrl}auth/refresh/',
-        data: {'refresh': refresh},
+        '${authBaseUrl}tokens/refresh',
+        data: {'refresh_token': refresh},
       );
-      final access = res.data?['access'] as String?;
+      final data = res.data?['data'];
+      final access = data is Map ? data['access_token'] as String? : null;
       if (access != null && access.isNotEmpty) {
-        await _tokens.save(access: access, refresh: refresh);
+        final next = data!['refresh_token'] as String?;
+        await _tokens.save(
+          access: access,
+          refresh: next != null && next.isNotEmpty ? next : refresh,
+        );
         return _Refreshed(access);
       }
       // A 2xx without a token is a broken server, not a verdict.
@@ -102,8 +119,8 @@ class AuthInterceptor extends QueuedInterceptor {
 
 /// Whether a refresh response means the refresh token itself was refused.
 ///
-/// The backend answers 401 for an invalid, expired or revoked refresh token
-/// and 400 for a malformed request. Everything else — no response at all,
+/// The backend answers 400 for an invalid, expired, revoked or already
+/// rotated refresh token (401 and 403 are treated the same). Everything else — no response at all,
 /// 429, 5xx — is the network or the server failing, not the session.
 bool isRefreshRejection(int? statusCode) =>
     statusCode == 400 || statusCode == 401 || statusCode == 403;

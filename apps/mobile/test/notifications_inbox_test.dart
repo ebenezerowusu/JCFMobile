@@ -41,7 +41,7 @@ class _FakeAuth extends AuthController {
 }
 
 const _ama = Member(
-  id: 1,
+  id: '1',
   fullName: 'Ama Mensah',
   email: 'ama@example.com',
   phone: '+233200000000',

@@ -25,7 +25,7 @@ import 'package:jcf_mobile/l10n/app_localizations.dart';
 class _FakeAuth extends AuthController {
   @override
   Future<Member?> build() async => const Member(
-    id: 2,
+    id: '2',
     fullName: 'Ama Mensah',
     email: 'ama@example.com',
     phone: '+233200000001',

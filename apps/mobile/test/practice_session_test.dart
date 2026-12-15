@@ -166,7 +166,7 @@ class FakeRepo extends PracticeRepository {
 // ---------------------------------------------------------------------------
 
 const _studentMember = Member(
-  id: 1,
+  id: '1',
   fullName: 'Kwame Asante',
   email: 'kwame@example.com',
   phone: '+233200000000',
@@ -175,7 +175,7 @@ const _studentMember = Member(
 );
 
 const _plainMember = Member(
-  id: 2,
+  id: '2',
   fullName: 'Ama Mensah',
   email: 'ama@example.com',
   phone: '+233200000001',

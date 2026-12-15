@@ -7,34 +7,86 @@ import 'package:jcf_models/jcf_models.dart';
 import 'package:jcf_ui/jcf_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:jcf_mobile/features/auth/auth_outcome_screens.dart';
 import 'package:jcf_mobile/features/auth/auth_repository.dart';
 import 'package:jcf_mobile/features/auth/resend_help_screen.dart';
+import 'package:jcf_mobile/features/auth/sign_up_screen.dart';
 import 'package:jcf_mobile/features/auth/signin_identifier_screen.dart';
 import 'package:jcf_mobile/features/auth/verify_code_screen.dart';
 import 'package:jcf_mobile/features/profile/sign_out_dialog.dart';
 import 'package:jcf_mobile/l10n/app_localizations.dart';
 
-/// Design section 2 — Authentication & Access.
+/// Design section 2 — Authentication & Access, against the JIVA API:
+/// email codes for signing in, names + email for signing up.
+
+const _signIn = CodeChallenge(
+  email: 'ama@example.com',
+  purpose: CodePurpose.signIn,
+  sessionToken: 'session-1',
+);
+
+const _signUp = CodeChallenge(
+  email: 'ama@example.com',
+  purpose: CodePurpose.signUp,
+  sessionToken: 'session-2',
+);
+
+const _ama = Member(
+  id: 'p-1',
+  fullName: 'Ama Mensah',
+  email: 'ama@example.com',
+  phone: '',
+  isMember: false,
+  isStudent: false,
+);
 
 class FakeAuthRepository implements AuthRepository {
-  FakeAuthRepository({this.next = const RequestCodeResult(status: 'sent')});
+  FakeAuthRepository({this.failWith, this.confirmFailWith});
 
-  RequestCodeResult next;
-  final requests = <(String, String?)>[];
-  final verified = <String>[];
+  /// Thrown by requestCode / signUp / resend when set.
+  AuthFailure? failWith;
+
+  /// Thrown by confirm when set.
+  AuthFailure? confirmFailWith;
+
+  final requests = <String>[];
+  final signUps = <(String, String, String)>[];
+  final resent = <CodeChallenge>[];
+  final confirmed = <(String, String)>[];
 
   @override
-  Future<RequestCodeResult> requestCode(String identifier,
-      {String? channel}) async {
-    requests.add((identifier, channel));
-    return next;
+  Future<CodeChallenge> requestCode(String email) async {
+    requests.add(email);
+    if (failWith != null) throw failWith!;
+    return _signIn;
   }
 
   @override
-  Future<Member> verifyCode(String identifier, String code) async {
-    verified.add(code);
-    throw StateError('not under test');
+  Future<CodeChallenge> signUp({
+    required String email,
+    required String givenName,
+    required String familyName,
+  }) async {
+    signUps.add((email, givenName, familyName));
+    if (failWith != null) throw failWith!;
+    return _signUp;
+  }
+
+  @override
+  Future<CodeChallenge> resend(CodeChallenge challenge) async {
+    resent.add(challenge);
+    if (failWith != null) throw failWith!;
+    return CodeChallenge(
+      email: challenge.email,
+      purpose: challenge.purpose,
+      sessionToken: 'fresh',
+    );
+  }
+
+  @override
+  Future<Member> confirm(CodeChallenge challenge, String code) async {
+    confirmed.add((challenge.sessionToken, code));
+    if (confirmFailWith != null) throw confirmFailWith!;
+    return _ama;
   }
 
   @override
@@ -43,15 +95,6 @@ class FakeAuthRepository implements AuthRepository {
   @override
   Future<void> logout() async {}
 }
-
-const _sent = RequestCodeResult(
-  status: 'sent',
-  channel: 'sms',
-  maskedDestination: '+233 ••• ••• 824',
-  retryAfter: 30,
-  alternateChannel: 'email',
-  alternateMaskedDestination: 'a•••@example.com',
-);
 
 Future<void> setSurface(WidgetTester tester, Size size) async {
   await tester.binding.setSurfaceSize(size);
@@ -91,6 +134,7 @@ Widget harness(
             '/notification-permission',
             '/login/phone',
             '/login/email',
+            '/signup',
           ])
             GoRoute(
               path: path,
@@ -128,221 +172,239 @@ Future<void> launch(WidgetTester tester) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  group('email-only sign-in (owner decision, Dec 2026)', () {
-    testWidgets('the email screen offers no phone route', (tester) async {
+  group('2.3 email entry', () {
+    testWidgets('offers no phone route, and a way to create an account',
+        (tester) async {
       await setSurface(tester, const Size(390, 844));
-      await tester.pumpWidget(harness(
-          const SignInIdentifierScreen(isPhone: false),
-          repo: FakeAuthRepository()));
+      final visited = <String>[];
+      await tester.pumpWidget(harness(const SignInIdentifierScreen(),
+          repo: FakeAuthRepository(), visited: visited));
       await tester.pumpAndSettle();
       expect(find.text('Sign in with your email'), findsOneWidget);
       expect(find.text('Use phone instead'), findsNothing);
       expect(find.text('Your email is only used to sign you in.'),
           findsOneWidget);
+      await tester.tap(find.byKey(const Key('signin-create-account')));
+      await tester.pumpAndSettle();
+      expect(visited, ['/signup']);
     });
 
-    testWidgets('a refused phone number reads as not found', (tester) async {
+    testWidgets('Send code waits for a complete address, then shows the code '
+        'screen with the no-account note', (tester) async {
+      await setSurface(tester, const Size(390, 844));
+      final repo = FakeAuthRepository();
+      await tester.pumpWidget(
+          harness(const SignInIdentifierScreen(), repo: repo));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'ama@example');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('signin-send-code')));
+      await tester.pump();
+      expect(repo.requests, isEmpty);
+
+      await tester.enterText(find.byType(TextField), ' ama@example.com ');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('signin-send-code')));
+      await tester.pumpAndSettle();
+      expect(repo.requests, ['ama@example.com']);
+      expect(find.text('Enter verification code'), findsOneWidget);
+      expect(find.textContaining('ama@example.com', findRichText: true),
+          findsWidgets);
+      expect(
+          find.text('If this email has no account yet, we’ve emailed you how '
+              'to create one instead.'),
+          findsOneWidget);
+      await tester.pump(const Duration(seconds: 61));
+    });
+
+    testWidgets('asking again too soon says to wait a minute', (tester) async {
       await setSurface(tester, const Size(390, 844));
       final repo = FakeAuthRepository(
-          next: const RequestCodeResult(status: 'email_required'));
-      await tester.pumpWidget(harness(
-          const SignInIdentifierScreen(isPhone: false),
-          repo: repo));
+          failWith: const AuthFailure(AuthFailureKind.tooSoon));
+      await tester.pumpWidget(
+          harness(const SignInIdentifierScreen(), repo: repo));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'ama@example.com');
       await tester.pump();
-      await tester.tap(find.text('Send code'));
+      await tester.tap(find.byKey(const Key('signin-send-code')));
       await tester.pumpAndSettle();
-      expect(find.text('No match found'), findsOneWidget);
-      expect(find.text('Try a different email'), findsOneWidget);
+      expect(
+          find.text('Please wait a minute before asking for another code.'),
+          findsOneWidget);
+      expect(find.text('Enter verification code'), findsNothing);
     });
 
     testWidgets('a small phone with large text does not overflow',
         (tester) async {
       await setSurface(tester, const Size(320, 568));
-      await tester.pumpWidget(harness(
-          const SignInIdentifierScreen(isPhone: false),
-          repo: FakeAuthRepository(),
-          textScale: 1.6));
+      await tester.pumpWidget(harness(const SignInIdentifierScreen(),
+          repo: FakeAuthRepository(), textScale: 1.6));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
   });
 
-  group('2.2 / 2.3 phone and email entry', () {
-    testWidgets('email: Send code waits for a complete address',
-        (tester) async {
-      await setSurface(tester, const Size(390, 844));
-      await tester.pumpWidget(harness(
-          const SignInIdentifierScreen(isPhone: false),
-          repo: FakeAuthRepository()));
-      await tester.pumpAndSettle();
-
-      JcfButton send() => tester.widget<JcfButton>(
-          find.widgetWithText(JcfButton, 'Send code'));
-      expect(send().onPressed, isNull);
-
-      await tester.enterText(find.byType(TextField), 'ama@exam');
+  group('sign up', () {
+    Future<void> fill(WidgetTester tester, String given, String family,
+        String email) async {
+      await tester.enterText(
+          find.byKey(const Key('signup-given-name')), given);
+      await tester.enterText(
+          find.byKey(const Key('signup-family-name')), family);
+      await tester.enterText(find.byKey(const Key('signup-email')), email);
       await tester.pump();
-      expect(send().onPressed, isNull);
+    }
 
-      await tester.enterText(find.byType(TextField), 'ama@example.com');
-      await tester.pump();
-      expect(send().onPressed, isNotNull);
-    });
-
-    testWidgets('phone: shows the dial code and the local-format hint',
-        (tester) async {
+    testWidgets('waits for two-letter names and a full email, then sends '
+        'them trimmed and asks for the code', (tester) async {
       await setSurface(tester, const Size(390, 844));
-      await tester.pumpWidget(harness(
-          const SignInIdentifierScreen(isPhone: true),
-          repo: FakeAuthRepository()));
+      final repo = FakeAuthRepository();
+      await tester.pumpWidget(harness(const SignUpScreen(), repo: repo));
       await tester.pumpAndSettle();
-      expect(find.text('GH +233'), findsOneWidget);
-      expect(find.text('Local format works too — 024 412 3824.'),
-          findsOneWidget);
-      expect(find.text('Your number is only used to sign you in.'),
-          findsOneWidget);
-    });
+      expect(find.text('Create your account'), findsOneWidget);
 
-    testWidgets('phone: a local number is sent in full international form',
-        (tester) async {
-      await setSurface(tester, const Size(390, 844));
-      final repo = FakeAuthRepository(next: _sent);
-      await tester.pumpWidget(
-          harness(const SignInIdentifierScreen(isPhone: true), repo: repo));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '024 412 3824');
+      await fill(tester, 'A', 'Mensah', 'ama@example.com');
+      await tester.tap(find.byKey(const Key('signup-create')));
       await tester.pump();
-      await tester.tap(find.text('Send code'));
+      expect(repo.signUps, isEmpty);
+
+      await fill(tester, ' Ama ', 'Mensah ', 'ama@example.com');
+      await tester.ensureVisible(find.byKey(const Key('signup-create')));
+      await tester.tap(find.byKey(const Key('signup-create')));
       await tester.pumpAndSettle();
-      expect(repo.requests.single.$1, '+233244123824');
-      // On to code entry (2.4).
+      expect(repo.signUps, [('ama@example.com', 'Ama', 'Mensah')]);
       expect(find.text('Enter verification code'), findsOneWidget);
+      // Confirming a new account: no "no account" note.
+      expect(find.textContaining('no account yet'), findsNothing);
+      await tester.pump(const Duration(seconds: 61));
     });
 
-    testWidgets('not found echoes what was typed (2.6)', (tester) async {
+    testWidgets('a field the server refuses is marked on that field',
+        (tester) async {
       await setSurface(tester, const Size(390, 844));
-      final repo =
-          FakeAuthRepository(next: const RequestCodeResult(status: 'not_found'));
-      await tester.pumpWidget(
-          harness(const SignInIdentifierScreen(isPhone: true), repo: repo));
+      final repo = FakeAuthRepository(
+        failWith: const AuthFailure(AuthFailureKind.invalidEmail,
+            fields: {'email': AuthFailureKind.invalidEmail}),
+      );
+      await tester.pumpWidget(harness(const SignUpScreen(), repo: repo));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '024 412 3824');
-      await tester.pump();
-      await tester.tap(find.text('Send code'));
+      await fill(tester, 'Ama', 'Mensah', 'ama@example.com');
+      await tester.ensureVisible(find.byKey(const Key('signup-create')));
+      await tester.tap(find.byKey(const Key('signup-create')));
       await tester.pumpAndSettle();
-      expect(find.text('No match found'), findsOneWidget);
-      expect(find.textContaining('024 412 3824', findRichText: true),
+      expect(find.text('Enter a full email address, like name@example.com.'),
           findsOneWidget);
-      expect(find.text('Find a centre to become a member'), findsOneWidget);
-      expect(find.text('Try a different email'), findsOneWidget);
+    });
+
+    testWidgets('a small phone with large text does not overflow',
+        (tester) async {
+      await setSurface(tester, const Size(320, 568));
+      await tester.pumpWidget(harness(const SignUpScreen(),
+          repo: FakeAuthRepository(), textScale: 1.6));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
   });
 
   group('2.4 code entry', () {
-    testWidgets('names where the code went and counts down', (tester) async {
+    testWidgets('names the address and counts down a minute', (tester) async {
       await setSurface(tester, const Size(390, 844));
       await tester.pumpWidget(harness(
-        const VerifyCodeScreen(
-            identifier: '+233244123824', isPhone: true, result: _sent),
+        const VerifyCodeScreen(challenge: _signIn),
         repo: FakeAuthRepository(),
       ));
       await tester.pump();
-      expect(find.textContaining('+233 ••• ••• 824', findRichText: true),
-          findsOneWidget);
+      expect(find.textContaining('ama@example.com', findRichText: true),
+          findsWidgets);
       expect(find.text('Codes expire after 10 minutes. Paste works too.'),
           findsOneWidget);
-      expect(find.textContaining('00:30', findRichText: true), findsOneWidget);
-      await tester.pump(const Duration(seconds: 31));
+      expect(find.textContaining('01:00', findRichText: true), findsOneWidget);
+      await tester.pump(const Duration(seconds: 61));
       expect(find.text('Didn’t get the code?'), findsOneWidget);
     });
 
-    testWidgets('takes digits only and verifies at six', (tester) async {
+    testWidgets('takes digits only, confirms at six, and goes on',
+        (tester) async {
       await setSurface(tester, const Size(390, 844));
       final repo = FakeAuthRepository();
+      final visited = <String>[];
       await tester.pumpWidget(harness(
-        const VerifyCodeScreen(
-            identifier: '+233244123824', isPhone: true, result: _sent),
+        const VerifyCodeScreen(challenge: _signIn),
         repo: repo,
+        visited: visited,
       ));
       await tester.pump();
       await tester.enterText(find.byType(TextField), '12a3-456');
+      await tester.pumpAndSettle();
+      expect(repo.confirmed, [('session-1', '123456')]);
+      expect(visited, ['/notification-permission']);
+    });
+
+    testWidgets('a wrong code says so and clears the boxes', (tester) async {
+      await setSurface(tester, const Size(390, 844));
+      final repo = FakeAuthRepository(
+          confirmFailWith: const AuthFailure(AuthFailureKind.incorrectCode));
+      await tester.pumpWidget(harness(
+        const VerifyCodeScreen(challenge: _signIn),
+        repo: repo,
+      ));
       await tester.pump();
-      expect(repo.verified, ['123456']);
-      await tester.pump(const Duration(seconds: 31));
+      await tester.enterText(find.byType(TextField), '000000');
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('That code isn’t right. Check it and try again.'),
+          findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          isEmpty);
+      await tester.pump(const Duration(seconds: 61));
+    });
+
+    testWidgets('an attempt that is over offers a new code at once',
+        (tester) async {
+      await setSurface(tester, const Size(390, 844));
+      final repo = FakeAuthRepository(
+          confirmFailWith: const AuthFailure(AuthFailureKind.codeExpired));
+      await tester.pumpWidget(harness(
+        const VerifyCodeScreen(challenge: _signIn),
+        repo: repo,
+      ));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), '123456');
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('That code has expired. Ask for a new one.'),
+          findsOneWidget);
+      expect(find.text('Didn’t get the code?'), findsOneWidget);
     });
 
     testWidgets('fits a 320-wide phone', (tester) async {
       await setSurface(tester, const Size(320, 568));
       await tester.pumpWidget(harness(
-        const VerifyCodeScreen(
-            identifier: '+233244123824', isPhone: true, result: _sent),
+        const VerifyCodeScreen(challenge: _signIn),
         repo: FakeAuthRepository(),
         textScale: 1.4,
       ));
       await tester.pump();
       expect(tester.takeException(), isNull);
-      await tester.pump(const Duration(seconds: 31));
+      await tester.pump(const Duration(seconds: 61));
     });
   });
 
   group('2.5 didn’t get the code', () {
-    testWidgets('offers the other route only when there is one',
+    testWidgets('resends by email only and returns the new challenge',
         (tester) async {
       await setSurface(tester, const Size(390, 844));
+      final repo = FakeAuthRepository();
       await tester.pumpWidget(harness(
-        const ResendHelpScreen(
-            identifier: '+233244123824', isPhone: true, previous: _sent),
-        repo: FakeAuthRepository(),
+        pushed(const ResendHelpScreen(challenge: _signUp)),
+        repo: repo,
       ));
-      await tester.pumpAndSettle();
-      expect(find.text('Send to a•••@example.com instead'), findsOneWidget);
-
-      await tester.pumpWidget(harness(
-        const ResendHelpScreen(
-            identifier: '+233244123824',
-            isPhone: true,
-            previous: RequestCodeResult(status: 'sent')),
-        repo: FakeAuthRepository(),
-      ));
-      await tester.pumpAndSettle();
+      await launch(tester);
       expect(find.textContaining('instead'), findsNothing);
-    });
-
-    testWidgets('the other route asks the server for it', (tester) async {
-      await setSurface(tester, const Size(390, 844));
-      final repo = FakeAuthRepository(next: _sent);
-      await tester.pumpWidget(harness(
-        pushed(const ResendHelpScreen(
-            identifier: '+233244123824', isPhone: true, previous: _sent)),
-        repo: repo,
-      ));
-      await launch(tester);
-      await tester.tap(find.text('Send to a•••@example.com instead'));
+      await tester.tap(find.byKey(const Key('resend-code')));
       await tester.pumpAndSettle();
-      expect(repo.requests.single, ('+233244123824', 'email'));
-      // Back on the launcher: the result went back to code entry.
+      expect(repo.resent.single.sessionToken, 'session-2');
       expect(find.text('launch'), findsOneWidget);
-    });
-  });
-
-  group('2.7 awaiting approval', () {
-    testWidgets('explains, and Check Again moves on once approved',
-        (tester) async {
-      await setSurface(tester, const Size(390, 844));
-      final repo = FakeAuthRepository(next: _sent);
-      await tester.pumpWidget(harness(
-        pushed(const ApprovalPendingScreen(
-            identifier: 'a@example.com', isPhone: false)),
-        repo: repo,
-      ));
-      await launch(tester);
-      expect(find.text('Your access is being reviewed'), findsOneWidget);
-      expect(find.text('Contact your centre'), findsOneWidget);
-      await tester.tap(find.text('Check Again'));
-      await tester.pumpAndSettle();
-      expect(find.text('Enter verification code'), findsOneWidget);
     });
   });
 

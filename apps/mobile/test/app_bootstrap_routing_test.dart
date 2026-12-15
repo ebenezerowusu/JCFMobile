@@ -35,8 +35,12 @@ class _Welcome extends WelcomePrefs {
 
 /// Answers bootstrap/ with [body], or fails like a phone with no signal.
 class _Server implements HttpClientAdapter {
-  _Server({this.offline = false});
+  _Server({this.offline = false, this.status = 200});
   final bool offline;
+
+  /// 404: a server without a bootstrap endpoint (the JIVA API today);
+  /// 503: a server that is failing.
+  final int status;
 
   @override
   Future<ResponseBody> fetch(RequestOptions options,
@@ -44,6 +48,12 @@ class _Server implements HttpClientAdapter {
     if (offline) {
       throw DioException.connectionError(
           requestOptions: options, reason: 'no signal');
+    }
+    if (status != 200) {
+      return ResponseBody.fromString('{"detail": "Not Found"}', status,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          });
     }
     return ResponseBody.fromString(
       '{"maintenance": {"enabled": false}, '
@@ -60,7 +70,7 @@ class _Server implements HttpClientAdapter {
 }
 
 const _member = Member(
-  id: 1,
+  id: '1',
   fullName: 'Ama Owusu',
   email: 'ama@example.com',
   phone: '+233200000000',
@@ -74,9 +84,10 @@ Future<BootstrapResult> launch({
   bool guest = false,
   Member? member,
   bool offline = false,
+  int status = 200,
 }) {
   final dio = Dio(BaseOptions(baseUrl: 'https://api.example/'))
-    ..httpClientAdapter = _Server(offline: offline);
+    ..httpClientAdapter = _Server(offline: offline, status: status);
   return AppBootstrapService(
     dio,
     _Onboarding(onboarding),
@@ -124,6 +135,22 @@ void main() {
     expect(result.stage, SplashStage.recoverableError);
     expect(result.error, isA<DioException>());
     expect(result.offlineEligible, isTrue);
+  });
+
+  test('a server with no bootstrap endpoint is reachable, not offline',
+      () async {
+    final result =
+        await launch(onboarding: true, guest: true, status: 404);
+    expect(result.stage, SplashStage.ready);
+    expect(result.destination, '/home');
+    expect(result.version.updateRequired, isFalse);
+    expect(result.maintenance.enabled, isFalse);
+  });
+
+  test('a failing server still gets the recoverable screen', () async {
+    final result =
+        await launch(onboarding: true, guest: true, status: 503);
+    expect(result.stage, SplashStage.recoverableError);
   });
 
   test('the access choice is a route the splash may open', () {

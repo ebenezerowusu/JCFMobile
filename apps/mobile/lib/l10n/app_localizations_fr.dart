@@ -2336,7 +2336,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get signInEmailSub =>
-      'Utilisez l’adresse e-mail enregistrée par la JCF. Nous vous enverrons un code à 6 chiffres.';
+      'Saisissez votre adresse e-mail. Nous vous enverrons un code à 6 chiffres.';
 
   @override
   String get phoneLocalFormatHint =>
@@ -2364,7 +2364,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get resendTipRecord =>
-      'Vérifiez que c’est bien l’adresse e-mail enregistrée par la JCF.';
+      'Vérifiez que l’adresse e-mail est bien orthographiée.';
 
   @override
   String get resendTipSpam => 'Regardez aussi dans Spam ou Promotions.';
@@ -14701,4 +14701,51 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get centreCalendarFailed => 'Impossible d’ouvrir votre agenda.';
+
+  @override
+  String get authNewHere => 'Nouveau chez JCF ?';
+
+  @override
+  String get authCreateAccount => 'Créer un compte';
+
+  @override
+  String get signUpTitle => 'Créez votre compte';
+
+  @override
+  String get signUpSub =>
+      'Indiquez votre nom et votre e-mail. Nous enverrons un code à 6 chiffres pour confirmer votre e-mail.';
+
+  @override
+  String get givenNameLabel => 'Prénom';
+
+  @override
+  String get familyNameLabel => 'Nom';
+
+  @override
+  String get authNameTooShort => 'Saisissez au moins 2 lettres.';
+
+  @override
+  String get authHaveAccount => 'Vous avez déjà un compte ?';
+
+  @override
+  String get authSignInInstead => 'Se connecter';
+
+  @override
+  String get authTooSoon =>
+      'Veuillez patienter une minute avant de demander un autre code.';
+
+  @override
+  String get authIncorrectCode =>
+      'Ce code n’est pas correct. Vérifiez-le et réessayez.';
+
+  @override
+  String get authCodeExpired => 'Ce code a expiré. Demandez-en un nouveau.';
+
+  @override
+  String get authNoAccountNote =>
+      'Si cet e-mail n’a pas encore de compte, nous vous avons envoyé par e-mail comment en créer un.';
+
+  @override
+  String get authNetworkError =>
+      'Impossible de joindre JCF. Vérifiez votre connexion et réessayez.';
 }

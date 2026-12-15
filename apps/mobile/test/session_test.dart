@@ -19,16 +19,29 @@ import 'package:jcf_mobile/features/notifications/push_registration_service.dart
 import 'package:jcf_mobile/l10n/app_localizations.dart';
 import 'package:jcf_models/jcf_models.dart';
 
-const _base = 'https://api.test/api/mobile/v1/';
+const _base = 'https://api.test/v1/';
 
+/// `GET /v1/me`, as the JIVA API answers it.
 const _memberJson = {
-  'id': 7,
-  'full_name': 'Ama Mensah',
-  'email': 'ama@example.com',
-  'phone': '+233200000000',
-  'is_member': true,
-  'is_student': false,
-  'centre': 'Accra',
+  'account_id': 'a-7',
+  'has_password': false,
+  'must_change_password': false,
+  'onboarded': true,
+  'person': {
+    'id': 'p-7',
+    'name': 'Ama Mensah',
+    'given_name': 'Ama',
+    'family_name': 'Mensah',
+    'country': 'GH',
+  },
+  'contact_points': [
+    {'kind': 'EMAIL', 'value': 'ama@example.com', 'is_primary': true},
+    {'kind': 'PHONE', 'value': '+233200000000', 'is_primary': true},
+  ],
+  'memberships': [
+    {'program': 'FOUNDATION', 'status': 'ACTIVE', 'level': null, 'is_current': true},
+  ],
+  'roles': [],
 };
 
 class _FakeAdapter implements HttpClientAdapter {
@@ -126,15 +139,15 @@ void main() {
       adapter.handle = _offline;
       final offline = await repository.currentMember();
       expect(offline, isNotNull);
-      expect(offline!.id, 7);
+      expect(offline!.id, 'p-7');
       expect(await tokens.accessToken, 'access');
     });
 
     test('a server that ends the session leaves a guest', () async {
       await repository.currentMember();
 
-      adapter.handle = (o) async => o.path.endsWith('auth/refresh/')
-          ? _json(401, {'detail': 'Invalid or expired refresh token.'})
+      adapter.handle = (o) async => o.path.endsWith('tokens/refresh')
+          ? _json(400, {'status': 400})
           : _json(401, {'detail': 'Token expired or revoked.'});
       expect(await repository.currentMember(), isNull);
       expect(await tokens.accessToken, isNull);

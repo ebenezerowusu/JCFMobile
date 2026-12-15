@@ -4241,7 +4241,7 @@ abstract class AppLocalizations {
   /// No description provided for @signInEmailSub.
   ///
   /// In en, this message translates to:
-  /// **'Use the email address JCF has on record. We’ll send a 6-digit code.'**
+  /// **'Enter your email address. We’ll send you a 6-digit code.'**
   String get signInEmailSub;
 
   /// No description provided for @phoneLocalFormatHint.
@@ -4283,7 +4283,7 @@ abstract class AppLocalizations {
   /// No description provided for @resendTipRecord.
   ///
   /// In en, this message translates to:
-  /// **'Make sure this is the email address JCF has on record.'**
+  /// **'Check that the email address is spelled correctly.'**
   String get resendTipRecord;
 
   /// No description provided for @resendTipSpam.
@@ -23741,6 +23741,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn’t open your calendar.'**
   String get centreCalendarFailed;
+
+  /// Before the create-account link on the sign-in screen
+  ///
+  /// In en, this message translates to:
+  /// **'New to JCF?'**
+  String get authNewHere;
+
+  /// Link/button to the sign-up screen
+  ///
+  /// In en, this message translates to:
+  /// **'Create an account'**
+  String get authCreateAccount;
+
+  /// Sign-up screen title
+  ///
+  /// In en, this message translates to:
+  /// **'Create your account'**
+  String get signUpTitle;
+
+  /// Sign-up screen intro
+  ///
+  /// In en, this message translates to:
+  /// **'Tell us your name and email. We’ll send a 6-digit code to confirm your email.'**
+  String get signUpSub;
+
+  /// Sign-up field
+  ///
+  /// In en, this message translates to:
+  /// **'First name'**
+  String get givenNameLabel;
+
+  /// Sign-up field
+  ///
+  /// In en, this message translates to:
+  /// **'Last name'**
+  String get familyNameLabel;
+
+  /// Name field error on sign-up
+  ///
+  /// In en, this message translates to:
+  /// **'Enter at least 2 letters.'**
+  String get authNameTooShort;
+
+  /// Before the sign-in link on the sign-up screen
+  ///
+  /// In en, this message translates to:
+  /// **'Already have an account?'**
+  String get authHaveAccount;
+
+  /// Link back to sign-in from sign-up
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get authSignInInstead;
+
+  /// Rate limit: one code a minute per address
+  ///
+  /// In en, this message translates to:
+  /// **'Please wait a minute before asking for another code.'**
+  String get authTooSoon;
+
+  /// Wrong verification code
+  ///
+  /// In en, this message translates to:
+  /// **'That code isn’t right. Check it and try again.'**
+  String get authIncorrectCode;
+
+  /// After too many wrong tries or when the attempt timed out
+  ///
+  /// In en, this message translates to:
+  /// **'That code has expired. Ask for a new one.'**
+  String get authCodeExpired;
+
+  /// On the code screen after asking for a sign-in code: the server never says whether an account exists
+  ///
+  /// In en, this message translates to:
+  /// **'If this email has no account yet, we’ve emailed you how to create one instead.'**
+  String get authNoAccountNote;
+
+  /// Sign-in step could not reach the server
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t reach JCF. Check your connection and try again.'**
+  String get authNetworkError;
 }
 
 class _AppLocalizationsDelegate

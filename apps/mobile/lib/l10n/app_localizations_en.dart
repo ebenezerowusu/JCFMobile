@@ -2309,7 +2309,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signInEmailSub =>
-      'Use the email address JCF has on record. We’ll send a 6-digit code.';
+      'Enter your email address. We’ll send you a 6-digit code.';
 
   @override
   String get phoneLocalFormatHint => 'Local format works too — 024 412 3824.';
@@ -2333,7 +2333,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get resendTipRecord =>
-      'Make sure this is the email address JCF has on record.';
+      'Check that the email address is spelled correctly.';
 
   @override
   String get resendTipSpam => 'Look in Spam or Promotions too.';
@@ -14561,4 +14561,51 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get centreCalendarFailed => 'Couldn’t open your calendar.';
+
+  @override
+  String get authNewHere => 'New to JCF?';
+
+  @override
+  String get authCreateAccount => 'Create an account';
+
+  @override
+  String get signUpTitle => 'Create your account';
+
+  @override
+  String get signUpSub =>
+      'Tell us your name and email. We’ll send a 6-digit code to confirm your email.';
+
+  @override
+  String get givenNameLabel => 'First name';
+
+  @override
+  String get familyNameLabel => 'Last name';
+
+  @override
+  String get authNameTooShort => 'Enter at least 2 letters.';
+
+  @override
+  String get authHaveAccount => 'Already have an account?';
+
+  @override
+  String get authSignInInstead => 'Sign in';
+
+  @override
+  String get authTooSoon =>
+      'Please wait a minute before asking for another code.';
+
+  @override
+  String get authIncorrectCode =>
+      'That code isn’t right. Check it and try again.';
+
+  @override
+  String get authCodeExpired => 'That code has expired. Ask for a new one.';
+
+  @override
+  String get authNoAccountNote =>
+      'If this email has no account yet, we’ve emailed you how to create one instead.';
+
+  @override
+  String get authNetworkError =>
+      'Couldn’t reach JCF. Check your connection and try again.';
 }

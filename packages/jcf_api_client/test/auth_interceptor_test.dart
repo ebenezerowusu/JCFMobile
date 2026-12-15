@@ -6,7 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jcf_api_client/jcf_api_client.dart';
 
-const _base = 'https://api.test/api/mobile/v1/';
+const _base = 'https://api.test/v1/';
 
 /// Answers each request from [handle]; records every path it saw.
 class _FakeAdapter implements HttpClientAdapter {
@@ -69,8 +69,13 @@ void main() {
 
   test('a refreshed token retries the request with the new one', () async {
     final adapter = _FakeAdapter((o) async {
-      if (o.path.endsWith('auth/refresh/')) {
-        return _json(200, {'access': 'new-access'});
+      if (o.path.endsWith('tokens/refresh')) {
+        expect(o.uri.toString(), 'https://api.test/_allauth/app/v1/tokens/refresh');
+        expect(o.data, {'refresh_token': 'refresh-1'});
+        return _json(200, {
+          'status': 200,
+          'data': {'access_token': 'new-access', 'refresh_token': 'refresh-2'},
+        });
       }
       final auth = o.headers['Authorization'];
       return auth == 'Bearer new-access'
@@ -78,23 +83,24 @@ void main() {
           : _json(401, {'detail': 'expired'});
     });
 
-    final res = await client(adapter).dio.get<Map<String, dynamic>>('auth/me/');
+    final res = await client(adapter).dio.get<Map<String, dynamic>>('me');
 
     expect(res.data, {'ok': true});
     expect(await tokens.accessToken, 'new-access');
-    expect(await tokens.refreshToken, 'refresh-1');
+    // The server rotates refresh tokens: the old one no longer works.
+    expect(await tokens.refreshToken, 'refresh-2');
     expect(expiredCalls, 0);
   });
 
   test('a refresh the server rejects ends the session', () async {
     final adapter = _FakeAdapter(
-      (o) async => o.path.endsWith('auth/refresh/')
-          ? _json(401, {'detail': 'Invalid or expired refresh token.'})
+      (o) async => o.path.endsWith('tokens/refresh')
+          ? _json(400, {'status': 400})
           : _json(401, {'detail': 'expired'}),
     );
 
     await expectLater(
-      client(adapter).dio.get<dynamic>('auth/me/'),
+      client(adapter).dio.get<dynamic>('me'),
       throwsA(isA<DioException>()),
     );
 
@@ -106,13 +112,13 @@ void main() {
 
   test('a refresh that cannot reach the server keeps the session', () async {
     final adapter = _FakeAdapter(
-      (o) async => o.path.endsWith('auth/refresh/')
+      (o) async => o.path.endsWith('tokens/refresh')
           ? await _offline(o)
           : _json(401, {'detail': 'expired'}),
     );
 
     await expectLater(
-      client(adapter).dio.get<dynamic>('auth/me/'),
+      client(adapter).dio.get<dynamic>('me'),
       throwsA(isA<DioException>()),
     );
 
@@ -124,13 +130,13 @@ void main() {
 
   test('a server error during refresh keeps the session', () async {
     final adapter = _FakeAdapter(
-      (o) async => o.path.endsWith('auth/refresh/')
+      (o) async => o.path.endsWith('tokens/refresh')
           ? _json(503, {'detail': 'down'})
           : _json(401, {'detail': 'expired'}),
     );
 
     await expectLater(
-      client(adapter).dio.get<dynamic>('auth/me/'),
+      client(adapter).dio.get<dynamic>('me'),
       throwsA(isA<DioException>()),
     );
 
@@ -146,5 +152,51 @@ void main() {
     expect(isRefreshRejection(429), isFalse);
     expect(isRefreshRejection(500), isFalse);
     expect(isRefreshRejection(503), isFalse);
+  });
+
+  test('a sign-in step goes without the token and never refreshes', () async {
+    final adapter = _FakeAdapter((o) async {
+      expect(o.headers['Authorization'], isNull);
+      // allauth's "a code is on its way": a 401 that is not an expiry.
+      return _json(401, {
+        'status': 401,
+        'meta': {'is_authenticated': false, 'session_token': 's'},
+      });
+    });
+
+    final c = client(adapter);
+    final res = await c.dio.post<Map<String, dynamic>>(
+      '${c.authBaseUrl}auth/code/request',
+      data: {'email': 'ama@example.com'},
+      options: Options(
+        extra: {AuthInterceptor.signInStep: true},
+        validateStatus: (s) => s != null && s < 500,
+      ),
+    );
+
+    expect(res.statusCode, 401);
+    expect(adapter.seen, ['POST /_allauth/app/v1/auth/code/request']);
+    expect(expiredCalls, 0);
+    expect(await tokens.accessToken, 'old-access');
+  });
+
+  test('the sign-in root sits beside the API root', () {
+    expect(JcfApiClient.authBaseFor('https://api.test/v1/'),
+        'https://api.test/_allauth/app/v1/');
+    expect(JcfApiClient.authBaseFor('http://10.0.2.2:8000/v1/'),
+        'http://10.0.2.2:8000/_allauth/app/v1/');
+  });
+
+  test('signing out also drops the JCFAdmin-era tokens', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      'jcf_access_token': 'a',
+      'jcf_refresh_token': 'r',
+      'jcf_member_snapshot': '{}',
+    });
+    final store = TokenStore();
+    await store.save(access: 'x', refresh: 'y');
+    await store.clear();
+    const raw = FlutterSecureStorage();
+    expect(await raw.readAll(), isEmpty);
   });
 }

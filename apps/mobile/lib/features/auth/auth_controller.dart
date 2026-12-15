@@ -11,18 +11,29 @@ class AuthController extends AsyncNotifier<Member?> {
     return ref.read(authRepositoryProvider).currentMember();
   }
 
-  Future<RequestCodeResult> requestCode(String identifier,
-      {String? channel}) {
-    return ref
-        .read(authRepositoryProvider)
-        .requestCode(identifier, channel: channel);
-  }
+  Future<CodeChallenge> requestCode(String email) =>
+      ref.read(authRepositoryProvider).requestCode(email);
 
-  Future<void> verify(String identifier, String code) async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(
-      () => ref.read(authRepositoryProvider).verifyCode(identifier, code),
-    );
+  Future<CodeChallenge> signUp({
+    required String email,
+    required String givenName,
+    required String familyName,
+  }) =>
+      ref.read(authRepositoryProvider).signUp(
+            email: email,
+            givenName: givenName,
+            familyName: familyName,
+          );
+
+  Future<CodeChallenge> resend(CodeChallenge challenge) =>
+      ref.read(authRepositoryProvider).resend(challenge);
+
+  /// Confirms the code. Throws [AuthFailure] for a wrong or expired code,
+  /// leaving the current (guest) state alone so the app does not flicker.
+  Future<void> verify(CodeChallenge challenge, String code) async {
+    final member =
+        await ref.read(authRepositoryProvider).confirm(challenge, code);
+    state = AsyncValue.data(member);
   }
 
   Future<void> logout() async {

@@ -8,57 +8,47 @@ import 'auth_controller.dart';
 import 'auth_repository.dart';
 import 'auth_widgets.dart';
 
-/// "Didn't get the code?" (design 2.5). Resending — by the same route or
-/// the contact's other one — returns to code entry with the new result,
-/// where the confirmation and the fresh countdown are shown.
+/// "Didn't get the code?" (design 2.5). Resending returns to code entry
+/// with the new challenge, where the confirmation and the fresh countdown
+/// are shown. Codes go by email only, so there is no other route to offer.
 class ResendHelpScreen extends ConsumerStatefulWidget {
-  const ResendHelpScreen({
-    super.key,
-    required this.identifier,
-    required this.isPhone,
-    required this.previous,
-  });
+  const ResendHelpScreen({super.key, required this.challenge});
 
-  final String identifier;
-  final bool isPhone;
-
-  /// The last request-code result: carries the alternate route, if any.
-  final RequestCodeResult previous;
+  final CodeChallenge challenge;
 
   @override
   ConsumerState<ResendHelpScreen> createState() => _ResendHelpScreenState();
 }
 
 class _ResendHelpScreenState extends ConsumerState<ResendHelpScreen> {
-  /// Which action is running: 'same' or 'other'.
-  String? _busy;
+  bool _busy = false;
   String? _error;
 
-  Future<void> _resend({String? channel}) async {
-    if (_busy != null) return;
+  Future<void> _resend() async {
+    if (_busy) return;
     setState(() {
-      _busy = channel == null ? 'same' : 'other';
+      _busy = true;
       _error = null;
     });
     try {
-      final result = await ref
+      final fresh = await ref
           .read(authControllerProvider.notifier)
-          .requestCode(widget.identifier, channel: channel);
-      if (mounted) Navigator.of(context).pop(result);
+          .resend(widget.challenge);
+      if (mounted) Navigator.of(context).pop(fresh);
+    } on AuthFailure catch (e) {
+      if (mounted) setState(() => _error = authFailureText(context, e.kind));
     } catch (_) {
       if (mounted) {
         setState(() => _error = AppLocalizations.of(context)!.genericError);
       }
     } finally {
-      if (mounted) setState(() => _busy = null);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
-    final alternate = widget.previous.alternateMaskedDestination;
-    final alternateChannel = widget.previous.alternateChannel;
     final tips = [
       (Icons.schedule_rounded, t.resendTipTiming),
       (Icons.badge_outlined, t.resendTipRecord),
@@ -68,11 +58,7 @@ class _ResendHelpScreenState extends ConsumerState<ResendHelpScreen> {
     return AuthScaffold(
       body: [
         const SizedBox(height: 8),
-        AuthBubble(
-            icon: widget.isPhone
-                ? Icons.sms_failed_rounded
-                : Icons.mark_email_unread_rounded,
-            size: 120),
+        const AuthBubble(icon: Icons.mark_email_unread_rounded, size: 120),
         const SizedBox(height: 20),
         AuthTitle(title: t.didntReceiveCode, bodyText: t.resendHelpSub),
         const SizedBox(height: 20),
@@ -117,24 +103,15 @@ class _ResendHelpScreenState extends ConsumerState<ResendHelpScreen> {
       ],
       actions: [
         JcfButton(
+          key: const Key('resend-code'),
           label: t.resendCode,
           icon: Icons.refresh_rounded,
-          loading: _busy == 'same',
-          onPressed: _busy == null ? () => _resend() : null,
+          loading: _busy,
+          onPressed: _busy ? null : _resend,
         ),
-        if (alternate != null && alternateChannel != null) ...[
-          const SizedBox(height: 10),
-          JcfButton(
-            label: t.sendToInstead(alternate),
-            variant: JcfButtonVariant.outline,
-            loading: _busy == 'other',
-            onPressed:
-                _busy == null ? () => _resend(channel: alternateChannel) : null,
-          ),
-        ],
         const SizedBox(height: 4),
         JcfButton(
-          label: widget.isPhone ? t.changePhoneNumber : t.changeEmailAddress,
+          label: t.changeEmailAddress,
           variant: JcfButtonVariant.ghost,
           // Back past code entry to the phone or email screen.
           onPressed: () => Navigator.of(context)

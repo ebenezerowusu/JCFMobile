@@ -38,7 +38,10 @@ class AppBootstrapService {
           await _dio.get<Map<String, dynamic>>('bootstrap/');
       config = response.data;
     } on DioException catch (error) {
-      networkError = error;
+      // The server answered but has no bootstrap endpoint (the JIVA API
+      // does not have one yet): it is reachable, there is just no version
+      // or maintenance notice to apply. Anything else is a failure.
+      if (error.response?.statusCode != 404) networkError = error;
     } catch (error) {
       networkError = error;
     }

@@ -134,7 +134,7 @@ Map<String, dynamic> _status(
 class _FakeAuth extends AuthController {
   @override
   Future<Member?> build() async => const Member(
-    id: 3,
+    id: '3',
     fullName: 'Ama Mensah',
     email: 'ama@example.com',
     phone: '+233200000003',

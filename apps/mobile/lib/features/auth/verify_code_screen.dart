@@ -15,20 +15,12 @@ import 'resend_help_screen.dart';
 
 /// Verification code (design 2.4): six boxes driven by one field, so
 /// typing, pasting and the platform's one-time-code autofill all work.
+/// Serves both signing in and confirming a new account's email.
 class VerifyCodeScreen extends ConsumerStatefulWidget {
-  const VerifyCodeScreen({
-    super.key,
-    required this.identifier,
-    required this.isPhone,
-    required this.result,
-  });
+  const VerifyCodeScreen({super.key, required this.challenge});
 
-  final String identifier;
-  final bool isPhone;
-
-  /// What request-code reported: where the code went, the cooldown, and
-  /// the contact's other route.
-  final RequestCodeResult result;
+  /// Where the code went and the session token that confirms it.
+  final CodeChallenge challenge;
 
   @override
   ConsumerState<VerifyCodeScreen> createState() => _VerifyCodeScreenState();
@@ -37,7 +29,7 @@ class VerifyCodeScreen extends ConsumerStatefulWidget {
 class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
   final _code = TextEditingController();
   final _focus = FocusNode();
-  late RequestCodeResult _result = widget.result;
+  late CodeChallenge _challenge = widget.challenge;
   Timer? _timer;
   int _secondsLeft = 0;
   bool _busy = false;
@@ -47,7 +39,7 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
   @override
   void initState() {
     super.initState();
-    _startCountdown(_result.retryAfter);
+    _startCountdown(_challenge.retryAfter);
     _code.addListener(() => setState(() {}));
   }
 
@@ -81,25 +73,25 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
     try {
       await ref
           .read(authControllerProvider.notifier)
-          .verify(widget.identifier, _code.text);
+          .verify(_challenge, _code.text);
       if (!mounted) return;
-      if (ref.read(isLoggedInProvider)) {
-        final askAboutNotifications =
-            await ref.read(notificationPrimerPrefsProvider).shouldShow();
-        if (!mounted) return;
-        if (!askAboutNotifications) {
-          // Post-first-run sign-in (e.g. the premium gate): unwind the auth
-          // stack — this screen, then the /login email screen — so the
-          // reader lands back where they started.
-          final nav = Navigator.of(context);
-          nav.pop();
-          if (nav.canPop()) nav.pop();
-        } else {
-          context.go('/notification-permission');
-        }
+      final askAboutNotifications =
+          await ref.read(notificationPrimerPrefsProvider).shouldShow();
+      if (!mounted) return;
+      if (!askAboutNotifications) {
+        // Post-first-run sign-in (e.g. the premium gate): close, saying
+        // it worked; the email and sign-up screens close in turn, so the
+        // reader lands back where they started.
+        Navigator.of(context).pop(true);
       } else {
-        setState(() => _error = AppLocalizations.of(context)!.invalidCode);
+        context.go('/notification-permission');
       }
+    } on AuthFailure catch (e) {
+      if (!mounted) return;
+      _code.clear();
+      setState(() => _error = authFailureText(context, e.kind));
+      // The attempt is over: offer a new code straight away.
+      if (e.kind == AuthFailureKind.codeExpired) _startCountdown(0);
     } catch (_) {
       if (mounted) {
         setState(() => _error = AppLocalizations.of(context)!.genericError);
@@ -111,17 +103,13 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
 
   Future<void> _openResendHelp() async {
     final fresh =
-        await Navigator.of(context).push<RequestCodeResult>(MaterialPageRoute(
-      builder: (_) => ResendHelpScreen(
-        identifier: widget.identifier,
-        isPhone: widget.isPhone,
-        previous: _result,
-      ),
+        await Navigator.of(context).push<CodeChallenge>(MaterialPageRoute(
+      builder: (_) => ResendHelpScreen(challenge: _challenge),
     ));
     if (fresh != null && mounted) {
       _code.clear();
       setState(() {
-        _result = fresh;
+        _challenge = fresh;
         _resent = true;
         _error = null;
       });
@@ -133,18 +121,14 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
-    final destination = _result.maskedDestination ??
-        (widget.isPhone ? t.phoneNumber : t.emailAddress);
+    final destination = _challenge.email;
     final mm = (_secondsLeft ~/ 60).toString().padLeft(2, '0');
     final ss = (_secondsLeft % 60).toString().padLeft(2, '0');
-    final sentByEmail = _result.channel == 'email' ||
-        (_result.channel == null && !widget.isPhone);
 
     return AuthScaffold(
       body: [
         const SizedBox(height: 16),
-        AuthBubble(
-            icon: sentByEmail ? Icons.mark_email_unread_rounded : Icons.sms_rounded),
+        const AuthBubble(icon: Icons.mark_email_unread_rounded),
         const SizedBox(height: 22),
         AuthTitle(
           title: t.enterVerificationCode,
@@ -155,6 +139,15 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
         const SizedBox(height: 10),
         Text(t.codeExpiryHint,
             textAlign: TextAlign.center, style: JcfText.meta),
+        // The server never says whether an address has an account.
+        if (_challenge.purpose == CodePurpose.signIn) ...[
+          const SizedBox(height: 14),
+          JcfNote(
+            tone: JcfTone.blue,
+            icon: Icons.info_outline_rounded,
+            child: Text(t.authNoAccountNote),
+          ),
+        ],
         if (_resent) ...[
           const SizedBox(height: 16),
           JcfNote(
@@ -177,6 +170,7 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
       ],
       actions: [
         JcfButton(
+          key: const Key('verify-continue'),
           label: t.verifyAndContinue,
           loading: _busy,
           onPressed: _code.text.length == 6 ? _verify : null,
@@ -200,7 +194,7 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
             onPressed: _openResendHelp,
           ),
         JcfButton(
-          label: widget.isPhone ? t.changePhoneNumber : t.changeEmailAddress,
+          label: t.changeEmailAddress,
           variant: JcfButtonVariant.ghost,
           onPressed: () => Navigator.of(context).maybePop(),
         ),

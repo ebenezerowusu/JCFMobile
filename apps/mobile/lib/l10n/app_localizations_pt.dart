@@ -2320,7 +2320,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get signInEmailSub =>
-      'Use o e-mail que a JCF tem registado. Enviaremos um código de 6 dígitos.';
+      'Introduza o seu endereço de e-mail. Vamos enviar-lhe um código de 6 dígitos.';
 
   @override
   String get phoneLocalFormatHint =>
@@ -2346,7 +2346,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get resendTipRecord =>
-      'Confirme que é o e-mail que a JCF tem registado.';
+      'Verifique se o endereço de e-mail está escrito corretamente.';
 
   @override
   String get resendTipSpam => 'Veja também em Spam ou Promoções.';
@@ -14621,4 +14621,50 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get centreCalendarFailed => 'Não foi possível abrir o seu calendário.';
+
+  @override
+  String get authNewHere => 'Novo na JCF?';
+
+  @override
+  String get authCreateAccount => 'Criar uma conta';
+
+  @override
+  String get signUpTitle => 'Crie a sua conta';
+
+  @override
+  String get signUpSub =>
+      'Indique o seu nome e e-mail. Vamos enviar um código de 6 dígitos para confirmar o seu e-mail.';
+
+  @override
+  String get givenNameLabel => 'Nome próprio';
+
+  @override
+  String get familyNameLabel => 'Apelido';
+
+  @override
+  String get authNameTooShort => 'Escreva pelo menos 2 letras.';
+
+  @override
+  String get authHaveAccount => 'Já tem uma conta?';
+
+  @override
+  String get authSignInInstead => 'Iniciar sessão';
+
+  @override
+  String get authTooSoon => 'Aguarde um minuto antes de pedir outro código.';
+
+  @override
+  String get authIncorrectCode =>
+      'Esse código não está correto. Verifique-o e tente novamente.';
+
+  @override
+  String get authCodeExpired => 'Esse código expirou. Peça um novo.';
+
+  @override
+  String get authNoAccountNote =>
+      'Se este e-mail ainda não tiver conta, enviámos-lhe um e-mail a explicar como criar uma.';
+
+  @override
+  String get authNetworkError =>
+      'Não foi possível ligar à JCF. Verifique a sua ligação e tente novamente.';
 }

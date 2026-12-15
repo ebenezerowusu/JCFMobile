@@ -9,7 +9,6 @@ import 'package:jcf_models/jcf_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:jcf_mobile/core/device_calendar.dart';
-import 'package:jcf_mobile/features/auth/auth_outcome_screens.dart';
 import 'package:jcf_mobile/features/auth/auth_controller.dart';
 import 'package:jcf_mobile/features/auth/auth_repository.dart';
 import 'package:jcf_mobile/features/auth/resend_help_screen.dart';
@@ -25,7 +24,7 @@ import 'package:jcf_mobile/l10n/app_localizations.dart';
 /// calling, contact, following, and "Find a centre" now opening it.
 
 const _member = Member(
-  id: 1,
+  id: '1',
   fullName: 'Ama Mensah',
   email: 'ama@example.com',
   phone: '+233200000000',
@@ -906,24 +905,13 @@ void main() {
     for (final (name, screen, label) in [
       ('access choice', const AccessChoiceScreen(), 'Find a centre near you'),
       (
-        'record not found',
-        const RecordNotFoundScreen(identifier: 'ama@example.com'),
-        'Find a centre to become a member',
-      ),
-      (
-        'approval pending',
-        const ApprovalPendingScreen(
-          identifier: 'ama@example.com',
-          isPhone: false,
-        ),
-        'Contact your centre',
-      ),
-      (
         'resend help',
         const ResendHelpScreen(
-          identifier: 'ama@example.com',
-          isPhone: false,
-          previous: RequestCodeResult(status: 'sent'),
+          challenge: CodeChallenge(
+            email: 'ama@example.com',
+            purpose: CodePurpose.signIn,
+            sessionToken: 's',
+          ),
         ),
         'Contact your centre',
       ),

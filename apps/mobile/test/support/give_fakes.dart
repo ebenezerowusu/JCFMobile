@@ -24,7 +24,7 @@ import 'package:jcf_mobile/l10n/app_localizations.dart';
 final giveToday = DateTime(2026, 12, 3, 9);
 
 const giver = Member(
-  id: 7,
+  id: '7',
   fullName: 'Ama Owusu',
   email: 'ama@example.com',
   phone: '',

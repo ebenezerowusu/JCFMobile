@@ -1081,14 +1081,14 @@
   "accessChoiceFindCentre": "Find a centre near you",
   "accessChoiceGuestFailure": "We couldn’t continue as a guest. Please try again.",
   "signInPhoneSub": "Use the number JCF has on record. We’ll text you a 6-digit code.",
-  "signInEmailSub": "Use the email address JCF has on record. We’ll send a 6-digit code.",
+  "signInEmailSub": "Enter your email address. We’ll send you a 6-digit code.",
   "phoneLocalFormatHint": "Local format works too — 024 412 3824.",
   "emailInvalidHint": "Enter a full email address, like name@example.com.",
   "phonePrivacyNote": "Your number is only used to sign you in.",
   "emailPrivacyNote": "Your email is only used to sign you in.",
   "codeExpiryHint": "Codes expire after 10 minutes. Paste works too.",
   "resendTipTiming": "Codes can take up to a minute to arrive.",
-  "resendTipRecord": "Make sure this is the email address JCF has on record.",
+  "resendTipRecord": "Check that the email address is spelled correctly.",
   "resendTipSpam": "Look in Spam or Promotions too.",
   "newCodeOnItsWay": "A new code is on its way to {destination}.",
   "@newCodeOnItsWay": {
@@ -16655,5 +16655,61 @@
   "centreCalendarFailed": "Couldn’t open your calendar.",
   "@centreCalendarFailed": {
     "description": "Shown when the phone calendar could not be opened."
+  },
+  "authNewHere": "New to JCF?",
+  "@authNewHere": {
+    "description": "Before the create-account link on the sign-in screen"
+  },
+  "authCreateAccount": "Create an account",
+  "@authCreateAccount": {
+    "description": "Link/button to the sign-up screen"
+  },
+  "signUpTitle": "Create your account",
+  "@signUpTitle": {
+    "description": "Sign-up screen title"
+  },
+  "signUpSub": "Tell us your name and email. We’ll send a 6-digit code to confirm your email.",
+  "@signUpSub": {
+    "description": "Sign-up screen intro"
+  },
+  "givenNameLabel": "First name",
+  "@givenNameLabel": {
+    "description": "Sign-up field"
+  },
+  "familyNameLabel": "Last name",
+  "@familyNameLabel": {
+    "description": "Sign-up field"
+  },
+  "authNameTooShort": "Enter at least 2 letters.",
+  "@authNameTooShort": {
+    "description": "Name field error on sign-up"
+  },
+  "authHaveAccount": "Already have an account?",
+  "@authHaveAccount": {
+    "description": "Before the sign-in link on the sign-up screen"
+  },
+  "authSignInInstead": "Sign in",
+  "@authSignInInstead": {
+    "description": "Link back to sign-in from sign-up"
+  },
+  "authTooSoon": "Please wait a minute before asking for another code.",
+  "@authTooSoon": {
+    "description": "Rate limit: one code a minute per address"
+  },
+  "authIncorrectCode": "That code isn’t right. Check it and try again.",
+  "@authIncorrectCode": {
+    "description": "Wrong verification code"
+  },
+  "authCodeExpired": "That code has expired. Ask for a new one.",
+  "@authCodeExpired": {
+    "description": "After too many wrong tries or when the attempt timed out"
+  },
+  "authNoAccountNote": "If this email has no account yet, we’ve emailed you how to create one instead.",
+  "@authNoAccountNote": {
+    "description": "On the code screen after asking for a sign-in code: the server never says whether an account exists"
+  },
+  "authNetworkError": "Couldn’t reach JCF. Check your connection and try again.",
+  "@authNetworkError": {
+    "description": "Sign-in step could not reach the server"
   }
 }

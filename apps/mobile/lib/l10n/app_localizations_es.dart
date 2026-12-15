@@ -2319,7 +2319,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get signInEmailSub =>
-      'Usa el correo que JCF tiene registrado. Te enviaremos un código de 6 dígitos.';
+      'Introduce tu correo electrónico. Te enviaremos un código de 6 dígitos.';
 
   @override
   String get phoneLocalFormatHint =>
@@ -2345,7 +2345,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get resendTipRecord =>
-      'Comprueba que sea el correo que JCF tiene registrado.';
+      'Comprueba que el correo electrónico esté bien escrito.';
 
   @override
   String get resendTipSpam => 'Mira también en Spam o Promociones.';
@@ -14602,4 +14602,50 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get centreCalendarFailed => 'No se pudo abrir tu calendario.';
+
+  @override
+  String get authNewHere => '¿Nuevo en JCF?';
+
+  @override
+  String get authCreateAccount => 'Crear una cuenta';
+
+  @override
+  String get signUpTitle => 'Crea tu cuenta';
+
+  @override
+  String get signUpSub =>
+      'Dinos tu nombre y tu correo. Te enviaremos un código de 6 dígitos para confirmarlo.';
+
+  @override
+  String get givenNameLabel => 'Nombre';
+
+  @override
+  String get familyNameLabel => 'Apellidos';
+
+  @override
+  String get authNameTooShort => 'Escribe al menos 2 letras.';
+
+  @override
+  String get authHaveAccount => '¿Ya tienes una cuenta?';
+
+  @override
+  String get authSignInInstead => 'Iniciar sesión';
+
+  @override
+  String get authTooSoon => 'Espera un minuto antes de pedir otro código.';
+
+  @override
+  String get authIncorrectCode =>
+      'Ese código no es correcto. Revísalo e inténtalo de nuevo.';
+
+  @override
+  String get authCodeExpired => 'Ese código ha caducado. Pide uno nuevo.';
+
+  @override
+  String get authNoAccountNote =>
+      'Si este correo aún no tiene cuenta, te hemos enviado un correo para crear una.';
+
+  @override
+  String get authNetworkError =>
+      'No se pudo conectar con JCF. Comprueba tu conexión e inténtalo de nuevo.';
 }

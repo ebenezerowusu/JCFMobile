@@ -106,7 +106,7 @@ class FakeAuth extends AuthController {
 }
 
 Member aMember({bool student = false}) => Member(
-  id: 7,
+  id: '7',
   fullName: 'Ama Owusu',
   email: 'ama.owusu@example.com',
   phone: '+233200000182',

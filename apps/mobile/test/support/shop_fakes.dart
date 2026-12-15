@@ -25,7 +25,7 @@ import 'package:jcf_mobile/l10n/app_localizations.dart';
 final shopToday = DateTime(2026, 12, 3, 9);
 
 const shopper = Member(
-  id: 7,
+  id: '7',
   fullName: 'Ama Owusu',
   email: 'ama@example.com',
   phone: '+233 20 000 0182',

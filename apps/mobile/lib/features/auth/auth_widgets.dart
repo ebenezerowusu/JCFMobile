@@ -6,6 +6,22 @@ import 'package:jcf_ui/jcf_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../notifications/notification_primer_prefs.dart';
 import '../welcome/welcome_prefs.dart';
+import 'auth_repository.dart';
+
+/// The app's own words for a failed sign-in step: the server's messages
+/// are English only.
+String authFailureText(BuildContext context, AuthFailureKind kind) {
+  final t = AppLocalizations.of(context)!;
+  return switch (kind) {
+    AuthFailureKind.invalidEmail => t.emailInvalidHint,
+    AuthFailureKind.invalidName => t.authNameTooShort,
+    AuthFailureKind.tooSoon => t.authTooSoon,
+    AuthFailureKind.incorrectCode => t.authIncorrectCode,
+    AuthFailureKind.codeExpired => t.authCodeExpired,
+    AuthFailureKind.network => t.authNetworkError,
+    AuthFailureKind.generic => t.genericError,
+  };
+}
 
 /// Shared pieces for the sign-in screens (design section 2), built on the
 /// Design Foundations components.

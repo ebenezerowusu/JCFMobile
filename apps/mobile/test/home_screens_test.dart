@@ -34,7 +34,7 @@ Member person({
   String name = 'Ama Mensah',
   String? centre = 'Accra Centre',
 }) => Member(
-  id: 1,
+  id: '1',
   fullName: name,
   email: 'ama@example.com',
   phone: '+233200000000',

@@ -840,6 +840,7 @@ class JcfTextField extends StatefulWidget {
     this.enabled = true,
     this.autofillHints,
     this.maxLines = 1,
+    this.textCapitalization = TextCapitalization.none,
   });
 
   final String? label;
@@ -856,6 +857,7 @@ class JcfTextField extends StatefulWidget {
   final bool enabled;
   final Iterable<String>? autofillHints;
   final int maxLines;
+  final TextCapitalization textCapitalization;
 
   @override
   State<JcfTextField> createState() => _JcfTextFieldState();
@@ -915,6 +917,7 @@ class _JcfTextFieldState extends State<JcfTextField> {
             enabled: widget.enabled,
             autofillHints: widget.autofillHints,
             maxLines: widget.maxLines,
+            textCapitalization: widget.textCapitalization,
             style: JcfText.body.copyWith(fontSize: 16, color: JcfColors.ink900),
             decoration: InputDecoration(
               hintText: widget.hint,

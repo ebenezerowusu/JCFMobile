@@ -12,6 +12,7 @@ import '../features/downloads/download_manager_screen.dart';
 import '../features/downloads/downloads_screen.dart';
 import '../features/wallpapers/wallpapers_screen.dart';
 import '../features/auth/session_expired_screen.dart';
+import '../features/auth/sign_up_screen.dart';
 import '../features/auth/signin_identifier_screen.dart';
 import '../features/donations/give_routes.dart';
 import '../features/shop/shop_routes.dart';
@@ -146,12 +147,13 @@ GoRouter createRouter() {
         path: '/session-expired',
         builder: (_, _) => const SessionExpiredScreen(),
       ),
-      // Sign-in is by email only (owner decision, Dec 2026): /login opens
-      // the email screen directly, and old phone links land there too.
+      // Sign-in is by email (the JIVA API's identity): /login opens the
+      // email screen directly, and old phone links land there too.
       GoRoute(
         path: '/login',
-        builder: (_, _) => const SignInIdentifierScreen(isPhone: false),
+        builder: (_, _) => const SignInIdentifierScreen(),
       ),
+      GoRoute(path: '/signup', builder: (_, _) => const SignUpScreen()),
       GoRoute(path: '/login/phone', redirect: (_, _) => '/login'),
       GoRoute(path: '/login/email', redirect: (_, _) => '/login'),
       // Notifications (design 13.3–13.7). Fixed paths before ':id'.
