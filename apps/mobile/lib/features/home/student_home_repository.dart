@@ -528,6 +528,7 @@ class StudentHomePayload {
     this.nextMilestone,
     this.mentor,
     this.nextStep,
+    this.tracksMentor = true,
   });
 
   final StudentSummary summary;
@@ -549,6 +550,10 @@ class StudentHomePayload {
   final StudentMilestone? nextMilestone;
   final StudentMentor? mentor;
   final StudentNextStep? nextStep;
+
+  /// False while mentors are not on the JIVA API: the mentor section is
+  /// hidden rather than saying nobody is assigned.
+  final bool tracksMentor;
 
   bool get hasOpenEnrolment => activeEnrolments.isNotEmpty;
 
@@ -714,6 +719,7 @@ class StudentHomeRepository {
       fetchedAt: DateTime.now(),
       primaryEnrolment: enrolment,
       continueCourse: course,
+      tracksMentor: false,
     );
   }
 

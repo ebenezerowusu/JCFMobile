@@ -314,6 +314,7 @@ void main() {
       expect(home.nextLiveClass, isNull);
       expect(home.nextMilestone, isNull);
       expect(home.mentor, isNull);
+      expect(home.tracksMentor, isFalse);
       expect(home.quickActions, isEmpty);
       expect(home.unreadNotificationCount, 0);
     });

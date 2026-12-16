@@ -161,7 +161,7 @@ class StudentHomeBody extends ConsumerWidget {
               // Keyed on the enrolment, not on the mentor: a student on a
               // course with nobody assigned yet is told so. Someone with no
               // course has no mentorship to report on at all.
-              if (enrolment != null) ...[
+              if (enrolment != null && payload.tracksMentor) ...[
                 const SizedBox(height: 26),
                 SectionTitle(title: t.mentorSupport),
                 const SizedBox(height: 10),

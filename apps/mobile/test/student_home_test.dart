@@ -768,4 +768,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('without mentor data the mentor section is hidden',
+      (tester) async {
+    useTallPhone(tester);
+    final base = payload(primary: enrolment());
+    await tester.pumpWidget(harness(StudentHomePayload(
+      summary: base.summary,
+      activeEnrolments: base.activeEnrolments,
+      assignedPractices: base.assignedPractices,
+      progress: base.progress,
+      inspirations: base.inspirations,
+      updates: base.updates,
+      quickActions: base.quickActions,
+      unreadNotificationCount: 0,
+      fetchedAt: base.fetchedAt,
+      primaryEnrolment: base.primaryEnrolment,
+      tracksMentor: false,
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Mentor Support'), findsNothing);
+  });
 }
