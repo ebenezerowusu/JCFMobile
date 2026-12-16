@@ -884,19 +884,21 @@ class StudentProgressSummary extends StatelessWidget {
                       progress.totalLessons,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  _Stat(
-                    icon: Icons.self_improvement_rounded,
-                    label: t.practicesCompleted(
-                      progress.completedPractices,
-                      progress.requiredPractices,
+                  if (progress.tracksPractice) ...[
+                    const SizedBox(height: 6),
+                    _Stat(
+                      icon: Icons.self_improvement_rounded,
+                      label: t.practicesCompleted(
+                        progress.completedPractices,
+                        progress.requiredPractices,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  _Stat(
-                    icon: Icons.local_fire_department_rounded,
-                    label: t.dayStreak(progress.currentStreak),
-                  ),
+                    const SizedBox(height: 6),
+                    _Stat(
+                      icon: Icons.local_fire_department_rounded,
+                      label: t.dayStreak(progress.currentStreak),
+                    ),
+                  ],
                 ],
               ),
             ),

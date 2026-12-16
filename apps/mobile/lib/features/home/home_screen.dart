@@ -5,13 +5,9 @@ import 'package:jcf_models/jcf_models.dart';
 import 'package:jcf_ui/jcf_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../activities/home_feed.dart';
 import '../auth/auth_controller.dart';
-import '../engagement/engagement_repository.dart';
 import '../inspiration/inspiration_repository.dart';
-import '../lessons/lessons_repository.dart';
-import '../practice/practice_repository.dart';
-import '../programs/programs_repository.dart';
+import 'home_api.dart';
 import 'home_widgets.dart';
 import 'member_home_screen.dart';
 import 'student_home_repository.dart';
@@ -64,15 +60,12 @@ class HomeScreen extends ConsumerWidget {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
-            ref.invalidate(announcementsProvider);
-            ref.invalidate(lessonsListProvider);
-            ref.invalidate(programsListProvider);
+            ref.invalidate(homeAnnouncementsProvider);
+            ref.invalidate(homeTeachingsProvider);
+            ref.invalidate(homeEventsProvider);
+            ref.invalidate(homeContinueProvider);
             ref.invalidate(inspirationTodayProvider);
             ref.invalidate(inspirationRecentProvider);
-            ref.invalidate(upcomingActivitiesProvider);
-            ref.invalidate(continueLearningProvider);
-            ref.invalidate(practiceSummaryProvider);
-            ref.invalidate(unreadNotificationCountProvider);
             if (tier == HomeTier.student) ref.invalidate(studentHomeProvider);
           },
           child: body,
@@ -92,14 +85,13 @@ class GuestHome extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context)!;
-    final lessons = ref.watch(lessonsListProvider);
+    final teachings = ref.watch(homeTeachingsProvider).asData?.value;
     final inspirations =
         ref.watch(inspirationRecentProvider).asData?.value ?? const [];
-    final activities =
-        ref.watch(upcomingActivitiesProvider).asData?.value ?? const [];
+    final activities = ref.watch(homeEventsProvider).asData?.value ?? const [];
 
-    final publicTeaching = lessons.asData?.value.results
-        .where((l) => !l.isLocked)
+    final publicTeaching = teachings
+        ?.where((l) => !l.isLocked)
         .cast<Teaching?>()
         .firstWhere((_) => true, orElse: () => null);
     // Lead with an imminent live session when there is one.
@@ -166,48 +158,52 @@ class _JourneyRow extends StatelessWidget {
     final scale = textScaleOf(context);
     return SizedBox(
       height: 168 * scale.clamp(1.0, 1.4),
-      child: LayoutBuilder(builder: (context, constraints) {
-        final cardWidth = constraints.maxWidth * 0.44;
-        final titleSize = journeyTitleSize(
-            [t.watchATeaching, t.tryAPractice, t.findAProgramme],
-            cardWidth - 20);
-        final cards = [
-          (
-            'assets/images/guest_watch_teaching.webp',
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final cardWidth = constraints.maxWidth * 0.44;
+          final titleSize = journeyTitleSize([
             t.watchATeaching,
-            t.watchTeachingSub,
-            '/lessons',
-          ),
-          (
-            'assets/images/guest_try_practice.webp',
             t.tryAPractice,
-            t.tryPracticeSub,
-            '/practice',
-          ),
-          (
-            'assets/images/guest_find_programme.webp',
             t.findAProgramme,
-            t.findProgrammeSub,
-            '/programs',
-          ),
-        ];
-        return ListView.separated(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          itemCount: cards.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 10),
-          itemBuilder: (context, i) => SizedBox(
-            width: cardWidth,
-            child: JourneyCard(
-              image: cards[i].$1,
-              title: cards[i].$2,
-              titleSize: titleSize,
-              sub: cards[i].$3,
-              onTap: () => context.go(cards[i].$4),
+          ], cardWidth - 20);
+          final cards = [
+            (
+              'assets/images/guest_watch_teaching.webp',
+              t.watchATeaching,
+              t.watchTeachingSub,
+              '/lessons',
             ),
-          ),
-        );
-      }),
+            (
+              'assets/images/guest_try_practice.webp',
+              t.tryAPractice,
+              t.tryPracticeSub,
+              '/practice',
+            ),
+            (
+              'assets/images/guest_find_programme.webp',
+              t.findAProgramme,
+              t.findProgrammeSub,
+              '/programs',
+            ),
+          ];
+          return ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            itemCount: cards.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) => SizedBox(
+              width: cardWidth,
+              child: JourneyCard(
+                image: cards[i].$1,
+                title: cards[i].$2,
+                titleSize: titleSize,
+                sub: cards[i].$3,
+                onTap: () => context.go(cards[i].$4),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

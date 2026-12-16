@@ -7,9 +7,8 @@ import 'package:jcf_ui/jcf_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../activities/home_feed.dart';
 import '../auth/auth_controller.dart';
-import '../engagement/engagement_repository.dart';
 import '../inspiration/inspiration_repository.dart';
-import '../lessons/lessons_repository.dart';
+import 'home_api.dart';
 import 'home_widgets.dart';
 
 /// The member home (design 4.2): for a signed-in person who is not a
@@ -25,12 +24,10 @@ class MemberHomeBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context)!;
     final member = ref.watch(authControllerProvider).asData?.value;
-    final unread =
-        ref.watch(unreadNotificationCountProvider).asData?.value ?? 0;
     final inspirations =
         ref.watch(inspirationRecentProvider).asData?.value ?? const [];
     final announcements =
-        ref.watch(announcementsProvider).asData?.value.results ?? const [];
+        ref.watch(homeAnnouncementsProvider).asData?.value ?? const [];
     final announcement = announcements.isEmpty
         ? null
         : announcements.firstWhere(
@@ -44,7 +41,7 @@ class MemberHomeBody extends ConsumerWidget {
       children: [
         HomeHeader(
           badge: TierBadge(label: t.memberChip, tone: JcfTone.purple),
-          unreadCount: unread,
+          // Notifications are not on the JIVA API yet (D-341): no count.
           onSearch: () => context.push('/search'),
           onBell: () => context.push('/notifications'),
         ),
@@ -200,7 +197,7 @@ class _ContinueLearningCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context)!;
-    final summary = ref.watch(continueLearningProvider);
+    final summary = ref.watch(homeContinueProvider);
     final all = summary.asData?.value?.series ?? const [];
     final inProgress = all.where((s) => s.percent < 100).toList();
     final series = inProgress.isNotEmpty
@@ -261,7 +258,7 @@ class _UpcomingCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context)!;
-    final activities = ref.watch(upcomingActivitiesProvider);
+    final activities = ref.watch(homeEventsProvider);
     final items = activities.asData?.value ?? const <ActivityItem>[];
     if (items.isEmpty) {
       return _HalfCard(

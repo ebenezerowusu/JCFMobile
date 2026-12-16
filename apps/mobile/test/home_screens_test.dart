@@ -7,7 +7,7 @@ import 'package:jcf_models/jcf_models.dart';
 
 import 'package:jcf_mobile/features/activities/home_feed.dart';
 import 'package:jcf_mobile/features/auth/auth_controller.dart';
-import 'package:jcf_mobile/features/engagement/engagement_repository.dart';
+import 'package:jcf_mobile/features/home/home_api.dart';
 import 'package:jcf_mobile/features/home/home_screen.dart';
 import 'package:jcf_mobile/features/home/member_home_screen.dart';
 import 'package:jcf_mobile/features/home/student_home_repository.dart';
@@ -15,7 +15,6 @@ import 'package:jcf_mobile/features/home/student_home_screen.dart';
 import 'package:jcf_mobile/features/inspiration/inspiration_repository.dart';
 import 'package:jcf_mobile/features/lessons/lessons_repository.dart';
 import 'package:jcf_mobile/features/more/quick_actions_screen.dart';
-import 'package:jcf_mobile/features/practice/practice_repository.dart';
 import 'package:jcf_mobile/l10n/app_localizations.dart';
 
 // --- fakes -----------------------------------------------------------------
@@ -44,7 +43,7 @@ Member person({
 );
 
 final _inspiration = Inspiration(
-  id: 3,
+  id: 'i-3',
   date: DateTime(2026, 12, 3),
   quote: 'A calmer mind creates a kinder world.',
   author: 'Dr. Baffour Jan',
@@ -134,7 +133,6 @@ Widget harness({
   ContinueLearning? learning = _learning,
   List<ActivityItem>? activities,
   List<Announcement> announcements = const [_announcement],
-  int unread = 2,
   double textScale = 1,
 }) {
   final router = GoRouter(
@@ -177,20 +175,13 @@ Widget harness({
   return ProviderScope(
     overrides: [
       authControllerProvider.overrideWith(() => _FakeAuth(member)),
-      lessonsListProvider.overrideWith(
-        (ref) async => const Paginated(count: 1, results: [_teaching]),
-      ),
+      homeTeachingsProvider.overrideWith((ref) async => const [_teaching]),
       inspirationRecentProvider.overrideWith((ref) async => [_inspiration]),
-      upcomingActivitiesProvider.overrideWith(
+      homeEventsProvider.overrideWith(
         (ref) async => activities ?? [_activity()],
       ),
-      announcementsProvider.overrideWith(
-        (ref) async =>
-            Paginated(count: announcements.length, results: announcements),
-      ),
-      continueLearningProvider.overrideWith((ref) async => learning),
-      unreadNotificationCountProvider.overrideWith((ref) async => unread),
-      practiceSummaryProvider.overrideWith((ref) async => null),
+      homeAnnouncementsProvider.overrideWith((ref) async => announcements),
+      homeContinueProvider.overrideWith((ref) async => learning),
       studentHomeProvider.overrideWith((ref) async => _studentPayload()),
     ],
     child: MaterialApp.router(
@@ -349,8 +340,8 @@ void main() {
       await tester.pumpWidget(harness(member: person()));
       await tester.pumpAndSettle();
       expect(find.text('Member'), findsOneWidget);
-      expect(find.byTooltip('Notifications, 2 unread'), findsOneWidget);
-      expect(find.text('2'), findsOneWidget);
+      // No count until notifications are on the JIVA API (D-341).
+      expect(find.byTooltip('Notifications'), findsOneWidget);
       expect(find.textContaining(', Ama'), findsOneWidget);
       expect(
         find.text('A more conscious you creates a brighter tomorrow.'),
@@ -412,7 +403,6 @@ void main() {
           learning: null,
           activities: const [],
           announcements: const [],
-          unread: 0,
         ),
       );
       await tester.pumpAndSettle();

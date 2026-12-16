@@ -6,7 +6,6 @@ import 'package:jcf_ui/jcf_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../activities/home_feed.dart';
-import '../practice/practice_repository.dart';
 import 'home_widgets.dart';
 import 'student_home_repository.dart';
 import 'student_home_widgets.dart';
@@ -102,7 +101,8 @@ class StudentHomeBody extends ConsumerWidget {
                   onOpenJourney: () => context.push('/practice/journey'),
                 ),
               ],
-              const _TodaysPractice(),
+              // Today's practice returns when practices are on the JIVA API
+              // (D-341).
               if (payload.nextStep case final step?) ...[
                 const SizedBox(height: 16),
                 StudentNextStepCard(step: step),
@@ -232,28 +232,6 @@ class StudentHomeBody extends ConsumerWidget {
     } catch (_) {
       messenger.showSnackBar(SnackBar(content: Text(t.genericError)));
     }
-  }
-}
-
-/// Today's practice from practice/summary — its own call, so it loads and
-/// fails on its own and never holds up the rest of the home.
-class _TodaysPractice extends ConsumerWidget {
-  const _TodaysPractice();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final summary = ref.watch(practiceSummaryProvider).asData?.value;
-    final practice = summary?.todaysPractice;
-    if (summary == null || practice == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: StudentTodaysPracticeCard(
-        title: practice.title,
-        minutes: practice.minutes,
-        streakDays: summary.streakDays,
-        onStart: () => context.go('/practice'),
-      ),
-    );
   }
 }
 

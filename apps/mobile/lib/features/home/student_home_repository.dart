@@ -1,8 +1,11 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:jcf_models/jcf_models.dart';
 
 import '../../core/providers.dart';
+import '../auth/auth_controller.dart';
 import '../inspiration/inspiration_repository.dart';
+import 'home_api.dart';
 
 /// Destination identifiers the API may send. Mapped to app routes; a raw
 /// route string from the server is never navigated to.
@@ -344,6 +347,7 @@ class ProgressSummary {
     required this.requiredPractices,
     required this.currentStreak,
     this.nextMilestonePercentage,
+    this.tracksPractice = true,
   });
 
   final int programPercentage;
@@ -353,6 +357,10 @@ class ProgressSummary {
   final int requiredPractices;
   final int currentStreak;
   final int? nextMilestonePercentage;
+
+  /// False while practices and streaks are not on the JIVA API: their
+  /// lines are hidden rather than showing a 0 that is not true.
+  final bool tracksPractice;
 
   int get clampedPercent => programPercentage.clamp(0, 100);
 
@@ -597,21 +605,200 @@ class StudentHomePayload {
   }
 }
 
-class StudentHomeRepository {
-  StudentHomeRepository(this._dio);
+/// The programme's name on the hero. A brand name: the same in every
+/// language, like "InnerSpace" in the translated strings.
+const innerSpaceName = 'InnerSpace';
 
+/// Builds the student home from the JIVA API: the InnerSpace membership from
+/// `/v1/me`, the lesson to continue and course progress from learning,
+/// announcements as updates, and the week's inspirations.
+///
+/// Sections the JIVA API has no data for yet (assigned practices, live
+/// classes, milestones, mentor, notifications, quick actions; see D-341) are
+/// left empty, and the screen hides them.
+class StudentHomeRepository {
+  StudentHomeRepository(this._api, this._dio);
+
+  final HomeApi _api;
   final Dio _dio;
 
-  Future<StudentHomePayload> load() async {
-    final res = await _dio.get<Map<String, dynamic>>('home/student/');
-    return StudentHomePayload.fromJson(res.data!);
+  Future<StudentHomePayload> load(Member member) async {
+    final errors = <Object>[];
+    Future<T> soft<T>(Future<T> call, T empty) => call.catchError((Object e) {
+      errors.add(e);
+      return empty;
+    });
+    final results = await Future.wait<Object?>([
+      soft(_api.continueLessons(), const <Map<String, dynamic>>[]),
+      soft(_api.courses(), const <Map<String, dynamic>>[]),
+      soft(_api.announcements(), const <Announcement>[]),
+      soft(_recentInspirations(), const <Inspiration>[]),
+    ]);
+    // One failed section still leaves a home; all of them failing is an error.
+    if (errors.length == results.length) throw errors.first;
+
+    final continueRows = results[0]! as List<Map<String, dynamic>>;
+    final courses = results[1]! as List<Map<String, dynamic>>;
+    final announcements = results[2]! as List<Announcement>;
+    final inspirations = results[3]! as List<Inspiration>;
+
+    final membership = member.innerSpace;
+    final course = _courseToContinue(continueRows, courses);
+    final courseRow = course == null
+        ? null
+        : courses.firstWhere(
+            (c) => c['slug'] == course.courseId,
+            orElse: () => const {},
+          );
+    final total = courseRow?['lesson_count'] as int? ?? 0;
+    final completed = courseRow?['completed_count'] as int? ?? 0;
+    final percent = total > 0 ? completed * 100 ~/ total : 0;
+
+    final enrolment = membership == null
+        ? null
+        : ProgramEnrolment(
+            enrolmentId: 0,
+            programId: membership.program,
+            programTitle: innerSpaceName,
+            cohort: '',
+            intake: '',
+            currentModuleTitle: course?.lessonTitle ?? '',
+            progressPercentage: percent,
+            status: membership.isCurrent
+                ? 'active'
+                : membership.status.toLowerCase(),
+            isPrimary: true,
+            destination: StudentDestination.program,
+          );
+
+    return StudentHomePayload(
+      summary: StudentSummary(
+        preferredName: '',
+        firstName: member.givenName,
+        studentStatus: membership == null
+            ? 'none'
+            : membership.isCurrent
+            ? 'active'
+            : membership.status.toLowerCase(),
+        accessExpiresAt: membership?.expiresAt?.toLocal(),
+      ),
+      activeEnrolments: [
+        if (enrolment != null && membership!.isCurrent) enrolment,
+      ],
+      assignedPractices: const [],
+      progress: ProgressSummary(
+        programPercentage: percent,
+        completedLessons: completed,
+        totalLessons: total,
+        completedPractices: 0,
+        requiredPractices: 0,
+        currentStreak: 0,
+        tracksPractice: false,
+      ),
+      inspirations: inspirations,
+      updates: [
+        for (final a in announcements.take(3))
+          StudentUpdate(
+            id: '',
+            type: 'announcement',
+            title: a.title,
+            summary: a.summary,
+            priority: 'normal',
+            read: true,
+            destination: StudentDestination.announcement,
+            publishedAt: DateTime.tryParse(a.createdAt ?? '')?.toLocal(),
+          ),
+      ],
+      quickActions: const [],
+      unreadNotificationCount: 0,
+      fetchedAt: DateTime.now(),
+      primaryEnrolment: enrolment,
+      continueCourse: course,
+    );
+  }
+
+  Future<List<Inspiration>> _recentInspirations() async {
+    final res = await _dio.get<List<dynamic>>(
+      'inspirations',
+      queryParameters: {'limit': 7},
+    );
+    return [
+      for (final row in res.data ?? const [])
+        Inspiration.fromJson(row as Map<String, dynamic>),
+    ];
   }
 }
 
+/// The lesson the student was last watching; otherwise the first InnerSpace
+/// course they may open and have not finished. Null when there is neither.
+CourseProgress? _courseToContinue(
+  List<Map<String, dynamic>> continueRows,
+  List<Map<String, dynamic>> courses,
+) {
+  if (continueRows.isNotEmpty) {
+    final course = continueRows.first['course'] as Map<String, dynamic>;
+    final lesson = continueRows.first['lesson'] as Map<String, dynamic>;
+    final duration = lesson['duration_sec'] as int?;
+    final position = lesson['position_sec'] as int? ?? 0;
+    final row = courses.firstWhere(
+      (c) => c['slug'] == course['slug'],
+      orElse: () => const {},
+    );
+    return CourseProgress(
+      courseTitle: course['title'] as String? ?? '',
+      moduleTitle: '',
+      lessonTitle: lesson['title'] as String? ?? '',
+      lessonType: 'video',
+      progressPercentage: duration != null && duration > 0
+          ? (position * 100 ~/ duration).clamp(0, 100)
+          : 0,
+      started: true,
+      accessGranted: !(lesson['locked'] as bool? ?? false),
+      destination: StudentDestination.lesson,
+      courseId: course['slug'] as String? ?? '',
+      lessonId: lesson['slug'] as String?,
+      remainingSeconds: duration == null
+          ? null
+          : (duration - position).clamp(0, duration),
+      imageUrl:
+          lesson['thumbnail'] as String? ?? row['cover_image'] as String? ?? '',
+      lessonNumber: lesson['position'] as int?,
+      totalLessons: row['lesson_count'] as int?,
+    );
+  }
+  for (final c in courses) {
+    final total = c['lesson_count'] as int? ?? 0;
+    final done = c['completed_count'] as int? ?? 0;
+    if (c['program'] != 'INNER_SPACE' ||
+        (c['locked'] as bool? ?? true) ||
+        total == 0 ||
+        done >= total) {
+      continue;
+    }
+    return CourseProgress(
+      courseTitle: c['title'] as String? ?? '',
+      moduleTitle: '',
+      lessonTitle: '',
+      lessonType: 'video',
+      progressPercentage: done * 100 ~/ total,
+      started: done > 0,
+      accessGranted: true,
+      destination: StudentDestination.program,
+      courseId: c['slug'] as String? ?? '',
+      imageUrl: c['cover_image'] as String? ?? '',
+      totalLessons: total,
+    );
+  }
+  return null;
+}
+
 final studentHomeRepositoryProvider = Provider<StudentHomeRepository>(
-  (ref) => StudentHomeRepository(ref.watch(dioProvider)),
+  (ref) =>
+      StudentHomeRepository(ref.watch(homeApiProvider), ref.watch(dioProvider)),
 );
 
-final studentHomeProvider = FutureProvider<StudentHomePayload>(
-  (ref) => ref.watch(studentHomeRepositoryProvider).load(),
-);
+final studentHomeProvider = FutureProvider<StudentHomePayload>((ref) async {
+  final member = ref.watch(authControllerProvider).asData?.value;
+  if (member == null) throw StateError('The student home needs a member.');
+  return ref.watch(studentHomeRepositoryProvider).load(member);
+});

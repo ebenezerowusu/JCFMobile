@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import 'package:jcf_ui/jcf_ui.dart';
 
 import 'package:jcf_mobile/features/inspiration/inspiration_repository.dart';
-import 'package:jcf_mobile/features/practice/practice_repository.dart';
 import 'package:jcf_mobile/features/home/student_home_repository.dart';
 import 'package:jcf_mobile/features/home/student_home_screen.dart';
 import 'package:jcf_mobile/features/home/student_home_widgets.dart';
@@ -107,24 +106,6 @@ CourseProgress course({
       levelTitle: levelTitle,
     );
 
-PracticeSummary practiceSummary({int streak = 7}) => PracticeSummary(
-      streakDays: streak,
-      week: const [],
-      weekTotal: 0,
-      weekDaysDone: 0,
-      weeklyGoal: 7,
-      goalPercent: 0,
-      doneToday: false,
-      todaysPractice: const Practice(
-        id: 1,
-        title: 'Balanced-State Practice',
-        description: '',
-        category: 'breath',
-        minutes: 20,
-      ),
-      practices: const [],
-    );
-
 PracticeAssignment assignment({
   String status = 'not_started',
   DateTime? dueAt,
@@ -172,8 +153,7 @@ void useTallPhone(WidgetTester tester, {double width = 390}) {
 Widget harness(StudentHomePayload? data,
     {Object? error,
     Locale locale = const Locale('en'),
-    double textScale = 1,
-    PracticeSummary? practice}) {
+    double textScale = 1}) {
   final router = GoRouter(routes: [
     GoRoute(
       path: '/',
@@ -199,7 +179,6 @@ Widget harness(StudentHomePayload? data,
           : data == null
               ? Completer<StudentHomePayload>().future
               : Future.value(data)),
-      practiceSummaryProvider.overrideWith((ref) async => practice),
     ],
     child: MaterialApp.router(
       routerConfig: router,
@@ -421,20 +400,7 @@ void main() {
     expect(find.byKey(const ValueKey('student-hero-journey')), findsNothing);
   });
 
-  testWidgets("today's practice comes from the practice summary",
-      (tester) async {
-    useTallPhone(tester);
-    await tester.pumpWidget(harness(payload(primary: enrolment()),
-        practice: practiceSummary()));
-    await tester.pumpAndSettle();
-    expect(find.text("Today's practice"), findsOneWidget);
-    expect(find.text('7-day streak'), findsOneWidget);
-    expect(find.text('Balanced-State Practice'), findsOneWidget);
-    expect(find.text('20 min'), findsOneWidget);
-    expect(find.text('Start'), findsOneWidget);
-  });
-
-  testWidgets("no suggested practice hides today's practice",
+  testWidgets("today's practice stays hidden until practices are on the JIVA API",
       (tester) async {
     useTallPhone(tester);
     await tester.pumpWidget(harness(payload(primary: enrolment())));
@@ -495,15 +461,13 @@ void main() {
         liveClass:
             liveClass(startsAt: DateTime.now().add(const Duration(days: 2))),
       ),
-      practice: practiceSummary(),
     ));
     await tester.pumpAndSettle();
     double top(Finder f) => tester.getTopLeft(f).dy;
     final hero = top(find.byType(StudentProgramHero));
-    final practice = top(find.byType(StudentTodaysPracticeCard));
     final next = top(find.byType(StudentNextStepCard));
     final live = top(find.byType(StudentLiveClassCard));
-    expect(hero < practice && practice < next && next < live, isTrue);
+    expect(hero < next && next < live, isTrue);
   });
 
   testWidgets('no overflow at 320×568 with large text', (tester) async {
@@ -529,7 +493,7 @@ void main() {
         unread: 120,
         inspirations: [
           Inspiration(
-            id: 1,
+            id: 'i-1',
             date: DateTime(2026, 10, 4),
             quote: 'Freedom begins with awareness.',
             author: 'Dr. Baffour Jan',
@@ -537,7 +501,6 @@ void main() {
           ),
         ],
       ),
-      practice: practiceSummary(),
       textScale: 1.6,
     ));
     await tester.pumpAndSettle();
@@ -726,10 +689,8 @@ void main() {
     await tester.pumpWidget(harness(
       payload(primary: enrolment(), course: course(lessonNumber: 4)),
       locale: const Locale('fr'),
-      practice: practiceSummary(),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Pratique du jour'), findsOneWidget);
     expect(find.text('Continuer la leçon 4'), findsOneWidget);
     expect(find.text('Étudiant'), findsOneWidget);
   });
@@ -789,7 +750,7 @@ void main() {
     useTallPhone(tester);
     await tester.pumpWidget(harness(payload(inspirations: [
       Inspiration(
-        id: 1,
+        id: 'i-1',
         date: DateTime(2026, 10, 4),
         quote: 'Freedom begins with awareness.',
         author: 'Dr. Baffour Jan',
