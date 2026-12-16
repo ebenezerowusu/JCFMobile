@@ -3,8 +3,10 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jcf_mobile/features/home/home_api.dart';
 import 'package:jcf_mobile/features/lessons/lessons_repository.dart';
 import 'package:jcf_mobile/features/lessons/teaching_api.dart';
+import 'package:jcf_mobile/features/lessons/teaching_models.dart';
 import 'package:jcf_mobile/features/player/media_models.dart';
 
 /// The teaching page reads the JIVA API: these check the paths it calls and
@@ -17,6 +19,7 @@ class _FakeAdapter implements HttpClientAdapter {
   final Map<String, Object> routes;
   final calls = <String>[];
   final bodies = <String, Object?>{};
+  final queries = <Map<String, String>>[];
 
   @override
   Future<ResponseBody> fetch(
@@ -28,6 +31,7 @@ class _FakeAdapter implements HttpClientAdapter {
         '${options.method} ${options.uri.path.replaceFirst('/v1/', '')}';
     calls.add(key);
     bodies[key] = options.data;
+    queries.add(options.uri.queryParameters);
     final body = routes[key];
     if (body == null) return ResponseBody.fromString('{}', 404);
     if (body is int) return ResponseBody.fromString('', body);
@@ -284,6 +288,113 @@ void main() {
         'PUT content/items/0190-quiet/progress',
         'PUT content/items/0190-quiet/progress',
       ]);
+    });
+  });
+
+  group('the library', () {
+    Map<String, dynamic> card(String slug, {String? kind = 'VIDEO'}) => {
+      ..._item(),
+      'slug': slug,
+      'media_kind': kind,
+      'locked': slug == 'members',
+    }..remove('body');
+
+    test('filters, sorting and paging become the JIVA query', () async {
+      final (repo, adapter) = _repo({
+        'GET content/library': {
+          'count': 45,
+          'items': [card('a'), card('b', kind: 'AUDIO'), card('c', kind: null)],
+          'next_offset': 40,
+        },
+      });
+      final query = const LibraryQuery(
+        kinds: {'written', 'audio'},
+        topics: {'sleep', 'breath'},
+        lengths: {'short'},
+        languages: {'fr'},
+        sort: LibrarySort.longest,
+        search: 'calm',
+        freeOnly: true,
+      );
+      final page = await repo.library(query, page: 3);
+      expect(adapter.queries.single, {
+        'type': 'TEACHING',
+        'kind': 'AUDIO,WRITTEN',
+        'tag': 'breath,sleep',
+        'length': 'SHORT',
+        'language': 'fr',
+        'q': 'calm',
+        'open': 'true',
+        'sort': 'LONGEST',
+        'limit': '20',
+        'offset': '40',
+      });
+      expect(page.count, 45);
+      expect(page.next, isNotNull);
+      expect(
+        [for (final t in page.results) t.effectiveKind],
+        ['video', 'audio', 'written'],
+      );
+    });
+
+    test(
+      'the last page has no next; course order falls back to newest',
+      () async {
+        final (repo, adapter) = _repo({
+          'GET content/library': {
+            'count': 1,
+            'items': [card('a')],
+            'next_offset': null,
+          },
+        });
+        final page = await repo.library(
+          const LibraryQuery(sort: LibrarySort.course, series: 'foundations'),
+        );
+        expect(page.next, isNull);
+        expect(adapter.queries.single['sort'], 'NEWEST');
+        expect(adapter.queries.single.containsKey('offset'), isFalse);
+      },
+    );
+
+    test('the filter sheet count asks for no items', () async {
+      final (repo, adapter) = _repo({
+        'GET content/library': {'count': 7, 'items': [], 'next_offset': null},
+      });
+      expect(await repo.count(const LibraryQuery(kinds: {'video'})), 7);
+      expect(adapter.queries.single['limit'], '0');
+      expect(adapter.queries.single['kind'], 'VIDEO');
+    });
+
+    test('facets keep the topic names and language codes', () async {
+      final (repo, adapter) = _repo({
+        'GET content/library/facets': {
+          'total': 5,
+          'topics': [
+            {'value': 'breath', 'label': 'Breath', 'count': 2},
+          ],
+          'languages': [
+            {'value': 'en', 'label': 'en', 'count': 4},
+          ],
+        },
+      });
+      final facets = await repo.facets();
+      expect(adapter.queries.single, {'type': 'TEACHING'});
+      expect(facets.total, 5);
+      expect(
+        (facets.topics.single.value, facets.topics.single.label),
+        ('breath', 'Breath'),
+      );
+      expect(facets.languages.single.value, 'en');
+    });
+
+    test('a card carries its topics and its lock', () {
+      final locked = teachingFromItem(card('members'));
+      expect(locked.isLocked, isTrue);
+      expect(locked.isPremium, isTrue);
+      expect(
+        [for (final t in locked.topics) t.name],
+        ['Breath', 'Inner Peace'],
+      );
     });
   });
 }

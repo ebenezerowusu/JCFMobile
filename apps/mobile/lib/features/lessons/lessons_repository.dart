@@ -4,9 +4,13 @@ import 'package:jcf_models/jcf_models.dart';
 
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import '../home/home_api.dart' show teachingFromItem;
 import 'course_models.dart';
 import 'teaching_api.dart';
 import 'teaching_models.dart';
+
+/// Teachings per library page.
+const libraryPageSize = 20;
 
 /// The JIVA sections a teaching link may point into, in the order tried.
 const teachingChannels = ['MASTER', 'INNER_SPACE', 'FOUNDATION'];
@@ -17,40 +21,68 @@ class LessonsRepository {
   final Dio _dio;
 
   /// The newest teachings, unfiltered (the guest home's public teaching).
-  Future<Paginated<Teaching>> list({String? search}) async {
-    final res = await _dio.get<Map<String, dynamic>>(
-      'teachings/',
-      queryParameters: {
-        if (search != null && search.isNotEmpty) 'search': search,
-      },
-    );
-    return Paginated.fromJson(res.data!, Teaching.fromJson);
-  }
+  Future<Paginated<Teaching>> list({String? search}) =>
+      library(LibraryQuery(search: search ?? ''));
 
-  /// One page of the library (design 5.2). [page] is 1-based.
+  /// One page of the library (design 5.2) from the JIVA API. [page] is
+  /// 1-based.
   Future<Paginated<Teaching>> library(
     LibraryQuery query, {
     int page = 1,
   }) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'teachings/',
-      queryParameters: {...query.toParams(), if (page > 1) 'page': '$page'},
+      'content/library',
+      queryParameters: {
+        ...query.toParams(),
+        'limit': '$libraryPageSize',
+        if (page > 1) 'offset': '${(page - 1) * libraryPageSize}',
+      },
     );
-    return Paginated.fromJson(res.data!, Teaching.fromJson);
+    final data = res.data ?? const <String, dynamic>{};
+    return Paginated(
+      count: data['count'] as int? ?? 0,
+      results: [
+        for (final row in (data['items'] as List? ?? const []))
+          teachingFromItem(row as Map<String, dynamic>),
+      ],
+      next: data['next_offset'] == null ? null : '${data['next_offset']}',
+    );
   }
 
   /// How many teachings [query] finds — the filter sheet's "Show n".
   Future<int> count(LibraryQuery query) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'teachings/',
-      queryParameters: {...query.toParams(), 'count_only': '1'},
+      'content/library',
+      queryParameters: {...query.toParams(), 'limit': '0'},
     );
     return res.data?['count'] as int? ?? 0;
   }
 
+  /// The filter sheet's topics and languages, with how many teachings each.
   Future<TeachingFacets> facets() async {
-    final res = await _dio.get<Map<String, dynamic>>('teachings/facets/');
-    return TeachingFacets.fromJson(res.data ?? const {});
+    final res = await _dio.get<Map<String, dynamic>>(
+      'content/library/facets',
+      queryParameters: {'type': 'TEACHING'},
+    );
+    final data = res.data ?? const <String, dynamic>{};
+    FacetValue facet(Object? row) {
+      final m = row as Map<String, dynamic>;
+      return FacetValue(
+        value: m['value'] as String? ?? '',
+        label: m['label'] as String? ?? '',
+        count: m['count'] as int? ?? 0,
+      );
+    }
+
+    return TeachingFacets(
+      total: data['total'] as int? ?? 0,
+      topics: [
+        for (final row in (data['topics'] as List? ?? const [])) facet(row),
+      ],
+      languages: [
+        for (final row in (data['languages'] as List? ?? const [])) facet(row),
+      ],
+    );
   }
 
   /// The teaching page from the JIVA API. Links carry only the slug, so the

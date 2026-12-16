@@ -523,7 +523,7 @@ void main() {
       await tester.tap(find.text('Shortest'));
       await tester.pumpAndSettle();
       expect(lessons.queries.last.sort, LibrarySort.shortest);
-      expect(lessons.queries.last.toParams()['ordering'], 'shortest');
+      expect(lessons.queries.last.toParams()['sort'], 'SHORTEST');
       expect(find.text('Shortest'), findsOneWidget);
     });
 

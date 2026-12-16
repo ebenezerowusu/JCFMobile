@@ -90,17 +90,26 @@ class LibraryQuery {
     freeOnly: freeOnly,
   );
 
+  /// The JIVA library's query (`GET /v1/content/library`): teachings in
+  /// every section; members-only ones come back locked. "Course order" and
+  /// [series] have no JIVA equivalent yet and fall back to newest (D-345).
   Map<String, String> toParams() {
-    String join(Set<String> values) => (values.toList()..sort()).join(',');
+    String join(Iterable<String> values) => (values.toList()..sort()).join(',');
     return {
-      if (kinds.isNotEmpty) 'kind': join(kinds),
-      if (topics.isNotEmpty) 'topic': join(topics),
-      if (lengths.isNotEmpty) 'length': join(lengths),
+      'type': 'TEACHING',
+      if (kinds.isNotEmpty) 'kind': join(kinds.map((k) => k.toUpperCase())),
+      if (topics.isNotEmpty) 'tag': join(topics),
+      if (lengths.isNotEmpty)
+        'length': join(lengths.map((l) => l.toUpperCase())),
       if (languages.isNotEmpty) 'language': join(languages),
-      'series': ?series,
-      if (search.isNotEmpty) 'search': search,
-      if (freeOnly) 'tier': 'general',
-      'ordering': sort.name,
+      if (search.isNotEmpty) 'q': search,
+      if (freeOnly) 'open': 'true',
+      'sort': switch (sort) {
+        LibrarySort.oldest => 'OLDEST',
+        LibrarySort.shortest => 'SHORTEST',
+        LibrarySort.longest => 'LONGEST',
+        LibrarySort.newest || LibrarySort.course => 'NEWEST',
+      },
     };
   }
 

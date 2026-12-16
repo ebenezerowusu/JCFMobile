@@ -1,5 +1,7 @@
 import 'package:jcf_models/jcf_models.dart';
 
+import '../home/home_api.dart' show topicName;
+
 import 'teaching_models.dart';
 
 /// The JIVA API's item page (`GET /v1/content/channels/{channel}/items/{slug}`,
@@ -26,7 +28,7 @@ TeachingDetail teachingDetailFromItem(
   final completed = json['completed'] as bool? ?? false;
   final tags = [
     for (final slug in (json['tags'] as List? ?? const []))
-      TopicRef(slug: '$slug', name: tagNames['$slug'] ?? _titleCase('$slug')),
+      TopicRef(slug: '$slug', name: tagNames['$slug'] ?? topicName('$slug')),
   ];
 
   return TeachingDetail(
@@ -105,9 +107,3 @@ String _externalUrl(Map<String, dynamic>? media) {
 
 String _resourceUrl(Map<String, dynamic> media) =>
     media['url'] as String? ?? _externalUrl(media);
-
-String _titleCase(String slug) => slug
-    .split(RegExp('[-_]+'))
-    .where((w) => w.isNotEmpty)
-    .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
-    .join(' ');

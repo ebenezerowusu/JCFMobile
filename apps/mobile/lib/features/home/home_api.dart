@@ -98,6 +98,7 @@ DateTime? _date(Object? value) =>
 /// A JIVA content card (`ItemCardOut`) as the home's teaching card.
 Teaching teachingFromItem(Map<String, dynamic> json) {
   final locked = json['locked'] as bool? ?? false;
+  final mediaKind = json['media_kind'] as String?;
   return Teaching(
     id: 0,
     slug: json['slug'] as String? ?? '',
@@ -105,7 +106,13 @@ Teaching teachingFromItem(Map<String, dynamic> json) {
     format: '',
     language: json['language'] as String? ?? 'en',
     tier: locked ? 'premium' : 'general',
-    mediaKind: 'video',
+    mediaKind: mediaKind == 'AUDIO' ? 'audio' : 'video',
+    // No main video or audio: a written teaching.
+    kind: json.containsKey('media_kind') && mediaKind == null ? 'written' : '',
+    topics: [
+      for (final slug in (json['tags'] as List? ?? const []))
+        TopicRef(slug: '$slug', name: topicName('$slug')),
+    ],
     isLocked: locked,
     durationSeconds: json['duration_sec'] as int?,
     thumbnailUrl:
@@ -195,3 +202,11 @@ final homeContinueProvider = FutureProvider.autoDispose<ContinueLearning?>((
   if (!ref.watch(isLoggedInProvider)) return null;
   return ref.watch(homeApiProvider).continueWatching();
 });
+
+/// A topic's name from its slug, until cards carry names ("inner-peace" →
+/// "Inner Peace").
+String topicName(String slug) => slug
+    .split(RegExp('[-_]+'))
+    .where((w) => w.isNotEmpty)
+    .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+    .join(' ');
