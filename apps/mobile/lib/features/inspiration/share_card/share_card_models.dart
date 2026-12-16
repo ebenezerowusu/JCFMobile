@@ -7,6 +7,16 @@ import '../inspiration_detail_repository.dart';
 
 const _assetRoot = 'assets/images/daily_inspiration_share_card';
 
+/// The artwork this release ships with, by design and format. Staff switch
+/// designs on and off in the JIVA console; a design (or format) without
+/// artwork here is left out until a release adds it.
+const bundledShareArtwork = {
+  'cosmic': {ShareCardFormat.square, ShareCardFormat.story},
+  'dawn': {ShareCardFormat.square},
+  'stillness': {ShareCardFormat.square},
+  'light': {ShareCardFormat.square},
+};
+
 enum ShareCardFormat {
   square,
   story;
@@ -160,7 +170,7 @@ class ShareCardData {
     defaultTemplateId: json['default_template_id'] as String? ?? 'cosmic',
     templates: [
       for (final row in (json['templates'] as List? ?? []))
-        ShareCardTemplate.fromJson(row as Map<String, dynamic>),
+        ?_withArtwork(ShareCardTemplate.fromJson(row as Map<String, dynamic>)),
     ],
     websiteLabel: json['website_label'] as String? ?? '',
     author: json['author'] as String?,
@@ -264,3 +274,21 @@ final shareCardDataProvider = FutureProvider.family
     .autoDispose<ShareCardData, String>((ref, id) {
       return ref.watch(shareCardRepositoryProvider).load(id);
     });
+
+/// [template] with only the formats this release has artwork for; null when
+/// it has none.
+ShareCardTemplate? _withArtwork(ShareCardTemplate template) {
+  final bundled = bundledShareArtwork[template.id] ?? const {};
+  final formats = [
+    for (final f in template.formats)
+      if (bundled.contains(f)) f,
+  ];
+  if (formats.isEmpty) return null;
+  return ShareCardTemplate(
+    id: template.id,
+    name: template.name,
+    recommendedTextColor: template.recommendedTextColor,
+    formats: formats,
+    enabled: template.enabled,
+  );
+}

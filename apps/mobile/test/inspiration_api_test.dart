@@ -233,6 +233,28 @@ void main() {
     expect(data.templates[1].recommendedTextColor, ShareCardTextColorMode.dark);
   });
 
+  test('designs without artwork in this release are left out', () {
+    final data = ShareCardData.fromJson({
+      'id': '0190-be-still',
+      'templates': [
+        {
+          'id': 'aurora', // added by staff before an app release has it
+          'name': 'Aurora',
+          'recommended_text_color': 'light',
+          'formats': ['square', 'story'],
+        },
+        {
+          'id': 'dawn', // only square artwork ships
+          'name': 'Dawn',
+          'recommended_text_color': 'light',
+          'formats': ['square', 'story'],
+        },
+      ],
+    });
+    expect([for (final t in data.templates) t.id], ['dawn']);
+    expect(data.templates.single.formats, [ShareCardFormat.square]);
+  });
+
   group('Markdown body', () {
     List<(BlockType, String)> read(String md) => [
       for (final b in markdownToBlocks(md))
