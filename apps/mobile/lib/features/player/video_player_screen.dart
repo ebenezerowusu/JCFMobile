@@ -153,7 +153,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                       header: true,
                       child: Text(item.title, style: JcfText.h3),
                     ),
-                    if (signedIn && item.teachingId != null) ...[
+                    if (signedIn && item.tracksProgress) ...[
                       const SizedBox(height: 4),
                       Text(t.playerSavesPlace, style: JcfText.meta),
                     ],

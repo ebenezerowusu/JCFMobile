@@ -26,7 +26,12 @@ final shuffleRandomProvider = Provider<Random>((ref) => Random());
 ///
 /// Progress goes to `learning/lessons/<id>/progress/` — the endpoint that
 /// owns completion (90 %) and the resume position (D-133) — only for a
-/// signed-in reader and only for teachings.
+/// signed-in reader and only for teachings. A JIVA teaching reports to
+/// `content/items/<id>/progress`, which keeps only the place and a finished
+/// flag, so the app marks it finished at [completedAtPercent].
+/// Where a JIVA teaching counts as finished, as the old server decided.
+const completedAtPercent = 90;
+
 class MediaController extends Notifier<MediaSessionState> {
   MediaEngine? _engine;
   Timer? _progressTimer;
@@ -367,8 +372,7 @@ class MediaController extends Notifier<MediaSessionState> {
   Future<void> _report({bool complete = false}) async {
     if (!ref.mounted) return;
     final item = state.item;
-    final id = item?.teachingId;
-    if (item == null || id == null) return;
+    if (item == null || !item.tracksProgress) return;
     if (!ref.read(isLoggedInProvider)) return;
     final length = state.length;
     if (length <= Duration.zero) return;
@@ -381,9 +385,24 @@ class MediaController extends Notifier<MediaSessionState> {
     if (report == _lastReported) return;
     _lastReported = report;
     try {
-      await ref
-          .read(learningRepositoryProvider)
-          .reportProgress(id, percent: percent, positionSeconds: seconds);
+      final itemId = item.contentItemId;
+      if (itemId != null) {
+        await ref
+            .read(lessonsRepositoryProvider)
+            .reportItemProgress(
+              itemId,
+              positionSeconds: seconds,
+              completed: percent >= completedAtPercent,
+            );
+      } else {
+        await ref
+            .read(learningRepositoryProvider)
+            .reportProgress(
+              item.teachingId!,
+              percent: percent,
+              positionSeconds: seconds,
+            );
+      }
     } catch (_) {
       // Progress is best effort; the next report carries it.
       _lastReported = null;

@@ -97,7 +97,7 @@ class FakeLessons extends LessonsRepository {
 
   final List<LibraryQuery> queries = [];
   final List<LibraryQuery> counted = [];
-  final List<(int, bool)> saves = [];
+  final List<(String, bool)> saves = [];
   final List<ContentLanguagePrefs> savedLanguages = [];
 
   List<Teaching> _filter(LibraryQuery q) {
@@ -150,12 +150,13 @@ class FakeLessons extends LessonsRepository {
   );
 
   @override
-  Future<TeachingDetail> detail(String slug) async =>
-      TeachingDetail.fromJson(detailJson ?? _detailJson());
+  Future<TeachingDetail> detail(String slug) async => TeachingDetail.fromJson(
+    detailJson ?? _detailJson(),
+  ).copyWith(itemId: 'item-1');
 
   @override
-  Future<bool> setSaved(int teachingId, {required bool saved}) async {
-    saves.add((teachingId, saved));
+  Future<bool> setSaved(String itemId, {required bool saved}) async {
+    saves.add((itemId, saved));
     return saved;
   }
 
@@ -738,7 +739,7 @@ void main() {
 
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      expect(lessons.saves, [(1, true)]);
+      expect(lessons.saves, [('item-1', true)]);
       expect(find.text('Saved'), findsOneWidget);
       expect(find.text('Saved to your library'), findsOneWidget);
 

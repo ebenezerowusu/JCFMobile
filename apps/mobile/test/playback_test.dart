@@ -124,7 +124,7 @@ class FakeLessons extends LessonsRepository {
       TeachingDetail.fromJson(details[slug]!);
 
   @override
-  Future<void> markCompleted(String slug) async {}
+  Future<void> markCompleted(String itemId, {int? durationSeconds}) async {}
 
   @override
   Future<Paginated<Teaching>> library(

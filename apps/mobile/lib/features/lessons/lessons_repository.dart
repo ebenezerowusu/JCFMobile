@@ -5,7 +5,11 @@ import 'package:jcf_models/jcf_models.dart';
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
 import 'course_models.dart';
+import 'teaching_api.dart';
 import 'teaching_models.dart';
+
+/// The JIVA sections a teaching link may point into, in the order tried.
+const teachingChannels = ['MASTER', 'INNER_SPACE', 'FOUNDATION'];
 
 class LessonsRepository {
   LessonsRepository(this._dio);
@@ -49,24 +53,67 @@ class LessonsRepository {
     return TeachingFacets.fromJson(res.data ?? const {});
   }
 
-  /// The teaching page, or its locked preview (`locked: true`).
+  /// The teaching page from the JIVA API. Links carry only the slug, so the
+  /// sections are tried in turn: the master's teachings first. A teaching the
+  /// reader may not open answers 403 (the screen shows the sign-in gate).
   Future<TeachingDetail> detail(String slug) async {
-    final res = await _dio.get<Map<String, dynamic>>('teachings/$slug/');
-    return TeachingDetail.fromJson(res.data!);
+    final tagNames = _tagNames();
+    DioException? notFound;
+    for (final channel in teachingChannels) {
+      try {
+        final res = await _dio.get<Map<String, dynamic>>(
+          'content/channels/$channel/items/$slug',
+        );
+        return teachingDetailFromItem(res.data!, tagNames: await tagNames);
+      } on DioException catch (error) {
+        if (error.response?.statusCode != 404) rethrow;
+        notFound = error;
+      }
+    }
+    throw notFound!;
   }
 
-  Future<void> markCompleted(String slug) async {
-    await _dio.post('teachings/$slug/progress/', data: {'completed': true});
+  /// Topic names by slug; plain slugs when they cannot be loaded.
+  Future<Map<String, String>> _tagNames() async {
+    try {
+      final res = await _dio.get<List<dynamic>>('content/tags');
+      return {
+        for (final row in res.data ?? const [])
+          '${(row as Map)['slug']}': '${row['name']}',
+      };
+    } catch (_) {
+      return const {};
+    }
   }
 
-  /// Sets the saved state (signed-in only, D-124) and answers the state
-  /// the server now holds.
-  Future<bool> setSaved(int teachingId, {required bool saved}) async {
-    final res = await _dio.post<Map<String, dynamic>>(
-      'saved/toggle/',
-      data: {'kind': 'teaching', 'object_id': teachingId, 'saved': saved},
+  /// For what the in-app players cannot measure (YouTube, a reading).
+  Future<void> markCompleted(String itemId, {int? durationSeconds}) async {
+    await reportItemProgress(
+      itemId,
+      positionSeconds: durationSeconds ?? 0,
+      completed: true,
     );
-    return res.data?['saved'] as bool? ?? saved;
+  }
+
+  /// Where the reader is in a teaching. JIVA keeps the place and whether it
+  /// was finished; the app decides finished (90 %).
+  Future<void> reportItemProgress(
+    String itemId, {
+    required int positionSeconds,
+    bool completed = false,
+  }) async {
+    await _dio.put<Map<String, dynamic>>(
+      'content/items/$itemId/progress',
+      data: {'position_sec': positionSeconds, 'completed': completed},
+    );
+  }
+
+  /// Sets the saved state (signed-in only, D-124). JIVA answers 204, so
+  /// success means it holds.
+  Future<bool> setSaved(String itemId, {required bool saved}) async {
+    final path = 'content/items/$itemId/saved';
+    await (saved ? _dio.put<void>(path) : _dio.delete<void>(path));
+    return saved;
   }
 
   Future<List<SeriesSummary>> series() async {

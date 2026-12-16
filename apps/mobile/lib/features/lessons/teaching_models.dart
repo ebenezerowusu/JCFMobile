@@ -455,6 +455,7 @@ class SavedProgress {
 class TeachingDetail {
   const TeachingDetail({
     required this.teaching,
+    this.itemId = '',
     this.locked = false,
     this.chapters = const [],
     this.saved = false,
@@ -472,6 +473,9 @@ class TeachingDetail {
   });
 
   final Teaching teaching;
+
+  /// The JIVA API's id for the item (a UUID): saving and progress use it.
+  final String itemId;
   final bool locked;
   final List<TeachingChapter> chapters;
   final bool saved;
@@ -518,8 +522,9 @@ class TeachingDetail {
   /// Something the Play (or Read) button can open.
   bool get isOpenable => isWritten || hasMedia;
 
-  TeachingDetail copyWith({bool? saved}) => TeachingDetail(
+  TeachingDetail copyWith({bool? saved, String? itemId}) => TeachingDetail(
     teaching: teaching,
+    itemId: itemId ?? this.itemId,
     locked: locked,
     chapters: chapters,
     saved: saved ?? this.saved,

@@ -379,7 +379,7 @@ class _TeachingDetailViewState extends ConsumerState<TeachingDetailView> {
     try {
       final saved = await ref
           .read(lessonsRepositoryProvider)
-          .setSaved(_teaching.id, saved: next);
+          .setSaved(widget.detail.itemId, saved: next);
       if (!mounted) return;
       setState(() => _saved = saved);
       _snack(saved ? t.learnSavedSnack : t.learnUnsavedSnack);
@@ -615,7 +615,7 @@ class _TeachingDetailViewState extends ConsumerState<TeachingDetailView> {
               ],
               if (signedIn) ...[
                 const SizedBox(height: 24),
-                _MarkCompleteButton(slug: teaching.slug),
+                _MarkCompleteButton(detail: detail),
               ],
             ],
           ),
@@ -772,9 +772,9 @@ class _ChapterRow extends StatelessWidget {
 /// players cannot measure (YouTube, or a teaching read elsewhere). The
 /// in-app players report progress themselves and complete at 90 %.
 class _MarkCompleteButton extends ConsumerStatefulWidget {
-  const _MarkCompleteButton({required this.slug});
+  const _MarkCompleteButton({required this.detail});
 
-  final String slug;
+  final TeachingDetail detail;
 
   @override
   ConsumerState<_MarkCompleteButton> createState() =>
@@ -788,7 +788,12 @@ class _MarkCompleteButtonState extends ConsumerState<_MarkCompleteButton> {
   Future<void> _complete() async {
     setState(() => _busy = true);
     try {
-      await ref.read(lessonsRepositoryProvider).markCompleted(widget.slug);
+      await ref
+          .read(lessonsRepositoryProvider)
+          .markCompleted(
+            widget.detail.itemId,
+            durationSeconds: widget.detail.teaching.durationSeconds,
+          );
       ref
         ..invalidate(continueLearningProvider)
         // The course page, its progress and the cards now read differently.

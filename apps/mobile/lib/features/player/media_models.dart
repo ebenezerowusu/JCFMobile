@@ -32,6 +32,7 @@ class PlayableItem {
     required this.mediaUrl,
     required this.kind,
     this.teachingId,
+    this.contentItemId,
     this.trackId,
     this.trackKind = '',
     this.slug,
@@ -53,6 +54,13 @@ class PlayableItem {
   final String mediaUrl;
   final MediaKind kind;
   final int? teachingId;
+
+  /// A teaching from the JIVA API (its item's UUID): progress goes to
+  /// `content/items/<id>/progress` instead of the old lesson endpoint.
+  final String? contentItemId;
+
+  /// Progress is reported for teachings only.
+  bool get tracksProgress => teachingId != null || contentItemId != null;
 
   /// A Music & chants track (designs 5.15–5.18): opens the chant player.
   final int? trackId;
@@ -87,6 +95,7 @@ class PlayableItem {
     mediaUrl: mediaUrl,
     kind: kind,
     teachingId: teachingId,
+    contentItemId: contentItemId,
     trackId: trackId,
     trackKind: trackKind,
     slug: slug,
@@ -115,7 +124,8 @@ class PlayableItem {
     final series = detail.seriesPosition;
     return PlayableItem(
       id: 'teaching:${teaching.id}',
-      teachingId: teaching.id,
+      teachingId: detail.itemId.isEmpty ? teaching.id : null,
+      contentItemId: detail.itemId.isEmpty ? null : detail.itemId,
       slug: teaching.slug,
       title: teaching.topic,
       author: teaching.author,
