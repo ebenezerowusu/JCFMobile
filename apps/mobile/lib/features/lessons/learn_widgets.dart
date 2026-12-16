@@ -33,9 +33,16 @@ String contentLanguageName(
   String code, [
   String fallback = '',
 ]) => switch (code) {
-  'english' => t.languageEnglish,
-  'twi' => t.learnLanguageTwi,
-  _ => fallback.isNotEmpty ? fallback : code,
+  // JIVA uses ISO 639-1 codes; the old API used names.
+  'en' || 'english' => t.languageEnglish,
+  'tw' || 'twi' => t.learnLanguageTwi,
+  'fr' => t.languageFrench,
+  'es' => t.languageSpanish,
+  'de' => t.languageGerman,
+  'pt' => t.languagePortuguese,
+  'ar' => t.languageArabic,
+  'sw' => t.languageSwahili,
+  _ => fallback.isNotEmpty && fallback != code ? fallback : code,
 };
 
 /// Two letters for the language chip ("EN").

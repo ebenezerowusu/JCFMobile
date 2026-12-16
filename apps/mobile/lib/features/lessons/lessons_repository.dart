@@ -175,40 +175,16 @@ class LessonsRepository {
     return row == null ? null : SeriesSummary.fromJson(row);
   }
 
-  /// The stored teaching-language choice (null when none is stored) and
-  /// the languages that have content.
+  /// The stored teaching-language choice (null: the JIVA API keeps none
+  /// yet, D-345) and the languages teachings exist in.
   Future<(ContentLanguagePrefs?, List<FacetValue>)> contentLanguage() async {
-    final res = await _dio.get<Map<String, dynamic>>(
-      'preferences/content-language/',
-    );
-    final data = res.data ?? const <String, dynamic>{};
-    final available = TeachingFacets.languagesFromJson(
-      data['available'] as List?,
-    );
-    final stored = data['stored'] as bool? ?? false;
-    if (!stored) return (null, available);
-    return (
-      ContentLanguagePrefs(
-        languages: [
-          for (final code in (data['languages'] as List? ?? const []))
-            code as String,
-        ],
-        fallbackEnglish: data['fallback_english'] as bool? ?? true,
-        available: available,
-      ),
-      available,
-    );
+    final facets = await this.facets();
+    return (null, facets.languages);
   }
 
-  Future<void> saveContentLanguage(ContentLanguagePrefs prefs) async {
-    await _dio.put<Map<String, dynamic>>(
-      'preferences/content-language/',
-      data: {
-        'languages': prefs.languages,
-        'fallback_english': prefs.fallbackEnglish,
-      },
-    );
-  }
+  /// The JIVA API has nowhere to keep the choice yet (D-345): it stays on
+  /// the device (see [ContentLanguageController]).
+  Future<void> saveContentLanguage(ContentLanguagePrefs prefs) async {}
 
   Future<ContinueLearning> continueLearning() async {
     final res = await _dio.get<Map<String, dynamic>>('learning/summary/');

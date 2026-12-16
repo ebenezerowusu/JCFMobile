@@ -387,6 +387,29 @@ void main() {
       expect(facets.languages.single.value, 'en');
     });
 
+    test(
+      'teaching languages come from the library; the choice stays local',
+      () async {
+        final (repo, adapter) = _repo({
+          'GET content/library/facets': {
+            'total': 2,
+            'topics': [],
+            'languages': [
+              {'value': 'en', 'label': 'en', 'count': 1},
+              {'value': 'tw', 'label': 'tw', 'count': 1},
+            ],
+          },
+        });
+        final (stored, available) = await repo.contentLanguage();
+        expect(stored, isNull);
+        expect([for (final l in available) l.value], ['en', 'tw']);
+        await repo.saveContentLanguage(
+          const ContentLanguagePrefs(languages: ['tw']),
+        );
+        expect(adapter.calls, ['GET content/library/facets']);
+      },
+    );
+
     test('a card carries its topics and its lock', () {
       final locked = teachingFromItem(card('members'));
       expect(locked.isLocked, isTrue);
