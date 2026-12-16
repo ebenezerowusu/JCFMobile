@@ -47,7 +47,7 @@ ShareCardData data({
   List<ShareCardTemplate> templates = const [_cosmic, _dawn, _light],
 }) =>
     ShareCardData(
-      inspirationId: 1,
+      inspirationId: 'insp-1',
       slug: 'freedom-begins-with-awareness',
       shareExcerpt: excerpt,
       canonicalUrl:

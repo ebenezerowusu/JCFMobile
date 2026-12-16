@@ -2,9 +2,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import 'inspiration_markdown.dart';
 
-/// Body block types the reader knows how to draw. Anything else is ignored
-/// rather than crashing the article.
+/// Body block types the reader knows how to draw (see inspiration_markdown.dart).
+/// Anything else is ignored rather than crashing the article.
 enum BlockType {
   paragraph,
   heading,
@@ -14,19 +15,7 @@ enum BlockType {
   bulletList,
   numberedList,
   divider,
-  unsupported;
-
-  static BlockType parse(String? type) => switch (type) {
-        'paragraph' => BlockType.paragraph,
-        'heading' => BlockType.heading,
-        'subheading' => BlockType.subheading,
-        'pull_quote' => BlockType.pullQuote,
-        'image' => BlockType.image,
-        'bullet_list' => BlockType.bulletList,
-        'numbered_list' => BlockType.numberedList,
-        'divider' => BlockType.divider,
-        _ => BlockType.unsupported,
-      };
+  unsupported,
 }
 
 class InspirationBlock {
@@ -49,20 +38,6 @@ class InspirationBlock {
   final String altText;
   final String caption;
   final List<String> items;
-
-  factory InspirationBlock.fromJson(Map<String, dynamic> json) =>
-      InspirationBlock(
-        id: json['id'] as int? ?? 0,
-        type: BlockType.parse(json['type'] as String?),
-        text: json['text'] as String? ?? '',
-        source: json['source'] as String? ?? '',
-        imageUrl: json['image_url'] as String? ?? '',
-        altText: json['alt_text'] as String? ?? '',
-        caption: json['caption'] as String? ?? '',
-        items: [
-          for (final item in (json['items'] as List? ?? [])) '$item'
-        ],
-      );
 }
 
 class ReflectionPrompt {
@@ -75,18 +50,14 @@ class ReflectionPrompt {
   final String question;
   final String guidance;
   final String status; // open | reflected
-
-  factory ReflectionPrompt.fromJson(Map<String, dynamic> json) =>
-      ReflectionPrompt(
-        question: json['question'] as String? ?? '',
-        guidance: json['guidance'] as String? ?? '',
-        status: json['status'] as String? ?? 'open',
-      );
 }
 
 class InspirationAudio {
-  const InspirationAudio(
-      {required this.url, required this.title, this.durationSeconds});
+  const InspirationAudio({
+    required this.url,
+    required this.title,
+    this.durationSeconds,
+  });
 
   final String url;
   final String title;
@@ -96,7 +67,7 @@ class InspirationAudio {
       InspirationAudio(
         url: json['url'] as String? ?? '',
         title: json['title'] as String? ?? '',
-        durationSeconds: json['duration_seconds'] as int?,
+        durationSeconds: json['duration_sec'] as int?,
       );
 }
 
@@ -113,7 +84,7 @@ class InspirationSummary {
     this.publishedAt,
   });
 
-  final int id;
+  final String id;
   final String slug;
   final String category;
   final String title;
@@ -124,16 +95,14 @@ class InspirationSummary {
 
   factory InspirationSummary.fromJson(Map<String, dynamic> json) =>
       InspirationSummary(
-        id: json['id'] as int? ?? 0,
+        id: '${json['id'] ?? ''}',
         slug: json['slug'] as String? ?? '',
         category: json['category'] as String? ?? '',
         title: json['title'] as String? ?? '',
         readingTimeMinutes: json['reading_time_minutes'] as int? ?? 1,
         saved: json['saved'] as bool? ?? false,
-        imageUrl: json['image_url'] as String? ?? '',
-        publishedAt: json['published_at'] == null
-            ? null
-            : DateTime.tryParse(json['published_at'] as String),
+        imageUrl: json['cover_image'] as String? ?? '',
+        publishedAt: _day(json['date']),
       );
 }
 
@@ -162,7 +131,7 @@ class DailyInspirationDetail {
     this.next,
   });
 
-  final int id;
+  final String id;
   final String slug;
   final String category;
   final String title;
@@ -211,48 +180,72 @@ class DailyInspirationDetail {
         next: next,
       );
 
+  /// Reads the JIVA API's page (`GET /v1/inspirations/{id-or-slug}`). The
+  /// body arrives as Markdown and is split into blocks here. The short
+  /// reflection opens the body when there is a separate question; otherwise
+  /// it is the question, as it always was.
   factory DailyInspirationDetail.fromJson(Map<String, dynamic> json) {
-    final hero = json['hero_image'] as Map<String, dynamic>? ?? const {};
-    final prompt = json['reflection_prompt'] as Map<String, dynamic>?;
     final audio = json['audio'] as Map<String, dynamic>?;
-    final previous = json['previous_inspiration'] as Map<String, dynamic>?;
-    final next = json['next_inspiration'] as Map<String, dynamic>?;
+    final previous = json['previous'] as Map<String, dynamic>?;
+    final next = json['next'] as Map<String, dynamic>?;
+    final reflection = (json['reflection'] as String? ?? '').trim();
+    final question = (json['prompt_question'] as String? ?? '').trim();
+    final blocks = markdownToBlocks(json['body'] as String? ?? '');
+    if (question.isNotEmpty && reflection.isNotEmpty) {
+      blocks.insert(
+        0,
+        InspirationBlock(
+          id: 0,
+          type: BlockType.paragraph,
+          text: reflection,
+          source: '',
+          imageUrl: '',
+          altText: '',
+          caption: '',
+          items: const [],
+        ),
+      );
+    }
+    final promptQuestion = question.isNotEmpty ? question : reflection;
+    final reflected = json['reflected'] as bool? ?? false;
+    final author = (json['author'] as String? ?? '').trim();
     return DailyInspirationDetail(
-      id: json['id'] as int? ?? 0,
+      id: '${json['id'] ?? ''}',
       slug: json['slug'] as String? ?? '',
       category: json['category'] as String? ?? '',
       title: json['title'] as String? ?? '',
-      primaryQuote: json['primary_quote'] as String? ?? '',
+      primaryQuote: json['quote'] as String? ?? '',
       shareExcerpt: json['share_excerpt'] as String? ?? '',
       readingTimeMinutes: json['reading_time_minutes'] as int? ?? 1,
-      heroImageUrl: hero['url'] as String? ?? '',
-      heroAltText: hero['alt_text'] as String? ?? '',
-      bodyBlocks: [
-        for (final row in (json['body_blocks'] as List? ?? []))
-          InspirationBlock.fromJson(row as Map<String, dynamic>)
-      ],
+      heroImageUrl: json['cover_image'] as String? ?? '',
+      heroAltText: json['cover_alt_text'] as String? ?? '',
+      bodyBlocks: blocks,
       saved: json['saved'] as bool? ?? false,
-      reflected: json['reflected'] as bool? ?? false,
+      reflected: reflected,
       sharingAllowed: json['sharing_allowed'] as bool? ?? true,
       canonicalUrl: json['canonical_url'] as String? ?? '',
       related: [
-        for (final row in (json['related_inspirations'] as List? ?? []))
-          InspirationSummary.fromJson(row as Map<String, dynamic>)
+        for (final row in (json['more'] as List? ?? []))
+          InspirationSummary.fromJson(row as Map<String, dynamic>),
       ],
-      author: (json['author'] as String?)?.trim().isEmpty ?? true
+      author: author.isEmpty ? null : author,
+      publishedAt: _day(json['date']),
+      prompt: promptQuestion.isEmpty
           ? null
-          : json['author'] as String,
-      publishedAt: json['published_at'] == null
-          ? null
-          : DateTime.tryParse(json['published_at'] as String),
-      prompt: prompt == null ? null : ReflectionPrompt.fromJson(prompt),
+          : ReflectionPrompt(
+              question: promptQuestion,
+              guidance: json['prompt_guidance'] as String? ?? '',
+              status: reflected ? 'reflected' : 'open',
+            ),
       audio: audio == null ? null : InspirationAudio.fromJson(audio),
-      previous:
-          previous == null ? null : InspirationSummary.fromJson(previous),
+      previous: previous == null ? null : InspirationSummary.fromJson(previous),
       next: next == null ? null : InspirationSummary.fromJson(next),
     );
   }
 }
+
+DateTime? _day(Object? value) =>
+    value is String ? DateTime.tryParse(value) : null;
 
 /// Thrown when a shared link points at content that no longer exists.
 class InspirationNotFound implements Exception {
@@ -267,7 +260,8 @@ class InspirationDetailRepository {
   Future<DailyInspirationDetail> load(String identifier) async {
     try {
       final res = await _dio.get<Map<String, dynamic>>(
-          'inspirations/$identifier/');
+        'inspirations/$identifier',
+      );
       return DailyInspirationDetail.fromJson(res.data!);
     } on DioException catch (error) {
       final status = error.response?.statusCode;
@@ -276,29 +270,32 @@ class InspirationDetailRepository {
     }
   }
 
+  /// Signed in only. The API answers 204, so success means it holds.
   Future<bool> setSaved(String identifier, {required bool saved}) async {
-    final path = 'inspirations/$identifier/save/';
-    final res = saved
-        ? await _dio.post<Map<String, dynamic>>(path)
-        : await _dio.delete<Map<String, dynamic>>(path);
-    return res.data?['saved'] as bool? ?? saved;
+    final path = 'inspirations/$identifier/saved';
+    await (saved ? _dio.put<void>(path) : _dio.delete<void>(path));
+    return saved;
   }
 
-  Future<bool> setReflected(String identifier, {required bool reflected}) async {
-    final path = 'inspirations/$identifier/reflection/';
-    final res = reflected
-        ? await _dio.post<Map<String, dynamic>>(path)
-        : await _dio.delete<Map<String, dynamic>>(path);
-    return res.data?['reflected'] as bool? ?? reflected;
+  /// Records only that the member paused on the question; nothing they
+  /// thought is sent.
+  Future<bool> setReflected(
+    String identifier, {
+    required bool reflected,
+  }) async {
+    final path = 'inspirations/$identifier/reflection';
+    await (reflected ? _dio.put<void>(path) : _dio.delete<void>(path));
+    return reflected;
   }
 }
 
 final inspirationDetailRepositoryProvider =
     Provider<InspirationDetailRepository>(
-        (ref) => InspirationDetailRepository(ref.watch(dioProvider)));
+      (ref) => InspirationDetailRepository(ref.watch(dioProvider)),
+    );
 
 /// The detail payload for one inspiration, keyed by id or slug.
 final inspirationDetailProvider = FutureProvider.family
     .autoDispose<DailyInspirationDetail, String>((ref, identifier) {
-  return ref.watch(inspirationDetailRepositoryProvider).load(identifier);
-});
+      return ref.watch(inspirationDetailRepositoryProvider).load(identifier);
+    });

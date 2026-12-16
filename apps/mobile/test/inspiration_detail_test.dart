@@ -27,7 +27,7 @@ DailyInspirationDetail detail({
   int readingTime = 3,
 }) =>
     DailyInspirationDetail(
-      id: 1,
+      id: 'insp-1',
       slug: 'freedom-begins-with-awareness',
       category: 'Awareness',
       title: title,
@@ -70,7 +70,7 @@ InspirationSummary summary({
   bool saved = false,
 }) =>
     InspirationSummary(
-      id: 2,
+      id: 'insp-2',
       slug: slug,
       category: 'Stillness',
       title: title,

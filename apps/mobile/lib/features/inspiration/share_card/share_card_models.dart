@@ -13,14 +13,14 @@ enum ShareCardFormat {
 
   /// Export pixel size; the preview uses the same ratio at screen scale.
   Size get exportSize => switch (this) {
-        ShareCardFormat.square => const Size(1080, 1080),
-        ShareCardFormat.story => const Size(1080, 1920),
-      };
+    ShareCardFormat.square => const Size(1080, 1080),
+    ShareCardFormat.story => const Size(1080, 1920),
+  };
 
   double get aspectRatio => switch (this) {
-        ShareCardFormat.square => 1,
-        ShareCardFormat.story => 9 / 16,
-      };
+    ShareCardFormat.square => 1,
+    ShareCardFormat.story => 9 / 16,
+  };
 
   String get id => name;
 }
@@ -32,16 +32,16 @@ enum ShareCardTextAlignment {
 
   /// Resolved through Directionality, so RTL mirrors automatically.
   TextAlign get textAlign => switch (this) {
-        ShareCardTextAlignment.start => TextAlign.start,
-        ShareCardTextAlignment.center => TextAlign.center,
-        ShareCardTextAlignment.end => TextAlign.end,
-      };
+    ShareCardTextAlignment.start => TextAlign.start,
+    ShareCardTextAlignment.center => TextAlign.center,
+    ShareCardTextAlignment.end => TextAlign.end,
+  };
 
   CrossAxisAlignment get crossAxis => switch (this) {
-        ShareCardTextAlignment.start => CrossAxisAlignment.start,
-        ShareCardTextAlignment.center => CrossAxisAlignment.center,
-        ShareCardTextAlignment.end => CrossAxisAlignment.end,
-      };
+    ShareCardTextAlignment.start => CrossAxisAlignment.start,
+    ShareCardTextAlignment.center => CrossAxisAlignment.center,
+    ShareCardTextAlignment.end => CrossAxisAlignment.end,
+  };
 }
 
 enum ShareCardTextColorMode { light, dark }
@@ -53,13 +53,13 @@ enum ShareCardTextSize {
 
   /// Export font size in px for the excerpt, per the design's ranges.
   double quoteSize(ShareCardFormat format) => switch ((this, format)) {
-        (ShareCardTextSize.small, ShareCardFormat.square) => 48,
-        (ShareCardTextSize.medium, ShareCardFormat.square) => 60,
-        (ShareCardTextSize.large, ShareCardFormat.square) => 72,
-        (ShareCardTextSize.small, ShareCardFormat.story) => 52,
-        (ShareCardTextSize.medium, ShareCardFormat.story) => 64,
-        (ShareCardTextSize.large, ShareCardFormat.story) => 78,
-      };
+    (ShareCardTextSize.small, ShareCardFormat.square) => 48,
+    (ShareCardTextSize.medium, ShareCardFormat.square) => 60,
+    (ShareCardTextSize.large, ShareCardFormat.square) => 72,
+    (ShareCardTextSize.small, ShareCardFormat.story) => 52,
+    (ShareCardTextSize.medium, ShareCardFormat.story) => 64,
+    (ShareCardTextSize.large, ShareCardFormat.story) => 78,
+  };
 }
 
 class ShareCardTemplate {
@@ -92,14 +92,14 @@ class ShareCardTemplate {
         name: json['name'] as String? ?? '',
         recommendedTextColor:
             (json['recommended_text_color'] as String?) == 'dark'
-                ? ShareCardTextColorMode.dark
-                : ShareCardTextColorMode.light,
+            ? ShareCardTextColorMode.dark
+            : ShareCardTextColorMode.light,
         formats: [
           for (final f in (json['formats'] as List? ?? []))
             if (f == 'story')
               ShareCardFormat.story
             else if (f == 'square')
-              ShareCardFormat.square
+              ShareCardFormat.square,
         ],
         enabled: json['enabled'] as bool? ?? true,
       );
@@ -119,7 +119,7 @@ class ShareCardData {
     this.source,
   });
 
-  final int inspirationId;
+  final String inspirationId;
   final String slug;
   final String shareExcerpt;
   final String canonicalUrl;
@@ -139,32 +139,33 @@ class ShareCardData {
       : (source?.trim() ?? '');
 
   ShareCardTemplate templateById(String id) => templates.firstWhere(
-        (t) => t.id == id,
-        orElse: () => templates.isEmpty
-            ? const ShareCardTemplate(
-                id: 'cosmic',
-                name: 'Cosmic',
-                recommendedTextColor: ShareCardTextColorMode.light,
-                formats: [ShareCardFormat.square, ShareCardFormat.story],
-                enabled: true)
-            : templates.first,
-      );
+    (t) => t.id == id,
+    orElse: () => templates.isEmpty
+        ? const ShareCardTemplate(
+            id: 'cosmic',
+            name: 'Cosmic',
+            recommendedTextColor: ShareCardTextColorMode.light,
+            formats: [ShareCardFormat.square, ShareCardFormat.story],
+            enabled: true,
+          )
+        : templates.first,
+  );
 
   factory ShareCardData.fromJson(Map<String, dynamic> json) => ShareCardData(
-        inspirationId: json['inspiration_id'] as int? ?? 0,
-        slug: json['slug'] as String? ?? '',
-        shareExcerpt: json['share_excerpt'] as String? ?? '',
-        canonicalUrl: json['canonical_url'] as String? ?? '',
-        sharingAllowed: json['sharing_allowed'] as bool? ?? true,
-        defaultTemplateId: json['default_template_id'] as String? ?? 'cosmic',
-        templates: [
-          for (final row in (json['templates'] as List? ?? []))
-            ShareCardTemplate.fromJson(row as Map<String, dynamic>)
-        ],
-        websiteLabel: json['official_website_label'] as String? ?? '',
-        author: json['author'] as String?,
-        source: json['source'] as String?,
-      );
+    inspirationId: '${json['id'] ?? ''}',
+    slug: json['slug'] as String? ?? '',
+    shareExcerpt: json['share_excerpt'] as String? ?? '',
+    canonicalUrl: json['canonical_url'] as String? ?? '',
+    sharingAllowed: json['sharing_allowed'] as bool? ?? true,
+    defaultTemplateId: json['default_template_id'] as String? ?? 'cosmic',
+    templates: [
+      for (final row in (json['templates'] as List? ?? []))
+        ShareCardTemplate.fromJson(row as Map<String, dynamic>),
+    ],
+    websiteLabel: json['website_label'] as String? ?? '',
+    author: json['author'] as String?,
+    source: json['category'] as String?,
+  );
 }
 
 /// The composer's current settings. Immutable; every control returns a copy.
@@ -212,17 +213,16 @@ class ShareCardConfiguration {
     bool? showLogo,
     bool? showSource,
     bool? showWebsite,
-  }) =>
-      ShareCardConfiguration(
-        format: format ?? this.format,
-        templateId: templateId ?? this.templateId,
-        alignment: alignment ?? this.alignment,
-        textColor: textColor ?? this.textColor,
-        textSize: textSize ?? this.textSize,
-        showLogo: showLogo ?? this.showLogo,
-        showSource: showSource ?? this.showSource,
-        showWebsite: showWebsite ?? this.showWebsite,
-      );
+  }) => ShareCardConfiguration(
+    format: format ?? this.format,
+    templateId: templateId ?? this.templateId,
+    alignment: alignment ?? this.alignment,
+    textColor: textColor ?? this.textColor,
+    textSize: textSize ?? this.textSize,
+    showLogo: showLogo ?? this.showLogo,
+    showSource: showSource ?? this.showSource,
+    showWebsite: showWebsite ?? this.showWebsite,
+  );
 
   bool matchesDefaults(ShareCardData data) {
     final d = defaults(data);
@@ -245,7 +245,8 @@ class ShareCardRepository {
   Future<ShareCardData> load(String identifier) async {
     try {
       final res = await _dio.get<Map<String, dynamic>>(
-          'inspirations/$identifier/share-data/');
+        'inspirations/$identifier/share-data',
+      );
       return ShareCardData.fromJson(res.data!);
     } on DioException catch (error) {
       final status = error.response?.statusCode;
@@ -256,9 +257,10 @@ class ShareCardRepository {
 }
 
 final shareCardRepositoryProvider = Provider<ShareCardRepository>(
-    (ref) => ShareCardRepository(ref.watch(dioProvider)));
+  (ref) => ShareCardRepository(ref.watch(dioProvider)),
+);
 
-final shareCardDataProvider =
-    FutureProvider.family.autoDispose<ShareCardData, String>((ref, id) {
-  return ref.watch(shareCardRepositoryProvider).load(id);
-});
+final shareCardDataProvider = FutureProvider.family
+    .autoDispose<ShareCardData, String>((ref, id) {
+      return ref.watch(shareCardRepositoryProvider).load(id);
+    });
