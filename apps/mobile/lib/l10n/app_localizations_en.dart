@@ -3242,6 +3242,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get courseEyebrowPlain => 'Course';
+
+  @override
   String courseModulesCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

@@ -934,6 +934,7 @@
   "courseProgressPercent": "{percent} % completado",
   "courseCategoryEmpty": "Aún no hay cursos en esta categoría.",
   "courseEyebrow": "Curso · {category}",
+  "courseEyebrowPlain": "Curso",
   "courseModulesCount": "{count, plural, =1{1 módulo} other{{count} módulos}}",
   "courseWithFacilitator": "con {name}",
   "courseCountOf": "{done} de {total}",

@@ -350,6 +350,13 @@ class FakeCourses extends LessonsRepository {
       TeachingDetail.fromJson(_wire(_teachingJson()));
 
   @override
+  Future<TeachingDetail> courseLesson(
+    String courseSlug,
+    String lessonSlug, {
+    required bool signedIn,
+  }) => detail(lessonSlug);
+
+  @override
   Future<SeriesSummary?> startHere() async => startHereRow;
 
   @override
@@ -662,7 +669,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('2 · The Space Between Thoughts'));
       await tester.pumpAndSettle();
-      expect(find.text('route:/lessons/lesson-2'), findsOneWidget);
+      // Still inside the course: JIVA lessons are found through it.
+      expect(
+        find.text('route:/lessons/lesson-2?course=$_course'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the primary action opens the resume lesson in the course', (

@@ -45,7 +45,12 @@ class LessonDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context)!;
-    final lesson = ref.watch(lessonDetailProvider(slug));
+    // A course lesson comes from its course (JIVA's lessons are not
+    // library items).
+    final source = courseSlug == null
+        ? lessonDetailProvider(slug)
+        : courseLessonDetailProvider((courseSlug!, slug));
+    final lesson = ref.watch(source);
     return Scaffold(
       backgroundColor: JcfColors.white,
       body: lesson.when(
@@ -55,9 +60,7 @@ class LessonDetailScreen extends ConsumerWidget {
           // of a locked preview; the gate still lets a guest sign in.
           if (e is DioException && e.response?.statusCode == 403) {
             return SafeArea(
-              child: PremiumGate(
-                onSignedIn: () => ref.invalidate(lessonDetailProvider(slug)),
-              ),
+              child: PremiumGate(onSignedIn: () => ref.invalidate(source)),
             );
           }
           return SafeArea(
@@ -73,8 +76,7 @@ class LessonDetailScreen extends ConsumerWidget {
                         title: t.learnLoadTeachingFailed,
                         body: t.learnErrorBody,
                         actionLabel: t.learnRetryLoad,
-                        onAction: () =>
-                            ref.invalidate(lessonDetailProvider(slug)),
+                        onAction: () => ref.invalidate(source),
                       ),
                     ],
                   ),
@@ -86,7 +88,7 @@ class LessonDetailScreen extends ConsumerWidget {
         data: (detail) => detail.locked
             ? LockedTeachingView(
                 detail: detail,
-                onSignedIn: () => ref.invalidate(lessonDetailProvider(slug)),
+                onSignedIn: () => ref.invalidate(source),
               )
             : courseSlug != null && detail.seriesPosition != null
             ? CourseLessonLayout(
@@ -556,15 +558,16 @@ class _TeachingDetailViewState extends ConsumerState<TeachingDetailView> {
               _ActionRow(
                 actions: [
                   _downloadAction(t, detail),
-                  _Action(
-                    key: const ValueKey('teaching-save'),
-                    icon: _saved
-                        ? Icons.bookmark_rounded
-                        : Icons.bookmark_border_rounded,
-                    label: _saved ? t.savedLabel : t.saveAction,
-                    selected: _saved,
-                    onTap: _toggleSave,
-                  ),
+                  if (detail.canSave)
+                    _Action(
+                      key: const ValueKey('teaching-save'),
+                      icon: _saved
+                          ? Icons.bookmark_rounded
+                          : Icons.bookmark_border_rounded,
+                      label: _saved ? t.savedLabel : t.saveAction,
+                      selected: _saved,
+                      onTap: _toggleSave,
+                    ),
                   _Action(
                     icon: Icons.ios_share_rounded,
                     label: t.shareLabel,
@@ -788,14 +791,23 @@ class _MarkCompleteButtonState extends ConsumerState<_MarkCompleteButton> {
   Future<void> _complete() async {
     setState(() => _busy = true);
     try {
-      await ref
-          .read(lessonsRepositoryProvider)
-          .markCompleted(
-            widget.detail.itemId,
-            durationSeconds: widget.detail.teaching.durationSeconds,
-          );
+      final repo = ref.read(lessonsRepositoryProvider);
+      final detail = widget.detail;
+      if (detail.lessonId.isNotEmpty) {
+        await repo.reportLessonProgress(
+          detail.lessonId,
+          positionSeconds: detail.teaching.durationSeconds ?? 0,
+          completed: true,
+        );
+      } else {
+        await repo.markCompleted(
+          detail.itemId,
+          durationSeconds: detail.teaching.durationSeconds,
+        );
+      }
       ref
         ..invalidate(continueLearningProvider)
+        ..invalidate(courseLessonDetailProvider)
         // The course page, its progress and the cards now read differently.
         ..invalidate(seriesDetailProvider)
         ..invalidate(courseProgressProvider)

@@ -163,11 +163,17 @@ class FakeLessons extends LessonsRepository {
   @override
   Future<List<SeriesSummary>> series() async => [
     const SeriesSummary(
-      id: 5,
+      id: '5',
       slug: 'foundations',
       title: 'Foundations of Conscious Living',
       teachingCount: 8,
       totalDurationSeconds: 7200,
+      progress: CourseProgressSummary(
+        percent: 38,
+        status: 'in_progress',
+        lessonsDone: 3,
+        lessonsTotal: 8,
+      ),
     ),
   ];
 
@@ -347,7 +353,7 @@ ContinueLearningPayload _progress() => ContinueLearningPayload(
 );
 
 const _startHere = SeriesSummary(
-  id: 5,
+  id: '5',
   slug: 'foundations',
   title: 'Foundations of Conscious Living',
   teachingCount: 8,
@@ -432,7 +438,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('learn-tab-courses')));
       await tester.pumpAndSettle();
       expect(find.text('Foundations of Conscious Living'), findsOneWidget);
-      // An older server's cards: Continue learning's progress fills in.
+      // The card carries the member's progress.
       expect(find.text('38%'), findsOneWidget);
       expect(find.text('In progress'), findsOneWidget);
       await tester.tap(find.text('Foundations of Conscious Living'));

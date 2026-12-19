@@ -7,7 +7,6 @@ import '../../core/launch.dart';
 import '../../core/remote_image.dart';
 import '../../l10n/app_localizations.dart';
 import '../home/home_widgets.dart' show homeGutter;
-import '../learning/learning_models.dart';
 import '../learning/learning_widgets.dart'
     show LearningPlaceholder, learningAsset;
 import 'learn_home_screen.dart' show learnProgressProvider;
@@ -93,13 +92,6 @@ class _CourseCatalogueState extends ConsumerState<CourseCatalogue> {
     final t = AppLocalizations.of(context)!;
     final gutter = homeGutter(context);
     final series = ref.watch(seriesListProvider);
-    // An older server sends no progress on the cards; Continue learning's
-    // active courses fill in.
-    final active = ref.watch(learnProgressProvider).asData?.value;
-    final byId = {
-      for (final course in active?.activeCourses.results ?? <ActiveCourse>[])
-        course.courseId: course,
-    };
 
     return series.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -185,7 +177,7 @@ class _CourseCatalogueState extends ConsumerState<CourseCatalogue> {
                   CourseCard(
                     key: ValueKey('course-${course.id}'),
                     series: course,
-                    progress: course.progress ?? _fromActive(byId[course.id]),
+                    progress: course.progress,
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -195,19 +187,6 @@ class _CourseCatalogueState extends ConsumerState<CourseCatalogue> {
       },
     );
   }
-
-  CourseProgressSummary? _fromActive(ActiveCourse? course) => course == null
-      ? null
-      : CourseProgressSummary(
-          percent: course.progressPercentage,
-          status: switch (course.status) {
-            CourseProgressStatus.completed => 'completed',
-            CourseProgressStatus.notStarted => 'not_started',
-            _ => 'in_progress',
-          },
-          lessonsDone: course.completedLessons,
-          lessonsTotal: course.totalLessons,
-        );
 }
 
 /// A course card (design 5.9): cover with a badge, title, lessons and

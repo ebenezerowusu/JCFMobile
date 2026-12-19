@@ -5708,6 +5708,12 @@ abstract class AppLocalizations {
   /// **'Course · {category}'**
   String courseEyebrow(String category);
 
+  /// Eyebrow on the course page when the course has no category; upper-cased in code
+  ///
+  /// In en, this message translates to:
+  /// **'Course'**
+  String get courseEyebrowPlain;
+
   /// No description provided for @courseModulesCount.
   ///
   /// In en, this message translates to:

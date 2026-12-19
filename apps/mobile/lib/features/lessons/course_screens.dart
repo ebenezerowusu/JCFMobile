@@ -53,7 +53,9 @@ void openCourseLesson(
             : () => context.push(courseLessonRoute(slug, courseSlug)),
       );
     case CourseLessonState.premiumLocked:
-      context.push('/lessons/${lesson.slug}');
+      // Its locked preview, still inside the course: JIVA lessons are
+      // only found through their course.
+      context.push(courseLessonRoute(lesson.slug, courseSlug));
     default:
       context.push(courseLessonRoute(lesson.slug, courseSlug));
   }
@@ -197,8 +199,12 @@ class _SeriesDetailBody extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                t
-                    .courseEyebrow(courseCategoryLabel(t, series.category))
+                // A JIVA course has no category (D-346): just "Course".
+                (series.category == 'other'
+                        ? t.courseEyebrowPlain
+                        : t.courseEyebrow(
+                            courseCategoryLabel(t, series.category),
+                          ))
                     .toUpperCase(),
                 style: JcfText.eyebrow,
               ),

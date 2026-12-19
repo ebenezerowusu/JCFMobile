@@ -288,10 +288,14 @@ class SeriesItem {
     this.durationSeconds,
     this.thumbnailUrl = '',
     this.locked = false,
+    this.courseSlug,
   });
 
   final int id;
   final String slug;
+
+  /// Set for a JIVA course lesson, which is opened through its course.
+  final String? courseSlug;
   final String topic;
   final String author;
 
@@ -465,6 +469,7 @@ class TeachingDetail {
   const TeachingDetail({
     required this.teaching,
     this.itemId = '',
+    this.lessonId = '',
     this.locked = false,
     this.chapters = const [],
     this.saved = false,
@@ -485,6 +490,10 @@ class TeachingDetail {
 
   /// The JIVA API's id for the item (a UUID): saving and progress use it.
   final String itemId;
+
+  /// A course lesson's id in the JIVA API (a UUID): its progress goes to
+  /// `learning/lessons/<id>/progress`. Lessons cannot be saved.
+  final String lessonId;
   final bool locked;
   final List<TeachingChapter> chapters;
   final bool saved;
@@ -531,9 +540,14 @@ class TeachingDetail {
   /// Something the Play (or Read) button can open.
   bool get isOpenable => isWritten || hasMedia;
 
+  /// Whether Save applies: only JIVA items (and the old server's
+  /// teachings) can be saved, not course lessons.
+  bool get canSave => lessonId.isEmpty;
+
   TeachingDetail copyWith({bool? saved, String? itemId}) => TeachingDetail(
     teaching: teaching,
     itemId: itemId ?? this.itemId,
+    lessonId: lessonId,
     locked: locked,
     chapters: chapters,
     saved: saved ?? this.saved,
@@ -623,7 +637,8 @@ class SeriesSummary {
     this.progress,
   });
 
-  final int id;
+  /// The JIVA API's course id (a UUID), or the old server's number.
+  final String id;
   final String slug;
   final String title;
   final String description;
@@ -648,7 +663,7 @@ class SeriesSummary {
   bool get isStarted => progress != null && progress!.status != 'not_started';
 
   factory SeriesSummary.fromJson(Map<String, dynamic> json) => SeriesSummary(
-    id: json['id'] as int,
+    id: '${json['id']}',
     slug: json['slug'] as String,
     title: json['title'] as String? ?? '',
     description: json['description'] as String? ?? '',

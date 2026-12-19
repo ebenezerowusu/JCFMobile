@@ -1916,6 +1916,10 @@
       }
     }
   },
+  "courseEyebrowPlain": "Course",
+  "@courseEyebrowPlain": {
+    "description": "Eyebrow on the course page when the course has no category; upper-cased in code"
+  },
   "courseModulesCount": "{count, plural, =1{1 module} other{{count} modules}}",
   "@courseModulesCount": {
     "placeholders": {

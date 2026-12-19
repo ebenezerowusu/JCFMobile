@@ -214,6 +214,12 @@ class MediaController extends Notifier<MediaSessionState> {
     if (!ref.mounted) return;
     // The Learn home's continue card and Continue list move on.
     ref.invalidate(learnProgressProvider);
+    if (state.item?.courseLessonId != null) {
+      // The course page and cards show the finished lesson.
+      ref
+        ..invalidate(seriesDetailProvider)
+        ..invalidate(seriesListProvider);
+    }
     if (state.sleep == SleepTimerChoice.endOfTrack) {
       state = state.copyWith(sleep: SleepTimerChoice.off);
       return;
@@ -335,9 +341,15 @@ class MediaController extends Notifier<MediaSessionState> {
   }) async {
     if (entry.locked) return false;
     try {
-      final detail = await ref
-          .read(lessonsRepositoryProvider)
-          .detail(entry.slug);
+      final repo = ref.read(lessonsRepositoryProvider);
+      final course = entry.courseSlug;
+      final detail = course == null
+          ? await repo.detail(entry.slug)
+          : await repo.courseLesson(
+              course,
+              entry.slug,
+              signedIn: ref.read(isLoggedInProvider),
+            );
       if (!ref.mounted) return false;
       final item = PlayableItem.fromDetail(detail);
       if (item == null || item.kind != kind || detail.prerequisite != null) {
@@ -386,7 +398,16 @@ class MediaController extends Notifier<MediaSessionState> {
     _lastReported = report;
     try {
       final itemId = item.contentItemId;
-      if (itemId != null) {
+      final lessonId = item.courseLessonId;
+      if (lessonId != null) {
+        await ref
+            .read(lessonsRepositoryProvider)
+            .reportLessonProgress(
+              lessonId,
+              positionSeconds: seconds,
+              completed: percent >= completedAtPercent,
+            );
+      } else if (itemId != null) {
         await ref
             .read(lessonsRepositoryProvider)
             .reportItemProgress(

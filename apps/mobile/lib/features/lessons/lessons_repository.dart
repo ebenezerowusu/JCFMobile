@@ -5,6 +5,7 @@ import 'package:jcf_models/jcf_models.dart';
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
 import '../home/home_api.dart' show teachingFromItem;
+import 'course_api.dart';
 import 'course_models.dart';
 import 'teaching_api.dart';
 import 'teaching_models.dart';
@@ -105,6 +106,30 @@ class LessonsRepository {
     throw notFound!;
   }
 
+  /// A lesson opened from its course (design 5.11), with the course
+  /// around it. A lesson the reader may not watch answers 403; it comes
+  /// back as its locked preview from the course outline.
+  Future<TeachingDetail> courseLesson(
+    String courseSlug,
+    String lessonSlug, {
+    required bool signedIn,
+  }) async {
+    final course = seriesDetail(courseSlug);
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        'learning/courses/$courseSlug/lessons/$lessonSlug',
+      );
+      return teachingDetailFromLesson(res.data!, await course);
+    } on DioException catch (error) {
+      if (error.response?.statusCode != 403) rethrow;
+      return lockedLessonFromOutline(
+        await course,
+        lessonSlug,
+        signedIn: signedIn,
+      );
+    }
+  }
+
   /// Topic names by slug; plain slugs when they cannot be loaded.
   Future<Map<String, String>> _tagNames() async {
     try {
@@ -124,6 +149,19 @@ class LessonsRepository {
       itemId,
       positionSeconds: durationSeconds ?? 0,
       completed: true,
+    );
+  }
+
+  /// Where the member is in a course lesson; `completed` stays set once
+  /// sent.
+  Future<void> reportLessonProgress(
+    String lessonId, {
+    required int positionSeconds,
+    bool completed = false,
+  }) async {
+    await _dio.put<Map<String, dynamic>>(
+      'learning/lessons/$lessonId/progress',
+      data: {'position_sec': positionSeconds, 'completed': completed},
     );
   }
 
@@ -148,32 +186,29 @@ class LessonsRepository {
     return saved;
   }
 
+  /// Every published course (design 5.9), with the member's progress.
   Future<List<SeriesSummary>> series() async {
-    final res = await _dio.get<Map<String, dynamic>>('series/');
+    final res = await _dio.get<List<dynamic>>('learning/courses');
     return [
-      for (final row in (res.data?['results'] as List? ?? const []))
-        SeriesSummary.fromJson(row as Map<String, dynamic>),
+      for (final row in res.data ?? const [])
+        seriesFromCourse(row as Map<String, dynamic>),
     ];
   }
 
   /// The course page (design 5.10).
   Future<SeriesDetail> seriesDetail(String slug) async {
-    final res = await _dio.get<Map<String, dynamic>>('series/$slug/');
-    return SeriesDetail.fromJson(res.data!);
+    final res = await _dio.get<Map<String, dynamic>>('learning/courses/$slug');
+    return seriesDetailFromCourse(res.data!);
   }
 
-  /// The member's progress in a course (design 5.12). Signed-in only.
-  Future<CourseProgress> courseProgress(String slug) async {
-    final res = await _dio.get<Map<String, dynamic>>('series/$slug/progress/');
-    return CourseProgress.fromJson(res.data!);
-  }
+  /// The member's progress in a course (design 5.12). Signed-in only;
+  /// worked out from the course page.
+  Future<CourseProgress> courseProgress(String slug) async =>
+      courseProgressFromDetail(await seriesDetail(slug));
 
-  /// The "Start here" course (D-128), or null.
-  Future<SeriesSummary?> startHere() async {
-    final res = await _dio.get<Map<String, dynamic>>('series/start-here/');
-    final row = res.data?['series'] as Map<String, dynamic>?;
-    return row == null ? null : SeriesSummary.fromJson(row);
-  }
+  /// The "Start here" course (D-128). The JIVA API has none to mark yet
+  /// (D-346), so the card stays hidden.
+  Future<SeriesSummary?> startHere() async => null;
 
   /// The stored teaching-language choice (null: the JIVA API keeps none
   /// yet, D-345) and the languages teachings exist in.
@@ -302,6 +337,15 @@ final lessonDetailProvider = FutureProvider.autoDispose
     .family<TeachingDetail, String>((ref, slug) {
       ref.watch(authControllerProvider);
       return ref.watch(lessonsRepositoryProvider).detail(slug);
+    });
+
+/// A lesson opened from its course: (course slug, lesson slug).
+final courseLessonDetailProvider = FutureProvider.autoDispose
+    .family<TeachingDetail, (String, String)>((ref, key) {
+      final signedIn = ref.watch(isLoggedInProvider);
+      return ref
+          .watch(lessonsRepositoryProvider)
+          .courseLesson(key.$1, key.$2, signedIn: signedIn);
     });
 
 /// Continue Learning summary for the signed-in member.

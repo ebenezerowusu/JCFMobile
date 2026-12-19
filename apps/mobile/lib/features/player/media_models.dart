@@ -33,6 +33,7 @@ class PlayableItem {
     required this.kind,
     this.teachingId,
     this.contentItemId,
+    this.courseLessonId,
     this.trackId,
     this.trackKind = '',
     this.slug,
@@ -59,8 +60,13 @@ class PlayableItem {
   /// `content/items/<id>/progress` instead of the old lesson endpoint.
   final String? contentItemId;
 
-  /// Progress is reported for teachings only.
-  bool get tracksProgress => teachingId != null || contentItemId != null;
+  /// A JIVA course lesson (its UUID): progress goes to
+  /// `learning/lessons/<id>/progress`.
+  final String? courseLessonId;
+
+  /// Progress is reported for teachings and lessons only.
+  bool get tracksProgress =>
+      teachingId != null || contentItemId != null || courseLessonId != null;
 
   /// A Music & chants track (designs 5.15–5.18): opens the chant player.
   final int? trackId;
@@ -96,6 +102,7 @@ class PlayableItem {
     kind: kind,
     teachingId: teachingId,
     contentItemId: contentItemId,
+    courseLessonId: courseLessonId,
     trackId: trackId,
     trackKind: trackKind,
     slug: slug,
@@ -123,9 +130,16 @@ class PlayableItem {
         : MediaKind.video;
     final series = detail.seriesPosition;
     return PlayableItem(
-      id: 'teaching:${teaching.id}',
-      teachingId: detail.itemId.isEmpty ? teaching.id : null,
+      // Course lessons all carry teaching id 0, so their own id keeps
+      // them apart (and they cannot be downloaded).
+      id: detail.lessonId.isNotEmpty
+          ? 'lesson:${detail.lessonId}'
+          : 'teaching:${teaching.id}',
+      teachingId: detail.itemId.isEmpty && detail.lessonId.isEmpty
+          ? teaching.id
+          : null,
       contentItemId: detail.itemId.isEmpty ? null : detail.itemId,
+      courseLessonId: detail.lessonId.isEmpty ? null : detail.lessonId,
       slug: teaching.slug,
       title: teaching.topic,
       author: teaching.author,
