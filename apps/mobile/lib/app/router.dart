@@ -355,8 +355,10 @@ GoRouter createRouter() {
       ),
       GoRoute(
         path: '/read/:slug',
-        builder: (_, state) =>
-            WrittenReaderScreen(slug: state.pathParameters['slug']!),
+        builder: (_, state) => WrittenReaderScreen(
+          slug: state.pathParameters['slug']!,
+          courseSlug: state.uri.queryParameters['course'],
+        ),
       ),
       // Accepts an id or a slug, so public deep links open the same screen.
       GoRoute(

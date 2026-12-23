@@ -42,7 +42,16 @@ class InAppTeachingPlayback implements TeachingPlayback {
   }) async {
     final teaching = detail.teaching;
     if (detail.isWritten && from == null) {
-      unawaited(context.push('/read/${teaching.slug}'));
+      // A course lesson is read from its course.
+      final course = detail.lessonId.isEmpty ? '' : teaching.seriesSlug ?? '';
+      unawaited(
+        context.push(
+          Uri(
+            path: '/read/${teaching.slug}',
+            queryParameters: course.isEmpty ? null : {'course': course},
+          ).toString(),
+        ),
+      );
       return true;
     }
     final item = PlayableItem.fromDetail(detail);

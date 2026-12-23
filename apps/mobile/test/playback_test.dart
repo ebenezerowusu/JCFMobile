@@ -126,6 +126,33 @@ class FakeLessons extends LessonsRepository {
   @override
   Future<void> markCompleted(String itemId, {int? durationSeconds}) async {}
 
+  /// (course, lesson) asked for, and lesson progress reported.
+  final courseLessons = <(String, String)>[];
+  final lessonReports = <(String, int, bool)>[];
+
+  @override
+  Future<TeachingDetail> courseLesson(
+    String courseSlug,
+    String lessonSlug, {
+    required bool signedIn,
+  }) async {
+    courseLessons.add((courseSlug, lessonSlug));
+    final detail = TeachingDetail.fromJson(details[lessonSlug]!);
+    return TeachingDetail(
+      teaching: detail.teaching,
+      lessonId: 'lesson-uuid',
+      body: detail.body,
+      readMinutes: detail.readMinutes,
+    );
+  }
+
+  @override
+  Future<void> reportLessonProgress(
+    String lessonId, {
+    required int positionSeconds,
+    bool completed = false,
+  }) async => lessonReports.add((lessonId, positionSeconds, completed));
+
   @override
   Future<Paginated<Teaching>> library(
     LibraryQuery query, {
@@ -242,6 +269,7 @@ PlayableItem _audioItem({String slug = 'lesson-3'}) => PlayableItem(
 class Harness {
   final engines = <FakeEngine>[];
   late final FakeLearning learning;
+  late final FakeLessons lessons;
   late ProviderContainer container;
 
   FakeEngine get engine => engines.last;
@@ -269,7 +297,9 @@ class Harness {
           return engine;
         }),
         learningRepositoryProvider.overrideWithValue(learning),
-        lessonsRepositoryProvider.overrideWithValue(FakeLessons(details)),
+        lessonsRepositoryProvider.overrideWithValue(
+          lessons = FakeLessons(details),
+        ),
         learnProgressProvider.overrideWith((ref) async => progress),
       ],
       child: Consumer(
@@ -671,6 +701,41 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('reader-mark-read')));
       await tester.pumpAndSettle();
       expect(h.learning.reports.last, (7, 100, null));
+      expect(find.text('Marked as read'), findsWidgets);
+      await unmount(tester);
+    });
+
+    testWidgets('a course lesson is read from its course and marked there', (
+      tester,
+    ) async {
+      phone(tester);
+      final h = Harness();
+      await tester.pumpWidget(
+        h.build(
+          router: _router(
+            const WrittenReaderScreen(
+              slug: 'breath',
+              courseSlug: 'foundations',
+            ),
+          ),
+          details: {
+            'breath': detailJson(
+              slug: 'breath',
+              kind: 'written',
+              mediaUrl: '',
+              body: body,
+            ),
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(h.lessons.courseLessons.toSet(), {('foundations', 'breath')});
+      expect(find.byType(MarkdownBody), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('reader-mark-read')));
+      await tester.pumpAndSettle();
+      expect(h.lessons.lessonReports, [('lesson-uuid', 0, true)]);
+      expect(h.learning.reports, isEmpty);
       expect(find.text('Marked as read'), findsWidgets);
       await unmount(tester);
     });

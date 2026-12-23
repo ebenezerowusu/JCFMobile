@@ -48,14 +48,20 @@ final readerTextSizeProvider =
 /// "Also in Twi" when a translation is linked, Listen when the teaching
 /// has audio, and Mark as read.
 class WrittenReaderScreen extends ConsumerWidget {
-  const WrittenReaderScreen({super.key, required this.slug});
+  const WrittenReaderScreen({super.key, required this.slug, this.courseSlug});
 
   final String slug;
+
+  /// Set for a course lesson: it is read from its course.
+  final String? courseSlug;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context)!;
-    final lesson = ref.watch(lessonDetailProvider(slug));
+    final source = courseSlug == null
+        ? lessonDetailProvider(slug)
+        : courseLessonDetailProvider((courseSlug!, slug));
+    final lesson = ref.watch(source);
     return Scaffold(
       backgroundColor: JcfColors.white,
       body: lesson.when(
@@ -69,7 +75,7 @@ class WrittenReaderScreen extends ConsumerWidget {
                 title: t.learnLoadTeachingFailed,
                 body: t.learnErrorBody,
                 actionLabel: t.learnRetryLoad,
-                onAction: () => ref.invalidate(lessonDetailProvider(slug)),
+                onAction: () => ref.invalidate(source),
               ),
             ],
           ),
@@ -153,10 +159,27 @@ class _ReaderState extends ConsumerState<_Reader> {
     final t = AppLocalizations.of(context)!;
     setState(() => _busy = true);
     try {
-      // 100 % completes it, as any lesson reaching 90 % does.
-      await ref
-          .read(learningRepositoryProvider)
-          .reportProgress(widget.detail.teaching.id, percent: 100);
+      final detail = widget.detail;
+      if (detail.lessonId.isNotEmpty) {
+        // A course lesson: its progress belongs to the course.
+        await ref
+            .read(lessonsRepositoryProvider)
+            .reportLessonProgress(
+              detail.lessonId,
+              positionSeconds: 0,
+              completed: true,
+            );
+        ref
+          ..invalidate(courseLessonDetailProvider)
+          ..invalidate(seriesDetailProvider)
+          ..invalidate(courseProgressProvider)
+          ..invalidate(seriesListProvider);
+      } else {
+        // 100 % completes it, as any lesson reaching 90 % does.
+        await ref
+            .read(learningRepositoryProvider)
+            .reportProgress(detail.teaching.id, percent: 100);
+      }
       ref
         ..invalidate(continueLearningProvider)
         ..invalidate(learnProgressProvider);
