@@ -223,14 +223,13 @@ TeachingDetail teachingDetailFromLesson(
       title: json['title'] as String? ?? '',
       summary: json['summary'] as String? ?? '',
       language: chosen?['language'] as String? ?? language,
-      kind: chosen == null
-          ? (notes.trim().isNotEmpty ? 'written' : 'video')
-          : _kind(chosen['kind'] as String?),
+      kind: _kind(chosen?['kind'] as String?),
       duration: duration,
       thumbnail: chosen?['thumbnail'] as String? ?? row?.lesson.imageUrl ?? '',
       youtubeUrl: _externalUrl(chosen),
       mediaUrl: chosen?['url'] as String? ?? '',
       courseSlug: course.summary.slug,
+      free: json['is_preview'] == true,
     ),
     body: notes,
     readMinutes: notes.trim().isEmpty ? null : readMinutesFor(notes),
@@ -287,13 +286,15 @@ Teaching _teaching({
   String youtubeUrl = '',
   String mediaUrl = '',
   bool locked = false,
+  bool free = false,
 }) => Teaching(
   id: 0,
   slug: slug,
   topic: title,
   format: '',
   language: language,
-  tier: locked ? 'student' : 'general',
+  // Only preview lessons are free; the rest need the course's access.
+  tier: free ? 'general' : 'premium',
   mediaKind: kind == 'audio' ? 'audio' : 'video',
   kind: kind == 'written' ? 'written' : '',
   isLocked: locked,

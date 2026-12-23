@@ -823,7 +823,8 @@ class _MarkCompleteButtonState extends ConsumerState<_MarkCompleteButton> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
-    if (_done) {
+    // Finished here, or on an earlier visit.
+    if (_done || (widget.detail.progress?.completed ?? false)) {
       return Semantics(
         liveRegion: true,
         child: Row(

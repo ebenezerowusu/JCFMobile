@@ -308,6 +308,24 @@ void main() {
       expect(reading.readMinutes, 1);
     });
 
+    test('a lesson with no media and no notes is still a reading', () {
+      final course = seriesDetailFromCourse(_outline);
+      final empty = teachingDetailFromLesson(_lesson(media: const []), course);
+      expect(empty.isWritten, isTrue);
+      expect(empty.readMinutes, isNull);
+    });
+
+    test('only preview lessons are marked free', () {
+      final course = seriesDetailFromCourse(_outline);
+      final paid = teachingDetailFromLesson(_lesson(), course);
+      expect(paid.teaching.isFree, isFalse);
+      final preview = teachingDetailFromLesson({
+        ..._lesson(),
+        'is_preview': true,
+      }, course);
+      expect(preview.teaching.isFree, isTrue);
+    });
+
     test('picks the reader\'s language when the lesson has it', () {
       final course = seriesDetailFromCourse(_outline);
       Map<String, dynamic> media(String language) => {

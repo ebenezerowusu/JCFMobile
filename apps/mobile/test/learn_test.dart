@@ -755,6 +755,30 @@ void main() {
       expect(find.text("This can't be downloaded"), findsOneWidget);
     });
 
+    testWidgets('a teaching finished earlier reads Completed', (tester) async {
+      phone(tester);
+      await tester.pumpWidget(
+        harness(
+          screen: const LessonDetailScreen(slug: 'teaching-1'),
+          lessons: FakeLessons(
+            detailJson: {
+              ..._detailJson(),
+              'progress': {'percent': 100, 'completed': true},
+            },
+          ),
+          member: _member,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Completed'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Completed'), findsOneWidget);
+      expect(find.text('Mark as complete'), findsNothing);
+    });
+
     testWidgets('a guest is asked to sign in to save', (tester) async {
       phone(tester);
       final lessons = FakeLessons();
