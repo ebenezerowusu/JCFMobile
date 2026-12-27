@@ -134,7 +134,7 @@ Widget app(
         GoRoute(
           path: '/activities/:id',
           builder: (_, state) => EventDetailScreen(
-            activityId: int.parse(state.pathParameters['id']!),
+            activityId: state.pathParameters['id']!,
             initial: state.extra as Activity?,
             on: DateTime.tryParse(state.uri.queryParameters['on'] ?? ''),
           ),
@@ -695,7 +695,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(EventDetailScreen), findsOneWidget);
-      expect(repository.detailIds, [1]);
+      expect(repository.detailIds, ['1']);
       expect(find.text('Centre gathering'), findsOneWidget);
       expect(find.text('Members'), findsOneWidget);
       expect(find.text('December Thanksgiving Gathering'), findsOneWidget);
@@ -978,8 +978,7 @@ void main() {
       await controller.save(a, {ReminderLead.atStart});
       await controller.save(b, {ReminderLead.atStart});
       final state = container.read(eventRemindersProvider);
-      expect(state.reminders[5]!.slot, 5);
-      expect(state.reminders[105]!.slot, 6);
+      expect(state.reminders['5']!.slot, isNot(state.reminders['105']!.slot));
       for (var id = 1000; id < 1098; id++) {
         await controller.save(Activity.fromJson(eventJson(id: id)), {
           ReminderLead.atStart,

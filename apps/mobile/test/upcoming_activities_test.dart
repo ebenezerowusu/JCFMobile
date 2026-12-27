@@ -146,7 +146,7 @@ class FakeActivitiesRepository implements ActivitiesRepository {
   final List<ActivityQuery> queries = [];
   final List<String?> cursors = [];
   final List<int> remindedIds = [];
-  final List<int> savedIds = [];
+  final List<String> savedIds = [];
   int registerCalls = 0;
   bool lastRegisterWasCancel = false;
 
@@ -167,14 +167,14 @@ class FakeActivitiesRepository implements ActivitiesRepository {
     return ActivityPage.fromJson(body);
   }
 
-  final List<int> detailIds = [];
+  final List<String> detailIds = [];
 
   /// The server's account of the seat after the last registration, so a
   /// refetch after registering reads what a real server would.
   ActivityRegistrationInfo? lastRegistration;
 
   @override
-  Future<Activity> detail(int id, {DateTime? on}) async {
+  Future<Activity> detail(String id, {DateTime? on}) async {
     detailIds.add(id);
     for (final body in pages.isEmpty ? [pageJson()] : pages) {
       final page = ActivityPage.fromJson(body);
@@ -209,13 +209,13 @@ class FakeActivitiesRepository implements ActivitiesRepository {
   }
 
   @override
-  Future<bool> toggleSave(int activityId) async {
+  Future<bool> toggleSave(String activityId) async {
     savedIds.add(activityId);
     return true;
   }
 
   @override
-  Future<ActivityRegistrationInfo> register(int activityId,
+  Future<ActivityRegistrationInfo> register(String activityId,
       {bool cancel = false}) async {
     registerCalls++;
     lastRegisterWasCancel = cancel;
@@ -263,7 +263,7 @@ Widget harness(
             GoRoute(
               path: '/activities/:id',
               builder: (_, state) => EventDetailScreen(
-                activityId: int.parse(state.pathParameters['id']!),
+                activityId: state.pathParameters['id']!,
                 initial: state.extra as Activity?,
               ),
             ),
@@ -771,17 +771,17 @@ void main() {
               eventReminderIdLast)));
     });
 
-    testWidgets('saving is a separate action from registering',
+    // JIVA cannot save events yet (D-347): the event page offers no Save.
+    testWidgets('the event page has no Save while events cannot be saved',
         (tester) async {
       final repository = FakeActivitiesRepository();
       await tester.pumpWidget(harness(repository));
       await tester.pumpAndSettle();
 
       await openSheet(tester);
-      await tester.tap(find.byKey(const ValueKey('event-detail-save')));
-      await tester.pumpAndSettle();
-      expect(repository.savedIds, [1]);
-      expect(repository.registerCalls, 0);
+      expect(find.byKey(const ValueKey('event-detail-save')), findsNothing);
+      expect(find.byKey(const ValueKey('event-detail-share')), findsOneWidget);
+      expect(repository.savedIds, isEmpty);
     });
 
     testWidgets('registering asks the server rather than guessing',

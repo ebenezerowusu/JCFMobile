@@ -44,14 +44,14 @@ class _SessionRemindersScreenState
 
   Future<void> _toggle(OnlineSession s, ReminderLead lead, bool on) async {
     if (_saving) return;
-    final current = ref.read(eventRemindersProvider).leadsOf(s.id);
+    final current = ref.read(eventRemindersProvider).leadsOf('${s.id}');
     final next = {...current};
     on ? next.add(lead) : next.remove(lead);
     setState(() => _saving = true);
     final outcome = await ref
         .read(eventRemindersProvider.notifier)
         .saveFor(
-          eventId: s.id,
+          eventId: '${s.id}',
           title: s.title,
           startsAt: s.startsAt,
           allDay: false,
@@ -100,7 +100,7 @@ class _SessionRemindersScreenState
       );
     }
     final now = ref.read(eventClockProvider)();
-    final leads = ref.watch(eventRemindersProvider).leadsOf(s.id);
+    final leads = ref.watch(eventRemindersProvider).leadsOf('${s.id}');
 
     return SessionScaffold(
       title: t.qaRemindersTitle,

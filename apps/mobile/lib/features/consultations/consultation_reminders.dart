@@ -16,12 +16,9 @@ const consultationReminderLeads = {
   ReminderLead.fifteenMinutes,
 };
 
-/// Activity ids are positive and programme entries small negatives
-/// (D-236); consultations sit far below both.
-const consultationReminderKeyBase = 1000000000;
-
-int consultationReminderKey(int consultationId) =>
-    -(consultationReminderKeyBase + consultationId);
+/// A consultation's reminder key, apart from events' own ids.
+String consultationReminderKey(int consultationId) =>
+    'consultation:$consultationId';
 
 /// The reminder's title: "Consultation · Accra Centre" or "· video call".
 String consultationReminderTitle(AppLocalizations t, Consultation c) =>

@@ -6,12 +6,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/providers.dart';
 import 'activity_models.dart';
+import 'event_api.dart';
 
 /// The first page of the unfiltered list, kept on disk so the schedule is
 /// readable on a cold start with no network. Only page one is cached:
 /// further pages are cheap to refetch and a stale cursor is worse than none.
-const _cacheKey = 'activities.upcoming.page1.v1';
-const _cacheStampKey = 'activities.upcoming.page1.stamp.v1';
+const _cacheKey = 'activities.upcoming.events.v2';
+const _cacheStampKey = 'activities.upcoming.events.stamp.v2';
 
 /// How long a cached page may be shown before it is labelled as stale.
 const cacheFreshness = Duration(hours: 6);
@@ -22,8 +23,7 @@ class CachedActivityPage {
   final ActivityPage page;
   final DateTime cachedAt;
 
-  bool get isStale =>
-      DateTime.now().difference(cachedAt) > cacheFreshness;
+  bool get isStale => DateTime.now().difference(cachedAt) > cacheFreshness;
 }
 
 class ActivitiesRepository {
@@ -31,73 +31,85 @@ class ActivitiesRepository {
 
   final Dio _dio;
 
+  /// How many events one list or calendar month asks for.
+  static const pageSize = 100;
+
+  /// Upcoming events from JIVA (`GET events`), narrowed here by the chips
+  /// and search JIVA does not filter by. One page: JIVA lists up to
+  /// [pageSize] upcoming events, which is the whole schedule.
   Future<ActivityPage> browse({
     ActivityQuery query = const ActivityQuery(),
     String? cursor,
-    int limit = 20,
+    int limit = pageSize,
   }) async {
-    final params = <String, String>{
-      ...query.toParams(),
-      'limit': '$limit',
-    };
-    if (cursor != null) params['cursor'] = cursor;
-    final res = await _dio.get<Map<String, dynamic>>(
-      'activities/upcoming/',
-      queryParameters: params,
+    final rows = await _events(from: query.from, to: query.to);
+    final page = ActivityPage(
+      results: [
+        for (final row in rows)
+          if (matchesQuery(activityFromEvent(row), query))
+            activityFromEvent(row),
+      ],
+      serverTime: DateTime.now(),
     );
-    final page = ActivityPage.fromJson(res.data ?? const {});
-    // Only an unfiltered first page is worth keeping: it is what a cold
-    // start shows before anything is chosen.
-    if (cursor == null && !query.hasAnyFilter && query.from == null) {
-      await _writeCache(res.data);
+    // Only an unfiltered list is worth keeping: it is what a cold start
+    // shows before anything is chosen.
+    if (!query.hasAnyFilter && query.from == null) {
+      await _writeCache(rows);
     }
     return page;
   }
 
-  /// One activity by id (`GET activities/<id>/`), the same shape as a list
-  /// row — for opening an activity found outside the schedule, such as in
-  /// search.
-  ///
-  /// A repeating event is dated at its next occurrence, or at the one on
-  /// [on] when a particular day was opened.
-  Future<Activity> detail(int id, {DateTime? on}) async {
-    final res = await _dio.get<Map<String, dynamic>>(
-      'activities/$id/',
+  Future<List<Map<String, dynamic>>> _events({
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final res = await _dio.get<List<dynamic>>(
+      'events',
       queryParameters: {
-        if (on != null) 'on': ActivityQuery.dayParam(on),
+        'limit': '$pageSize',
+        if (from != null) 'from': ActivityQuery.dayParam(from),
+        if (to != null) 'to': ActivityQuery.dayParam(to),
       },
     );
-    return Activity.fromJson(res.data ?? const {});
+    return [
+      for (final row in res.data ?? const []) row as Map<String, dynamic>,
+    ];
+  }
+
+  /// One event by its id (`GET events/<id>`). [on] is kept for links from
+  /// repeating events; JIVA's events do not repeat.
+  Future<Activity> detail(String id, {DateTime? on}) async {
+    final res = await _dio.get<Map<String, dynamic>>('events/$id');
+    return activityFromEvent(res.data ?? const {});
   }
 
   /// A centre's page of events (`GET centres/<id>/events/`, design 8.6).
+  /// Still the old API: centres have not moved to JIVA yet (D-347).
   Future<CentreEvents> centreEvents(int centreId) async {
-    final res =
-        await _dio.get<Map<String, dynamic>>('centres/$centreId/events/');
+    final res = await _dio.get<Map<String, dynamic>>(
+      'centres/$centreId/events/',
+    );
     return CentreEvents.fromJson(res.data ?? const {});
   }
 
+  /// The month's days with events on them, for the calendar's dots.
   Future<List<CalendarDay>> calendar({
     required DateTime month,
     ActivityQuery query = const ActivityQuery(),
   }) async {
-    final res = await _dio.get<Map<String, dynamic>>(
-      'activities/calendar/',
-      queryParameters: {
-        ...query.toParams()..remove('from')..remove('to'),
-        'month': '${month.year.toString().padLeft(4, '0')}-'
-            '${month.month.toString().padLeft(2, '0')}',
-      },
+    final rows = await _events(
+      from: DateTime(month.year, month.month),
+      to: DateTime(month.year, month.month + 1, 0),
     );
-    return [
-      for (final row in (res.data?['days'] as List? ?? []))
-        CalendarDay.fromJson(row as Map<String, dynamic>)
-    ];
+    return calendarFromActivities([
+      for (final row in rows)
+        if (matchesQuery(activityFromEvent(row), query)) activityFromEvent(row),
+    ]);
   }
 
-  /// Toggles the server's "remind me" flag on an activity or a programme.
-  /// Kept for the home screen's live card; the events screens keep
-  /// reminders on the device instead (D-202, D-238).
+  /// Toggles the server's "remind me" flag on a live class or a programme.
+  /// Kept for the home screen's live card (old API); the events screens
+  /// keep reminders on the device instead (D-202, D-238).
   Future<bool> toggleReminder({int? activityId, String? programSlug}) async {
     final res = await _dio.post<Map<String, dynamic>>(
       'activities/reminder/',
@@ -108,35 +120,32 @@ class ActivitiesRepository {
     return res.data?['reminder_set'] as bool? ?? false;
   }
 
-  Future<bool> toggleSave(int activityId) async {
-    final res = await _dio.post<Map<String, dynamic>>(
-      'activities/save/',
-      data: {'activity_id': activityId},
-    );
-    return res.data?['saved'] as bool? ?? false;
-  }
+  /// JIVA cannot save events yet (D-347): the event page hides Save while
+  /// this is false.
+  static const canSave = false;
 
-  /// Takes or releases a place. Returns the server's account of the seat —
-  /// the app never guesses whether a registration became a waitlist entry.
+  Future<bool> toggleSave(String activityId) =>
+      Future.error(UnsupportedError('Events cannot be saved yet.'));
+
+  /// Answers the event: GOING takes a place, NOT_GOING gives it back
+  /// (`PUT events/<id>/rsvp`). Then reads the event again, so the seat
+  /// count comes from the server. A full event answers 409.
   Future<ActivityRegistrationInfo> register(
-    int activityId, {
+    String activityId, {
     bool cancel = false,
   }) async {
-    final res = await _dio.post<Map<String, dynamic>>(
-      'activities/register/',
-      data: {'activity_id': activityId, if (cancel) 'cancel': true},
+    await _dio.put<Map<String, dynamic>>(
+      'events/$activityId/rsvp',
+      data: {'status': cancel ? 'NOT_GOING' : 'GOING'},
     );
-    return ActivityRegistrationInfo.fromJson(
-        res.data?['registration'] as Map<String, dynamic>?);
+    return (await detail(activityId)).registration;
   }
 
-  Future<void> _writeCache(Map<String, dynamic>? body) async {
-    if (body == null) return;
+  Future<void> _writeCache(List<Map<String, dynamic>> body) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_cacheKey, jsonEncode(body));
-      await prefs.setString(
-          _cacheStampKey, DateTime.now().toIso8601String());
+      await prefs.setString(_cacheStampKey, DateTime.now().toIso8601String());
     } catch (_) {
       // A cache that cannot be written is not a reason to fail the load.
     }
@@ -149,7 +158,13 @@ class ActivitiesRepository {
       if (raw == null) return null;
       final stamp = DateTime.tryParse(prefs.getString(_cacheStampKey) ?? '');
       return CachedActivityPage(
-        ActivityPage.fromJson(jsonDecode(raw) as Map<String, dynamic>),
+        ActivityPage(
+          results: [
+            for (final row in jsonDecode(raw) as List)
+              activityFromEvent(row as Map<String, dynamic>),
+          ],
+          serverTime: stamp ?? DateTime.now(),
+        ),
         stamp ?? DateTime.now(),
       );
     } catch (_) {
@@ -171,4 +186,5 @@ class ActivitiesRepository {
 }
 
 final activitiesRepositoryProvider = Provider<ActivitiesRepository>(
-    (ref) => ActivitiesRepository(ref.watch(dioProvider)));
+  (ref) => ActivitiesRepository(ref.watch(dioProvider)),
+);

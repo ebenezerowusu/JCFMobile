@@ -74,7 +74,7 @@ ActivityItem _activity({bool liveSoon = true}) => ActivityItem(
   liveSoon: liveSoon,
   reminderSet: false,
   durationMinutes: 60,
-  activityId: 4,
+  activityId: '4',
 );
 
 const _learning = ContinueLearning(

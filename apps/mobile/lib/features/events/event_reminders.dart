@@ -111,8 +111,9 @@ class EventReminder {
     required this.route,
   });
 
-  /// The activity id (negative for a programme entry, D-236).
-  final int eventId;
+  /// Whose reminder this is: an event's id, or a prefixed key for other
+  /// dated things ('volunteer:12', 'consultation:4').
+  final String eventId;
   final int slot;
   final Set<ReminderLead> leads;
   final String title;
@@ -135,10 +136,13 @@ class EventReminder {
 
   static EventReminder? fromJson(Object? json) {
     if (json is! Map<String, dynamic>) return null;
-    final id = json['event_id'];
+    final raw = json['event_id'];
     final slot = json['slot'];
     final starts = DateTime.tryParse(json['starts_at'] as String? ?? '');
-    if (id is! int || slot is! int || starts == null) return null;
+    if ((raw is! String && raw is! int) || slot is! int || starts == null) {
+      return null;
+    }
+    final id = '$raw';
     if (slot < 0 || slot >= eventReminderSlots) return null;
     final leads = {
       for (final raw in (json['leads'] as List? ?? const []))
@@ -348,17 +352,17 @@ class EventRemindersState {
   });
 
   /// By event id.
-  final Map<int, EventReminder> reminders;
+  final Map<String, EventReminder> reminders;
   final bool loaded;
   final NotificationPermissionStatus permission;
 
-  bool isOn(int eventId) => reminders.containsKey(eventId);
+  bool isOn(String eventId) => reminders.containsKey(eventId);
 
-  Set<ReminderLead> leadsOf(int eventId) =>
+  Set<ReminderLead> leadsOf(String eventId) =>
       reminders[eventId]?.leads ?? const {};
 
   EventRemindersState copyWith({
-    Map<int, EventReminder>? reminders,
+    Map<String, EventReminder>? reminders,
     bool? loaded,
     NotificationPermissionStatus? permission,
   }) => EventRemindersState(
@@ -406,11 +410,20 @@ class EventRemindersController extends Notifier<EventRemindersState> {
 
   /// The slot for [eventId]: its own, else the id's natural slot, else
   /// the next free one. Null when all [eventReminderSlots] are taken.
-  int? slotFor(int eventId) {
+  int? slotFor(String eventId) {
     final existing = state.reminders[eventId];
     if (existing != null) return existing.slot;
     final used = {for (final r in state.reminders.values) r.slot};
-    final preferred = eventId.abs() % eventReminderSlots;
+    // A numeric key keeps its natural slot; any other key takes a hash
+    // that is the same on every run (String.hashCode need not be).
+    final number = int.tryParse(eventId);
+    final preferred =
+        (number?.abs() ??
+            eventId.codeUnits.fold<int>(
+              0,
+              (h, c) => (h * 31 + c) & 0x3fffffff,
+            )) %
+        eventReminderSlots;
     for (var i = 0; i < eventReminderSlots; i++) {
       final slot = (preferred + i) % eventReminderSlots;
       if (!used.contains(slot)) return slot;
@@ -446,7 +459,7 @@ class EventRemindersController extends Notifier<EventRemindersState> {
   /// [route] is its player). [askPermission] false never prompts — for
   /// reminders the app sets by itself (consultations, D-262).
   Future<EventReminderOutcome> saveFor({
-    required int eventId,
+    required String eventId,
     required String title,
     required DateTime startsAt,
     required bool allDay,
@@ -491,7 +504,7 @@ class EventRemindersController extends Notifier<EventRemindersState> {
         : EventReminderOutcome.permissionNeeded;
   }
 
-  Future<void> remove(int eventId) async {
+  Future<void> remove(String eventId) async {
     await ensureLoaded();
     final existing = state.reminders[eventId];
     if (existing == null) return;
@@ -515,7 +528,7 @@ class EventRemindersController extends Notifier<EventRemindersState> {
     } catch (_) {}
   }
 
-  Future<void> _commit(Map<int, EventReminder> reminders) async {
+  Future<void> _commit(Map<String, EventReminder> reminders) async {
     if (ref.mounted) state = state.copyWith(reminders: reminders);
     try {
       await ref

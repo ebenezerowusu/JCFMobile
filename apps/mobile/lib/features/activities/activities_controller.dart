@@ -89,23 +89,22 @@ class ActivitiesState {
     DateTime? cachedAt,
     DateTime? serverTime,
     bool? myCentreMissing,
-  }) =>
-      ActivitiesState(
-        query: query ?? this.query,
-        items: items ?? this.items,
-        featured: clearFeatured ? null : (featured ?? this.featured),
-        availableFilters: availableFilters ?? this.availableFilters,
-        nextCursor: clearCursor ? null : (nextCursor ?? this.nextCursor),
-        loading: loading ?? this.loading,
-        loadingMore: loadingMore ?? this.loadingMore,
-        refreshing: refreshing ?? this.refreshing,
-        error: clearError ? null : (error ?? this.error),
-        fromCache: fromCache ?? this.fromCache,
-        cacheIsStale: cacheIsStale ?? this.cacheIsStale,
-        cachedAt: cachedAt ?? this.cachedAt,
-        serverTime: serverTime ?? this.serverTime,
-        myCentreMissing: myCentreMissing ?? this.myCentreMissing,
-      );
+  }) => ActivitiesState(
+    query: query ?? this.query,
+    items: items ?? this.items,
+    featured: clearFeatured ? null : (featured ?? this.featured),
+    availableFilters: availableFilters ?? this.availableFilters,
+    nextCursor: clearCursor ? null : (nextCursor ?? this.nextCursor),
+    loading: loading ?? this.loading,
+    loadingMore: loadingMore ?? this.loadingMore,
+    refreshing: refreshing ?? this.refreshing,
+    error: clearError ? null : (error ?? this.error),
+    fromCache: fromCache ?? this.fromCache,
+    cacheIsStale: cacheIsStale ?? this.cacheIsStale,
+    cachedAt: cachedAt ?? this.cachedAt,
+    serverTime: serverTime ?? this.serverTime,
+    myCentreMissing: myCentreMissing ?? this.myCentreMissing,
+  );
 }
 
 class ActivitiesController extends Notifier<ActivitiesState> {
@@ -190,8 +189,7 @@ class ActivitiesController extends Notifier<ActivitiesState> {
     final ticket = _requestTicket;
     state = state.copyWith(loadingMore: true);
     try {
-      final page = await _repository.browse(
-          query: state.query, cursor: cursor);
+      final page = await _repository.browse(query: state.query, cursor: cursor);
       if (ticket != _requestTicket) return;
       // The server pages on (starts_at, id), but a row edited between
       // pages could still arrive twice. Dedupe by occurrence — a weekly
@@ -231,19 +229,19 @@ class ActivitiesController extends Notifier<ActivitiesState> {
       _applyQuery(state.query.copyWith(primary: filter));
 
   void setAdvancedFilters(ActivityQuery draft) => _applyQuery(
-        state.query.copyWith(
-          types: draft.types,
-          languages: draft.languages,
-          fee: draft.fee,
-          openToMeOnly: draft.openToMeOnly,
-        ),
-      );
+    state.query.copyWith(
+      types: draft.types,
+      languages: draft.languages,
+      fee: draft.fee,
+      openToMeOnly: draft.openToMeOnly,
+    ),
+  );
 
   void selectDay(DateTime? day) => _applyQuery(
-        day == null
-            ? state.query.copyWith(clearDates: true)
-            : state.query.copyWith(from: day, to: day),
-      );
+    day == null
+        ? state.query.copyWith(clearDates: true)
+        : state.query.copyWith(from: day, to: day),
+  );
 
   void selectRange(DateTime from, DateTime to) =>
       _applyQuery(state.query.copyWith(from: from, to: to));
@@ -286,8 +284,7 @@ class ActivitiesController extends Notifier<ActivitiesState> {
     bool cancel = false,
   }) async {
     try {
-      final info =
-          await _repository.register(activity.id, cancel: cancel);
+      final info = await _repository.register(activity.id, cancel: cancel);
       _replace(_find(activity.id)?.copyWith(registration: info));
       return info;
     } catch (_) {
@@ -295,7 +292,7 @@ class ActivitiesController extends Notifier<ActivitiesState> {
     }
   }
 
-  Activity? _find(int id) {
+  Activity? _find(String id) {
     for (final item in state.items) {
       if (item.id == id) return item;
     }
@@ -326,18 +323,20 @@ class ActivitiesController extends Notifier<ActivitiesState> {
 
 final activitiesControllerProvider =
     NotifierProvider<ActivitiesController, ActivitiesState>(
-        ActivitiesController.new);
+      ActivitiesController.new,
+    );
 
 /// The calendar month's density dots, refetched when the month or the
 /// filters change.
 final activityCalendarProvider = FutureProvider.autoDispose
     .family<List<CalendarDay>, DateTime>((ref, month) {
-  final query = ref.watch(
-      activitiesControllerProvider.select((state) => state.query));
-  return ref
-      .watch(activitiesRepositoryProvider)
-      .calendar(month: month, query: query);
-});
+      final query = ref.watch(
+        activitiesControllerProvider.select((state) => state.query),
+      );
+      return ref
+          .watch(activitiesRepositoryProvider)
+          .calendar(month: month, query: query);
+    });
 
 /// List or calendar, remembered across launches. A per-viewer convenience,
 /// so a failure to read it just means the list.
@@ -364,7 +363,9 @@ class ViewModeController extends Notifier<ActivitiesView> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
-          _viewModeKey, view == ActivitiesView.calendar ? 'calendar' : 'list');
+        _viewModeKey,
+        view == ActivitiesView.calendar ? 'calendar' : 'list',
+      );
     } catch (_) {
       // The choice still applies for this session.
     }
@@ -373,4 +374,5 @@ class ViewModeController extends Notifier<ActivitiesView> {
 
 final activitiesViewProvider =
     NotifierProvider<ViewModeController, ActivitiesView>(
-        ViewModeController.new);
+      ViewModeController.new,
+    );

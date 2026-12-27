@@ -90,7 +90,7 @@ void main() {
     });
 
     test('reminder keys never meet an activity id', () {
-      expect(consultationReminderKey(41), lessThan(-1000000000));
+      expect(consultationReminderKey(41), 'consultation:41');
       expect(consultationReminderKey(41), isNot(consultationReminderKey(42)));
     });
   });

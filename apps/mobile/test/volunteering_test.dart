@@ -102,7 +102,7 @@ void main() {
     });
 
     test('reminders: own key range, confirmed and ahead only', () {
-      expect(volunteerReminderKey(5), -(2000000000 + 5));
+      expect(volunteerReminderKey(5), 'volunteer:5');
       final s = VolSignup(
         id: 1,
         status: SignupStatus.confirmed,

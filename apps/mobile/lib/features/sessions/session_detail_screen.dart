@@ -293,7 +293,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                               size: 40,
                             ),
                             title: t.qaRemindersTitle,
-                            subtitle: reminders.isOn(s.id)
+                            subtitle: reminders.isOn('${s.id}')
                                 ? t.qaRemindersOn
                                 : t.qaRemindersOff,
                             showChevron: true,

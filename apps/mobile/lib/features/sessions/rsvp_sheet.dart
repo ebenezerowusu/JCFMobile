@@ -69,10 +69,10 @@ class _RsvpSheetState extends ConsumerState<RsvpSheet> {
       final reminders = ref.read(eventRemindersProvider.notifier);
       final remind = _remind ?? _defaultRemind();
       final going = _status != RsvpStatus.notGoing;
-      final current = ref.read(eventRemindersProvider).leadsOf(_s.id);
+      final current = ref.read(eventRemindersProvider).leadsOf('${_s.id}');
       if (going && remind && !current.contains(ReminderLead.fifteenMinutes)) {
         await reminders.saveFor(
-          eventId: _s.id,
+          eventId: '${_s.id}',
           title: _s.title,
           startsAt: _s.startsAt,
           allDay: false,
@@ -85,7 +85,7 @@ class _RsvpSheetState extends ConsumerState<RsvpSheet> {
             ? ({...current}..remove(ReminderLead.fifteenMinutes))
             : <ReminderLead>{};
         await reminders.saveFor(
-          eventId: _s.id,
+          eventId: '${_s.id}',
           title: _s.title,
           startsAt: _s.startsAt,
           allDay: false,
@@ -112,8 +112,8 @@ class _RsvpSheetState extends ConsumerState<RsvpSheet> {
 
   bool _defaultRemind() {
     final state = ref.read(eventRemindersProvider);
-    if (state.isOn(_s.id)) {
-      return state.leadsOf(_s.id).contains(ReminderLead.fifteenMinutes);
+    if (state.isOn('${_s.id}')) {
+      return state.leadsOf('${_s.id}').contains(ReminderLead.fifteenMinutes);
     }
     return true;
   }

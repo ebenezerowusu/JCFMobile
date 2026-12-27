@@ -206,12 +206,8 @@ GoRouter createRouter() {
       // day that was opened.
       GoRoute(
         path: '/activities/:id',
-        redirect: (_, state) =>
-            int.tryParse(state.pathParameters['id'] ?? '') == null
-            ? '/activities'
-            : null,
         builder: (_, state) => EventDetailScreen(
-          activityId: int.parse(state.pathParameters['id']!),
+          activityId: state.pathParameters['id']!,
           initial: state.extra is Activity ? state.extra as Activity : null,
           on: DateTime.tryParse(state.uri.queryParameters['on'] ?? ''),
         ),

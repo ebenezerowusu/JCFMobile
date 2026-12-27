@@ -32,7 +32,8 @@ class EventDetailScreen extends ConsumerStatefulWidget {
     this.on,
   });
 
-  final int activityId;
+  /// The event's id in the JIVA API.
+  final String activityId;
   final Activity? initial;
   final DateTime? on;
 
@@ -414,8 +415,11 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                         ),
                       ],
                       // The session page: RSVP, questions, attendance and
-                      // the recording (design 10.2).
-                      if (activity.isOnline && activity.id > 0) ...[
+                      // the recording (design 10.2). Still the old API,
+                      // keyed by its own ids: hidden for JIVA's events
+                      // until sessions move (D-347).
+                      if (activity.isOnline &&
+                          int.tryParse(activity.id) != null) ...[
                         const SizedBox(height: 8),
                         JcfButton(
                           key: const ValueKey('event-detail-session'),
@@ -528,18 +532,20 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                       : context.go('/activities'),
                 ),
                 const Spacer(),
-                Semantics(
-                  toggled: activity.saved,
-                  child: JcfIconButton(
-                    key: const ValueKey('event-detail-save'),
-                    icon: activity.saved
-                        ? Icons.bookmark_rounded
-                        : Icons.bookmark_border_rounded,
-                    tooltip: activity.saved ? t.savedLabel2 : t.saveForLater,
-                    onPressed: () => _toggleSave(activity),
+                if (ActivitiesRepository.canSave) ...[
+                  Semantics(
+                    toggled: activity.saved,
+                    child: JcfIconButton(
+                      key: const ValueKey('event-detail-save'),
+                      icon: activity.saved
+                          ? Icons.bookmark_rounded
+                          : Icons.bookmark_border_rounded,
+                      tooltip: activity.saved ? t.savedLabel2 : t.saveForLater,
+                      onPressed: () => _toggleSave(activity),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
+                  const SizedBox(width: 8),
+                ],
                 JcfIconButton(
                   key: const ValueKey('event-detail-share'),
                   icon: Icons.ios_share_rounded,

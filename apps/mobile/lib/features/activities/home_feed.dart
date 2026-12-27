@@ -39,7 +39,7 @@ class ActivityItem {
   final bool liveSoon;
   final bool reminderSet;
   final int? durationMinutes;
-  final int? activityId;
+  final String? activityId;
   final String? programSlug;
 
   /// Set when the item is a live stream: a tap opens its player (9.2–9.4).
@@ -57,23 +57,23 @@ class ActivityItem {
   }
 
   factory ActivityItem.fromActivity(Activity activity) => ActivityItem(
-        kind: activity.kind,
-        title: activity.title,
-        description: activity.summary,
-        startsAt: activity.startsAt,
-        allDay: activity.allDay,
-        venue: activity.isOnline && !activity.isInPerson
-            ? ''
-            : activity.locationLine,
-        audience: activity.access.requiredAudience,
-        liveSoon: activity.startingSoon,
-        reminderSet: activity.reminderSet,
-        durationMinutes: activity.durationMinutes,
-        activityId: activity.id,
-        liveEventId: activity.destination.type == 'live'
-            ? activity.destination.eventId
-            : null,
-      );
+    kind: activity.kind,
+    title: activity.title,
+    description: activity.summary,
+    startsAt: activity.startsAt,
+    allDay: activity.allDay,
+    venue: activity.isOnline && !activity.isInPerson
+        ? ''
+        : activity.locationLine,
+    audience: activity.access.requiredAudience,
+    liveSoon: activity.startingSoon,
+    reminderSet: activity.reminderSet,
+    durationMinutes: activity.durationMinutes,
+    activityId: activity.id,
+    liveEventId: activity.destination.type == 'live'
+        ? int.tryParse(activity.destination.eventId)
+        : null,
+  );
 }
 
 /// The home cards' feed. Refetches on sign-in/out so audience items appear.
@@ -83,14 +83,14 @@ class ActivityItem {
 /// something the reader cannot open is just a dead end.
 final upcomingActivitiesProvider =
     FutureProvider.autoDispose<List<ActivityItem>>((ref) async {
-  ref.watch(authControllerProvider);
-  final page = await ref.watch(activitiesRepositoryProvider).browse();
-  return [
-    for (final activity in page.results)
-      if (activity.access.allowed && !activity.cancelled)
-        ActivityItem.fromActivity(activity)
-  ];
-});
+      ref.watch(authControllerProvider);
+      final page = await ref.watch(activitiesRepositoryProvider).browse();
+      return [
+        for (final activity in page.results)
+          if (activity.access.allowed && !activity.cancelled)
+            ActivityItem.fromActivity(activity),
+      ];
+    });
 
 /// Where a home card's item opens: a programme's page, a live stream's
 /// player, or the events list.
