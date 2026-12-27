@@ -271,6 +271,7 @@ void main() {
     testWidgets('email is the sign-in detail; the phone is a contact detail', (
       tester,
     ) async {
+      pfRepo.emailChangeOn = true;
       await openProfile(tester, '/profile/contact');
       expect(find.textContaining('you sign in with this'), findsOneWidget);
       expect(find.text('Verified'), findsOneWidget);
@@ -284,9 +285,25 @@ void main() {
       );
     });
 
+    testWidgets('until JIVA takes them, no email change or second phone', (
+      tester,
+    ) async {
+      await openProfile(tester, '/profile/contact');
+      expect(find.byKey(const ValueKey('pf-email-change')), findsNothing);
+      expect(find.byKey(const ValueKey('pf-field-telephone')), findsNothing);
+      expect(find.byKey(const ValueKey('pf-field-phone')), findsOneWidget);
+      pfRepo
+        ..emailChangeOn = true
+        ..secondPhoneOn = true;
+      await openProfile(tester, '/profile/contact');
+      expect(find.byKey(const ValueKey('pf-email-change')), findsOneWidget);
+      expect(find.byKey(const ValueKey('pf-field-telephone')), findsOneWidget);
+    });
+
     testWidgets('a new email needs its code, then joins the changes', (
       tester,
     ) async {
+      pfRepo.emailChangeOn = true;
       await openProfile(tester, '/profile/contact');
       await tapKey(tester, 'pf-email-change');
       await tester.enterText(
@@ -386,7 +403,7 @@ void main() {
 
   group('20.7 changes awaiting approval', () {
     ChangeRequest request({
-      int id = 5,
+      String id = '5',
       RequestStatus status = RequestStatus.pending,
       List<ChangeItem>? changes,
     }) => ChangeRequest(
@@ -440,7 +457,7 @@ void main() {
       await tapKey(tester, 'pf-withdraw-5');
       expect(find.text('Withdraw this request?'), findsOneWidget);
       await tapKey(tester, 'pf-withdraw-confirm');
-      expect(pfRepo.withdrawn, [5]);
+      expect(pfRepo.withdrawn, ['5']);
       expect(find.text('Withdrawn'), findsNWidgets(2));
       expect(find.byKey(const ValueKey('pf-withdraw-5')), findsNothing);
     });
@@ -740,7 +757,7 @@ void main() {
     ) async {
       pfRepo.requests = [
         ChangeRequest(
-          id: 5,
+          id: '5',
           status: RequestStatus.pending,
           createdAt: profileNow,
           changes: const [

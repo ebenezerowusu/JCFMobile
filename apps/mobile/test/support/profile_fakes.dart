@@ -31,7 +31,7 @@ ProfileData aProfile({
   String? photoUrl,
   String? number = 'JCF-M-01482',
 }) => ProfileData(
-  id: 7,
+  id: '7',
   fullName: 'Ama Owusu',
   gender: 'Female',
   dateOfBirth: '1991-03-14',
@@ -41,7 +41,7 @@ ProfileData aProfile({
   residence: 'Madina, Accra',
   hometown: 'Akropong',
   country: 'Ghana',
-  centreId: 1,
+  centreId: '1',
   centreName: 'Accra Centre',
   isMember: isMember,
   isStudent: isStudent,
@@ -114,8 +114,18 @@ class FakeProfileRepository extends ProfileRepository {
   bool cardFails = false;
   int reissues = 0;
   final List<ProfileDraft> submitted = [];
-  final List<int> withdrawn = [];
+  final List<String> withdrawn = [];
   final List<String> codeRequests = [];
+
+  /// Off on JIVA for now (D-349); tests of those screens switch them on.
+  bool emailChangeOn = false;
+  bool secondPhoneOn = false;
+
+  @override
+  bool get canChangeEmail => emailChangeOn;
+
+  @override
+  bool get hasSecondPhone => secondPhoneOn;
   String validCode = '123456';
   final List<bool> leaderSwitches = [];
   int photoRemovals = 0;
@@ -134,7 +144,7 @@ class FakeProfileRepository extends ProfileRepository {
   Future<ChangeRequest> submit(ProfileDraft draft) async {
     submitted.add(draft);
     final request = ChangeRequest(
-      id: 90 + submitted.length,
+      id: '${90 + submitted.length}',
       status: RequestStatus.pending,
       createdAt: profileNow,
       note: draft.note,
@@ -152,7 +162,7 @@ class FakeProfileRepository extends ProfileRepository {
   }
 
   @override
-  Future<ChangeRequest> withdraw(int id) async {
+  Future<ChangeRequest> withdraw(String id) async {
     withdrawn.add(id);
     final r = requests.firstWhere((r) => r.id == id);
     final out = ChangeRequest(
@@ -250,11 +260,13 @@ class FakeCentres extends CentreRepository {
   FakeCentres() : super(Dio());
 
   @override
-  Future<List<Centre>> legacyCentres() async => const [
-    Centre(id: '1', name: 'Accra Centre', city: 'Accra', area: 'East Legon'),
-    Centre(id: '2', name: 'Tema Centre', city: 'Tema', area: 'Community 9'),
-    Centre(id: '3', name: 'Kumasi Centre', city: 'Kumasi', area: 'Adum'),
-  ];
+  Future<CentreList> centres({LatLng? origin}) async => const CentreList(
+    centres: [
+      Centre(id: '1', name: 'Accra Centre', city: 'Accra', area: 'East Legon'),
+      Centre(id: '2', name: 'Tema Centre', city: 'Tema', area: 'Community 9'),
+      Centre(id: '3', name: 'Kumasi Centre', city: 'Kumasi', area: 'Adum'),
+    ],
+  );
 }
 
 class FakePicker implements ProfilePhotoPicker {

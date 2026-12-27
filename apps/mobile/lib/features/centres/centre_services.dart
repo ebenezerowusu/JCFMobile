@@ -55,13 +55,6 @@ class CentreRepository {
     return centreFromJiva(res.data!);
   }
 
-  /// The old API's centres, with its ids: the profile's centre choice
-  /// still saves to the old profile (until profiles move, D-348).
-  Future<List<Centre>> legacyCentres() async {
-    final res = await _dio.get<Map<String, dynamic>>('centres/');
-    return CentreList.fromJson(res.data!).centres;
-  }
-
   /// Follow (true) or unfollow; returns the new state.
   Future<bool> setFollowing(String id, bool follow) async {
     final path = isLegacyCentreId(id)

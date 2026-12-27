@@ -826,13 +826,15 @@ class ContactInfoScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 4),
         Text(t.pfPhoneNote, style: JcfText.meta),
-        const SizedBox(height: 12),
-        _DraftField(
-          field: 'telephone',
-          profile: profile,
-          keyboardType: TextInputType.phone,
-          optional: true,
-        ),
+        if (ref.watch(profileRepositoryProvider).hasSecondPhone) ...[
+          const SizedBox(height: 12),
+          _DraftField(
+            field: 'telephone',
+            profile: profile,
+            keyboardType: TextInputType.phone,
+            optional: true,
+          ),
+        ],
         const SizedBox(height: 14),
         _LeaderSwitch(profile: profile),
       ],
@@ -901,7 +903,7 @@ class _SignInEmail extends ConsumerWidget {
             t.pfFieldWaiting,
             style: JcfText.meta.copyWith(color: JcfColors.warnInk),
           )
-        else ...[
+        else if (ref.watch(profileRepositoryProvider).canChangeEmail) ...[
           Text(t.pfEmailCodeNote, style: JcfText.meta),
           const SizedBox(height: 6),
           JcfButton(
@@ -1140,8 +1142,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
 // ---------------------------------------------------------------------------
 
 final _centreOptionsProvider = FutureProvider.autoDispose<List<Centre>>(
-  // The profile's centre is still kept by the old API (old ids).
-  (ref) => ref.watch(centreRepositoryProvider).legacyCentres(),
+  (ref) async => (await ref.watch(centreRepositoryProvider).centres()).centres,
 );
 
 class PreferredCentreScreen extends ConsumerStatefulWidget {
@@ -1169,7 +1170,7 @@ class _PreferredCentreScreenState extends ConsumerState<PreferredCentreScreen> {
         onRetry: () => ref.invalidate(myProfileProvider),
         builder: (p) {
           if (p == null) return const ProfileSignIn();
-          final current = p.centreId?.toString() ?? '';
+          final current = p.centreId ?? '';
           final selected = draft.changes[centreField] ?? current;
           final waiting = p.pendingFields.contains(centreField);
           void choose(String id, String label) => ref

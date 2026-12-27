@@ -11,6 +11,7 @@ import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
 import '../downloads/download_controller.dart';
 import '../downloads/download_models.dart';
+import 'profile_api.dart';
 
 /// Profile & membership (design 20), as JCFAdmin's profiles/api.py sends
 /// it under `profile/`.
@@ -115,7 +116,7 @@ class ProfileData {
     this.pendingCount = 0,
   });
 
-  final int id;
+  final String id;
   final String fullName;
   final String gender;
 
@@ -128,7 +129,7 @@ class ProfileData {
   final String residence;
   final String hometown;
   final String country;
-  final int? centreId;
+  final String? centreId;
   final String centreName;
   final bool isMember;
   final bool isStudent;
@@ -165,7 +166,7 @@ class ProfileData {
     'residence' => residence,
     'hometown' => hometown,
     'country' => country,
-    'centre' => centreId?.toString() ?? '',
+    'centre' => centreId ?? '',
     _ => '',
   };
 
@@ -174,42 +175,40 @@ class ProfileData {
     String? photoUrl,
     bool? showNameInGroups,
     bool? showNameOnTestimonies,
-  }) =>
-      ProfileData(
-        id: id,
-        fullName: fullName,
-        gender: gender,
-        dateOfBirth: dateOfBirth,
-        phone: phone,
-        telephone: telephone,
-        email: email,
-        profession: profession,
-        residence: residence,
-        hometown: hometown,
-        country: country,
-        centreId: centreId,
-        centreName: centreName,
-        isMember: isMember,
-        isStudent: isStudent,
-        isActive: isActive,
-        student: student,
-        membershipNumber: membershipNumber,
-        onRecordSince: onRecordSince,
-        photoUrl: photoUrl ?? this.photoUrl,
-        photosEnabled: photosEnabled,
-        leaderMayContact: leaderMayContact ?? this.leaderMayContact,
-        showNameInGroups: showNameInGroups ?? this.showNameInGroups,
-        showNameOnTestimonies:
-            showNameOnTestimonies ?? this.showNameOnTestimonies,
-        pendingFields: pendingFields,
-        pendingCount: pendingCount,
-      );
+  }) => ProfileData(
+    id: id,
+    fullName: fullName,
+    gender: gender,
+    dateOfBirth: dateOfBirth,
+    phone: phone,
+    telephone: telephone,
+    email: email,
+    profession: profession,
+    residence: residence,
+    hometown: hometown,
+    country: country,
+    centreId: centreId,
+    centreName: centreName,
+    isMember: isMember,
+    isStudent: isStudent,
+    isActive: isActive,
+    student: student,
+    membershipNumber: membershipNumber,
+    onRecordSince: onRecordSince,
+    photoUrl: photoUrl ?? this.photoUrl,
+    photosEnabled: photosEnabled,
+    leaderMayContact: leaderMayContact ?? this.leaderMayContact,
+    showNameInGroups: showNameInGroups ?? this.showNameInGroups,
+    showNameOnTestimonies: showNameOnTestimonies ?? this.showNameOnTestimonies,
+    pendingFields: pendingFields,
+    pendingCount: pendingCount,
+  );
 
   factory ProfileData.fromJson(Map<String, dynamic> json) {
     final centre = json['centre'];
     final student = json['student'];
     return ProfileData(
-      id: _int(json['id']),
+      id: _str(json['id']),
       fullName: _str(json['full_name']),
       gender: _str(json['gender']),
       dateOfBirth: _str(json['date_of_birth']),
@@ -220,7 +219,9 @@ class ProfileData {
       residence: _str(json['residence']),
       hometown: _str(json['hometown']),
       country: _str(json['country']),
-      centreId: centre is Map ? centre['id'] as int? : null,
+      centreId: centre is Map && centre['id'] != null
+          ? '${centre['id']}'
+          : null,
       centreName: centre is Map ? _str(centre['name']) : '',
       isMember: json['is_member'] == true,
       isStudent: json['is_student'] == true,
@@ -333,7 +334,7 @@ class ChangeRequest {
     this.changes = const [],
   });
 
-  final int id;
+  final String id;
   final RequestStatus status;
   final DateTime createdAt;
   final String note;
@@ -343,7 +344,7 @@ class ChangeRequest {
   bool get isPending => status == RequestStatus.pending;
 
   factory ChangeRequest.fromJson(Map<String, dynamic> json) => ChangeRequest(
-    id: _int(json['id']),
+    id: _str(json['id']),
     status: RequestStatus.parse(json['status']),
     createdAt: _date(json['created_at']) ?? DateTime.now(),
     note: _str(json['note']),
@@ -731,50 +732,43 @@ class ProfileRepository {
 
   final Dio _dio;
 
+  /// Not on the JIVA API yet (D-349): the screens hide these.
+  bool get canChangeEmail => false;
+  bool get hasSecondPhone => false;
+
   Future<ProfileData> profile() =>
-      _call(() => _dio.get('profile/'), ProfileData.fromJson);
+      _call(() => _dio.get('me/profile'), profileFromJiva);
 
-  Future<List<ChangeRequest>> changes() => _call(
-    () => _dio.get('profile/changes/'),
-    (json) => [
-      for (final r in (json['results'] as List? ?? const []))
-        if (r is Map<String, dynamic>) ChangeRequest.fromJson(r),
-    ],
-  );
-
-  Future<ChangeRequest> submit(ProfileDraft draft) {
-    final changes = <String, Object?>{
-      for (final MapEntry(:key, :value) in draft.changes.entries)
-        key: key == centreField
-            ? (value.isEmpty ? null : int.tryParse(value))
-            : value,
-    };
-    final Object data = draft.photo == null
-        ? {
-            'changes': changes,
-            'note': draft.note.trim(),
-            'email_verification': ?draft.emailToken,
-          }
-        : FormData.fromMap({
-            'changes': jsonEncode(changes),
-            'note': draft.note.trim(),
-            'email_verification': ?draft.emailToken,
-            'photo': MultipartFile.fromBytes(
-              draft.photo!,
-              filename: 'photo.jpg',
-              contentType: DioMediaType('image', 'jpeg'),
-            ),
-          });
-    return _call(
-      () => _dio.post('profile/changes/', data: data),
-      ChangeRequest.fromJson,
-    );
+  Future<List<ChangeRequest>> changes() async {
+    try {
+      final res = await _dio.get<List<dynamic>>('me/changes');
+      return [
+        for (final r in res.data ?? const [])
+          if (r is Map<String, dynamic>) changeRequestFromJiva(r),
+      ];
+    } on DioException catch (error) {
+      throw _refusal(error);
+    }
   }
 
-  Future<ChangeRequest> withdraw(int id) => _call(
-    () => _dio.post('profile/changes/$id/withdraw/'),
-    ChangeRequest.fromJson,
+  /// Sends the draft's fields that JIVA takes (D-349: not the email,
+  /// second phone or photo, which the screens do not offer).
+  Future<ChangeRequest> submit(ProfileDraft draft) => _call(
+    () => _dio.post(
+      'me/changes',
+      data: {
+        'changes': {
+          for (final MapEntry(:key, :value) in draft.changes.entries)
+            ?jivaProfileFields[key]: jivaProfileValue(key, value),
+        },
+        'note': draft.note.trim(),
+      },
+    ),
+    changeRequestFromJiva,
   );
+
+  Future<ChangeRequest> withdraw(String id) =>
+      _call(() => _dio.post('me/changes/$id/withdraw'), changeRequestFromJiva);
 
   Future<EmailCodeSent> requestEmailCode(String email) => _call(
     () => _dio.post('profile/email/request-code/', data: {'email': email}),
@@ -802,19 +796,18 @@ class ProfileRepository {
     bool? showNameOnTestimonies,
   }) => _call(
     () => _dio.patch(
-      'profile/preferences/',
+      'me/preferences',
       data: {
         'show_name_in_groups': ?showNameInGroups,
         'show_name_on_testimonies': ?showNameOnTestimonies,
       },
     ),
-    ProfileData.fromJson,
+    profileFromJiva,
   );
 
   Future<ProfileData> setLeaderMayContact(bool value) => _call(
-    () =>
-        _dio.patch('profile/preferences/', data: {'leader_may_contact': value}),
-    ProfileData.fromJson,
+    () => _dio.patch('me/preferences', data: {'leader_may_contact': value}),
+    profileFromJiva,
   );
 
   Future<MembershipCard> card() =>
@@ -872,13 +865,29 @@ class ProfileRepository {
       final data = error.response?.data;
       if (code == 404) throw const ProfileNotFound();
       if (code != null && code >= 400 && code < 500 && data is Map) {
-        throw ProfileRejected(
-          data['code'] as String? ?? 'rejected',
-          field: data['field'] as String? ?? '',
-        );
+        throw _refusal(error);
       }
       rethrow;
     }
+  }
+
+  /// A refusal in the app's words: JIVA's 422 list, or the old API's
+  /// `{code, field}` (email codes, card and activity still use it).
+  static Object _refusal(DioException error) {
+    final code = error.response?.statusCode;
+    final data = error.response?.data;
+    if (code == 404) return const ProfileNotFound();
+    if (code == null || code < 400 || code >= 500 || data is! Map) {
+      return error;
+    }
+    if (code == 409 && data['detail'] is String) {
+      return const ProfileRejected('not_pending');
+    }
+    if (data['detail'] is List) return profileRejectedFromJiva(data);
+    return ProfileRejected(
+      data['code'] as String? ?? 'rejected',
+      field: data['field'] as String? ?? '',
+    );
   }
 }
 
