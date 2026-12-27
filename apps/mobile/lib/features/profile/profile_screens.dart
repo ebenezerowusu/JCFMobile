@@ -1140,7 +1140,8 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
 // ---------------------------------------------------------------------------
 
 final _centreOptionsProvider = FutureProvider.autoDispose<List<Centre>>(
-  (ref) async => (await ref.watch(centreRepositoryProvider).centres()).centres,
+  // The profile's centre is still kept by the old API (old ids).
+  (ref) => ref.watch(centreRepositoryProvider).legacyCentres(),
 );
 
 class PreferredCentreScreen extends ConsumerStatefulWidget {
@@ -1215,9 +1216,9 @@ class _PreferredCentreScreenState extends ConsumerState<PreferredCentreScreen> {
                         c.area,
                         c.city,
                       ].where((s) => s.isNotEmpty).join(', '),
-                      selected: selected == '${c.id}',
-                      current: current == '${c.id}',
-                      onTap: waiting ? null : () => choose('${c.id}', c.name),
+                      selected: selected == c.id,
+                      current: current == c.id,
+                      onTap: waiting ? null : () => choose(c.id, c.name),
                     ),
                     const SizedBox(height: 10),
                   ],

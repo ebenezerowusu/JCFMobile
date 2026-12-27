@@ -250,13 +250,11 @@ class FakeCentres extends CentreRepository {
   FakeCentres() : super(Dio());
 
   @override
-  Future<CentreList> centres({LatLng? origin}) async => const CentreList(
-    centres: [
-      Centre(id: 1, name: 'Accra Centre', city: 'Accra', area: 'East Legon'),
-      Centre(id: 2, name: 'Tema Centre', city: 'Tema', area: 'Community 9'),
-      Centre(id: 3, name: 'Kumasi Centre', city: 'Kumasi', area: 'Adum'),
-    ],
-  );
+  Future<List<Centre>> legacyCentres() async => const [
+    Centre(id: '1', name: 'Accra Centre', city: 'Accra', area: 'East Legon'),
+    Centre(id: '2', name: 'Tema Centre', city: 'Tema', area: 'Community 9'),
+    Centre(id: '3', name: 'Kumasi Centre', city: 'Kumasi', area: 'Adum'),
+  ];
 }
 
 class FakePicker implements ProfilePhotoPicker {

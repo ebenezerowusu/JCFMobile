@@ -216,36 +216,28 @@ GoRouter createRouter() {
       GoRoute(path: '/centres', builder: (_, _) => const CentreFinderScreen()),
       GoRoute(
         path: '/centres/:id',
-        redirect: (_, state) =>
-            int.tryParse(state.pathParameters['id'] ?? '') == null
-            ? '/centres'
-            : null,
         builder: (_, state) => CentreDetailScreen(
-          id: int.parse(state.pathParameters['id']!),
+          id: state.pathParameters['id']!,
           fromList: state.extra is Centre ? state.extra as Centre : null,
         ),
         routes: [
           GoRoute(
             path: 'times',
             builder: (_, state) =>
-                CentreTimesScreen(id: int.parse(state.pathParameters['id']!)),
+                CentreTimesScreen(id: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'contact',
             builder: (_, state) =>
-                CentreContactScreen(id: int.parse(state.pathParameters['id']!)),
+                CentreContactScreen(id: state.pathParameters['id']!),
           ),
         ],
       ),
       // A centre's events (design 8.6, 14.10).
       GoRoute(
         path: '/centres/:id/events',
-        redirect: (_, state) =>
-            int.tryParse(state.pathParameters['id'] ?? '') == null
-            ? '/activities'
-            : null,
         builder: (_, state) => CentreEventsScreen(
-          centreId: int.parse(state.pathParameters['id']!),
+          centreId: state.pathParameters['id']!,
         ),
       ),
       // Observances & special days (design 8.7).

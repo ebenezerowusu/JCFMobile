@@ -72,7 +72,11 @@ Activity activityFromEvent(Map<String, dynamic> json, {DateTime? now}) {
     venue: location,
     city: '',
     onlinePlatform: '',
-    centre: null,
+    // By slug: JIVA finds a centre by id or slug, so the event page can
+    // open the centre and its events.
+    centre: centre == null || '${centre['slug'] ?? ''}'.isEmpty
+        ? null
+        : EventCentre(id: '${centre['slug']}', name: centreName),
     programSlug: '',
     onlineJoin: onlineJoinFromEvent(json['online_join']),
     occurrenceKey: id,

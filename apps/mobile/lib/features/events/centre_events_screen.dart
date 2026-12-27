@@ -13,7 +13,7 @@ import '../centres/centre_follow_card.dart';
 
 /// A centre's page of events (`GET centres/<id>/events/`).
 final centreEventsProvider = FutureProvider.autoDispose
-    .family<CentreEvents, int>(
+    .family<CentreEvents, String>(
       (ref, id) => ref.watch(activitiesRepositoryProvider).centreEvents(id),
     );
 
@@ -42,7 +42,7 @@ void openEvent(BuildContext context, Activity activity) {
 class CentreEventsScreen extends ConsumerWidget {
   const CentreEventsScreen({super.key, required this.centreId});
 
-  final int centreId;
+  final String centreId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

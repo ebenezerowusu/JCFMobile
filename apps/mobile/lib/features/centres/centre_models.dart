@@ -118,7 +118,8 @@ class Centre {
     this.upcomingEventsCount = 0,
   });
 
-  final int id;
+  /// JIVA's id (a UUID), or a number for an old-API centre.
+  final String id;
   final String name;
   final String kind;
   final String city;
@@ -168,7 +169,7 @@ class Centre {
         ? Map<String, dynamic>.from(json['leader'] as Map)
         : const <String, dynamic>{};
     return Centre(
-      id: json['id'] as int,
+      id: '${json['id']}',
       name: json['name'] as String? ?? '',
       kind: json['kind'] as String? ?? 'centre',
       city: json['city'] as String? ?? '',

@@ -19,7 +19,7 @@ import 'centre_sheets.dart';
 Widget _centrePage({
   required WidgetRef ref,
   required BuildContext context,
-  required int id,
+  required String id,
   required Widget Function(Centre centre) builder,
   Color background = JcfColors.sky25,
 }) {
@@ -98,7 +98,7 @@ Widget _header(BuildContext context, String title, {String? subtitle}) {
 class CentreDetailScreen extends ConsumerWidget {
   const CentreDetailScreen({super.key, required this.id, this.fromList});
 
-  final int id;
+  final String id;
 
   /// The finder's row, for the distance.
   final Centre? fromList;
@@ -404,7 +404,7 @@ class CentreDetailScreen extends ConsumerWidget {
 class CentreTimesScreen extends ConsumerWidget {
   const CentreTimesScreen({super.key, required this.id, this.now});
 
-  final int id;
+  final String id;
 
   /// Test seam for "Next in n days".
   final DateTime? now;
@@ -669,7 +669,7 @@ class _TimeCard extends StatelessWidget {
 class CentreContactScreen extends ConsumerWidget {
   const CentreContactScreen({super.key, required this.id});
 
-  final int id;
+  final String id;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

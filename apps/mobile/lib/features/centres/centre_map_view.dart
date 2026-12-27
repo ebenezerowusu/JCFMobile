@@ -27,8 +27,8 @@ class CentreMapView extends StatelessWidget {
 
   final List<Centre> centres;
   final LatLng? origin;
-  final int? selectedId;
-  final ValueChanged<int?> onSelect;
+  final String? selectedId;
+  final ValueChanged<String?> onSelect;
   final ValueChanged<Centre> onOpen;
 
   @override

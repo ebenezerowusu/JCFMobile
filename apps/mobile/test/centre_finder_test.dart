@@ -74,7 +74,7 @@ Centre _accra({
   bool following = false,
   bool signedIn = true,
 }) => Centre(
-  id: 1,
+  id: '1',
   name: 'Accra Centre',
   city: 'Accra',
   area: 'East Legon',
@@ -112,7 +112,7 @@ Centre _accra({
 
 List<Centre> _all({bool withDistance = false}) => [
   Centre(
-    id: 1,
+    id: '1',
     name: 'Accra Centre',
     city: 'Accra',
     area: 'East Legon',
@@ -125,7 +125,7 @@ List<Centre> _all({bool withDistance = false}) => [
     serviceTimes: [_time(7, '08:00', 'Sunday Sitting')],
   ),
   Centre(
-    id: 2,
+    id: '2',
     name: 'Kumasi Centre',
     city: 'Kumasi',
     area: 'Adum',
@@ -137,7 +137,7 @@ List<Centre> _all({bool withDistance = false}) => [
     serviceTimes: [_time(5, '18:00', 'Friday Sitting')],
   ),
   Centre(
-    id: 3,
+    id: '3',
     name: 'Suame Circle',
     kind: 'home_circle',
     city: 'Kumasi',
@@ -145,7 +145,7 @@ List<Centre> _all({bool withDistance = false}) => [
     serviceTimes: [_time(6, '10:00', 'Circle')],
   ),
   const Centre(
-    id: 4,
+    id: '4',
     name: 'London Centre',
     city: 'London',
     country: 'United Kingdom',
@@ -160,7 +160,7 @@ class FakeCentreRepository extends CentreRepository {
   Centre? detail;
   final bool fail;
   final List<LatLng?> origins = [];
-  final List<(int, bool)> follows = [];
+  final List<(String, bool)> follows = [];
 
   @override
   Future<CentreList> centres({LatLng? origin}) async {
@@ -179,13 +179,13 @@ class FakeCentreRepository extends CentreRepository {
   }
 
   @override
-  Future<Centre> centre(int id, {LatLng? origin}) async {
+  Future<Centre> centre(String id, {LatLng? origin}) async {
     if (fail) throw Exception('offline');
     return detail ?? _accra();
   }
 
   @override
-  Future<bool> setFollowing(int id, bool follow) async {
+  Future<bool> setFollowing(String id, bool follow) async {
     follows.add((id, follow));
     detail = (detail ?? _accra()).copyWith(isFollowing: follow);
     return follow;
@@ -283,19 +283,19 @@ Widget _harness({
       GoRoute(
         path: '/centres/:id',
         builder: (_, state) => CentreDetailScreen(
-          id: int.parse(state.pathParameters['id']!),
+          id: state.pathParameters['id']!,
           fromList: state.extra as Centre?,
         ),
         routes: [
           GoRoute(
             path: 'times',
             builder: (_, state) =>
-                CentreTimesScreen(id: int.parse(state.pathParameters['id']!)),
+                CentreTimesScreen(id: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'contact',
             builder: (_, state) =>
-                CentreContactScreen(id: int.parse(state.pathParameters['id']!)),
+                CentreContactScreen(id: state.pathParameters['id']!),
           ),
           GoRoute(path: 'events', builder: (_, state) => stub(state)),
         ],
@@ -696,7 +696,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('centre-follow')));
       await tester.pumpAndSettle();
-      expect(repo.follows, [(1, true)]);
+      expect(repo.follows, [('1', true)]);
       expect(find.text('You follow Accra Centre'), findsOneWidget);
       expect(find.text('Following'), findsOneWidget);
     });

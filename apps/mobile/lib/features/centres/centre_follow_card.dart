@@ -11,7 +11,7 @@ import 'centre_sheets.dart';
 class CentreFollowCard extends ConsumerWidget {
   const CentreFollowCard({super.key, required this.centreId});
 
-  final int centreId;
+  final String centreId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

@@ -234,7 +234,7 @@ class EventCentre {
     this.leaderTitle = '',
   });
 
-  final int id;
+  final String id;
   final String name;
   final String location;
   final String address;
@@ -246,9 +246,9 @@ class EventCentre {
   static EventCentre? fromJson(Object? json) {
     if (json is! Map<String, dynamic>) return null;
     final id = json['id'];
-    if (id is! int) return null;
+    if (id is! int && id is! String) return null;
     return EventCentre(
-      id: id,
+      id: '$id',
       name: json['name'] as String? ?? '',
       location: json['location'] as String? ?? '',
       address: json['address'] as String? ?? '',
@@ -852,7 +852,7 @@ class CentreEvents {
   factory CentreEvents.fromJson(Map<String, dynamic> json) => CentreEvents(
     centre:
         EventCentre.fromJson(json['centre']) ??
-        const EventCentre(id: 0, name: ''),
+        const EventCentre(id: '', name: ''),
     isMyCentre: json['is_my_centre'] as bool? ?? false,
     weekly: [
       for (final row in (json['weekly'] as List? ?? []))

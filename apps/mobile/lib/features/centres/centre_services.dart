@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/providers.dart';
+import 'centre_api.dart';
 import 'centre_models.dart';
 
 // ---------------------------------------------------------------------------
@@ -19,34 +20,58 @@ class CentreRepository {
   CentreRepository(this._dio);
   final Dio _dio;
 
-  /// Every active centre; nearest first when [origin] is given.
+  Map<String, String> _near(LatLng? origin) => {
+    if (origin != null) 'lat': origin.latitude.toStringAsFixed(3),
+    if (origin != null) 'lng': origin.longitude.toStringAsFixed(3),
+  };
+
+  /// Every active centre from JIVA (`GET centres`); nearest first when
+  /// [origin] is given.
   Future<CentreList> centres({LatLng? origin}) async {
-    final res = await _dio.get<Map<String, dynamic>>(
-      'centres/',
-      queryParameters: {
-        if (origin != null) 'lat': origin.latitude.toStringAsFixed(3),
-        if (origin != null) 'lng': origin.longitude.toStringAsFixed(3),
-      },
+    final res = await _dio.get<List<dynamic>>(
+      'centres',
+      queryParameters: _near(origin),
     );
-    return CentreList.fromJson(res.data!);
+    return centreListFromJiva(
+      res.data ?? const [],
+      sortedByDistance: origin != null,
+    );
   }
 
-  Future<Centre> centre(int id, {LatLng? origin}) async {
+  /// One centre by JIVA id or slug (`GET centres/<id>`). A number is an
+  /// old-API centre, linked from a feature that has not moved yet.
+  Future<Centre> centre(String id, {LatLng? origin}) async {
+    if (isLegacyCentreId(id)) {
+      final res = await _dio.get<Map<String, dynamic>>(
+        'centres/$id/',
+        queryParameters: _near(origin),
+      );
+      return Centre.fromJson(res.data!);
+    }
     final res = await _dio.get<Map<String, dynamic>>(
-      'centres/$id/',
-      queryParameters: {
-        if (origin != null) 'lat': origin.latitude.toStringAsFixed(3),
-        if (origin != null) 'lng': origin.longitude.toStringAsFixed(3),
-      },
+      'centres/$id',
+      queryParameters: _near(origin),
     );
-    return Centre.fromJson(res.data!);
+    return centreFromJiva(res.data!);
+  }
+
+  /// The old API's centres, with its ids: the profile's centre choice
+  /// still saves to the old profile (until profiles move, D-348).
+  Future<List<Centre>> legacyCentres() async {
+    final res = await _dio.get<Map<String, dynamic>>('centres/');
+    return CentreList.fromJson(res.data!).centres;
   }
 
   /// Follow (true) or unfollow; returns the new state.
-  Future<bool> setFollowing(int id, bool follow) async {
+  Future<bool> setFollowing(String id, bool follow) async {
+    final path = isLegacyCentreId(id)
+        ? 'centres/$id/follow/'
+        : 'centres/$id/follow';
     final res = follow
-        ? await _dio.post<Map<String, dynamic>>('centres/$id/follow/')
-        : await _dio.delete<Map<String, dynamic>>('centres/$id/follow/');
+        ? isLegacyCentreId(id)
+              ? await _dio.post<Map<String, dynamic>>(path)
+              : await _dio.put<Map<String, dynamic>>(path)
+        : await _dio.delete<Map<String, dynamic>>(path);
     return res.data?['is_following'] as bool? ?? follow;
   }
 }

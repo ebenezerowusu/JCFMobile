@@ -141,9 +141,8 @@ Widget app(
         ),
         GoRoute(
           path: '/centres/:id/events',
-          builder: (_, state) => CentreEventsScreen(
-            centreId: int.parse(state.pathParameters['id']!),
-          ),
+          builder: (_, state) =>
+              CentreEventsScreen(centreId: state.pathParameters['id']!),
         ),
         GoRoute(
           path: '/events/special-days',

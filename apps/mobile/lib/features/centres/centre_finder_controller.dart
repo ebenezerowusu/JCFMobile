@@ -75,7 +75,7 @@ class CentreFinderState {
   final String query;
   final CentreFilters filters;
   final FinderView view;
-  final int? selectedId;
+  final String? selectedId;
   final bool locating;
 
   CentreFinderState copyWith({
@@ -83,7 +83,7 @@ class CentreFinderState {
     String? query,
     CentreFilters? filters,
     FinderView? view,
-    int? Function()? selectedId,
+    String? Function()? selectedId,
     bool? locating,
   }) => CentreFinderState(
     origin: origin != null ? origin() : this.origin,
@@ -103,7 +103,7 @@ class CentreFinderController extends Notifier<CentreFinderState> {
   void setFilters(CentreFilters filters) =>
       state = state.copyWith(filters: filters);
   void setView(FinderView view) => state = state.copyWith(view: view);
-  void select(int? id) => state = state.copyWith(selectedId: () => id);
+  void select(String? id) => state = state.copyWith(selectedId: () => id);
 
   /// "Near me": one position, then the list re-sorts by distance.
   Future<LocationOutcome> locate() async {
@@ -138,7 +138,7 @@ List<Centre> visibleCentres(CentreList list, CentreFinderState state) => [
 
 /// One centre's page (14.5). The distance comes from the finder's row,
 /// which the page receives as `extra`.
-final centreDetailProvider = FutureProvider.autoDispose.family<Centre, int>((
+final centreDetailProvider = FutureProvider.autoDispose.family<Centre, String>((
   ref,
   id,
 ) {

@@ -119,7 +119,9 @@ void main() {
       expect(a.locationLine, 'Osu hall · Accra Centre');
       // No end time: an hour long.
       expect(a.endsAt.difference(a.startsAt), const Duration(hours: 1));
-      expect(a.centre, isNull); // centres are still on the old API
+      // The centre opens by its slug (JIVA finds centres by id or slug).
+      expect(a.centre?.id, 'accra');
+      expect(a.centre?.name, 'Accra Centre');
     });
 
     test('online: live while it runs, starting soon just before', () {
