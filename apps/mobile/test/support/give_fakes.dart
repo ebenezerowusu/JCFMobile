@@ -34,7 +34,7 @@ const giver = Member(
 );
 
 GiveCause retreat({bool detail = true}) => GiveCause(
-  id: 1,
+  id: '1',
   slug: 'aburi-retreat-house',
   title: 'Aburi Retreat House',
   description: 'Twelve new guest rooms.',
@@ -60,7 +60,7 @@ GiveCause retreat({bool detail = true}) => GiveCause(
 );
 
 const children = GiveCause(
-  id: 2,
+  id: '2',
   slug: 'childrens-programme',
   title: 'Children’s programme',
   category: 'Outreach',
@@ -68,7 +68,7 @@ const children = GiveCause(
 );
 
 const partnerPlan = GivePlan(
-  id: 2,
+  id: '2',
   name: 'Partner',
   amount: 200,
   description: 'Feeds the retreat kitchen for a day',
@@ -77,7 +77,7 @@ const partnerPlan = GivePlan(
 
 MonthlyGift activeMonthly({MonthlyStatus status = MonthlyStatus.active}) =>
     MonthlyGift(
-      id: 5,
+      id: '5',
       status: status,
       amount: 200,
       dayOfMonth: 3,
@@ -91,7 +91,7 @@ MonthlyGift activeMonthly({MonthlyStatus status = MonthlyStatus.active}) =>
     );
 
 Gift aGift({
-  int id = 301,
+  String id = '301',
   double amount = 200,
   DateTime? at,
   GiftStatus status = GiftStatus.completed,
@@ -110,7 +110,7 @@ Gift aGift({
   channel: office ? '' : channel,
   last4: office ? '' : '4417',
   centre: centre,
-  causeId: cause.isEmpty ? null : 1,
+  causeId: cause.isEmpty ? null : '1',
   causeTitle: cause,
   monthly: monthly,
   receiptNumber: 'DR-2026-00$id',
@@ -121,13 +121,20 @@ Gift aGift({
 class FakeGiveRepository extends GiveRepository {
   FakeGiveRepository() : super(Dio());
 
+  // The screens' PDF and card buttons are still tested with the fake.
+  @override
+  bool get canDownloadPdf => true;
+
+  @override
+  bool get canChangeCard => true;
+
   GiveCause? featured = retreat(detail: false);
   List<GiveCause> causeList = [retreat(detail: false), children];
   List<PaymentStatus> statuses = const [
     PaymentStatus(state: PaymentState.confirmed, amount: 200),
   ];
   GiveOutcome outcome = const GiveOutcome(
-    donationId: 301,
+    donationId: '301',
     receiptNumber: 'DR-2026-00318',
     causeTitle: 'Aburi Retreat House',
     hasGoal: true,
@@ -141,14 +148,14 @@ class FakeGiveRepository extends GiveRepository {
   List<Gift> gifts = [
     aGift(),
     aGift(
-      id: 290,
+      id: '290',
       at: DateTime(2026, 11, 3),
       monthly: true,
       cause: '',
       channel: 'card',
     ),
     aGift(
-      id: 291,
+      id: '291',
       amount: 300,
       at: DateTime(2026, 11, 15),
       office: true,
@@ -156,7 +163,7 @@ class FakeGiveRepository extends GiveRepository {
       centre: 'Accra Centre',
     ),
     aGift(
-      id: 292,
+      id: '292',
       amount: 100,
       at: DateTime(2026, 11, 1),
       status: GiftStatus.refunded,
@@ -198,9 +205,9 @@ class FakeGiveRepository extends GiveRepository {
   @override
   Future<GivePlans> plans() async => const GivePlans(
     plans: [
-      GivePlan(id: 1, name: 'Friend', amount: 50, description: 'Lights on'),
+      GivePlan(id: '1', name: 'Friend', amount: 50, description: 'Lights on'),
       partnerPlan,
-      GivePlan(id: 3, name: 'Pillar', amount: 500, description: 'Streams'),
+      GivePlan(id: '3', name: 'Pillar', amount: 500, description: 'Streams'),
     ],
   );
 
@@ -243,7 +250,7 @@ class FakeGiveRepository extends GiveRepository {
       (
         _next(),
         GiveOutcome(
-          donationId: 400,
+          donationId: '400',
           receiptNumber: 'DR-2026-00400',
           monthly: activeMonthly(),
           monthlyStarted: monthlyStarts,
@@ -252,11 +259,11 @@ class FakeGiveRepository extends GiveRepository {
 
   @override
   Future<MonthlyGift> updateMonthly(
-    int id, {
+    String id, {
     double? amount,
     int? day,
     bool changeCause = false,
-    int? causeId,
+    String? causeId,
   }) async {
     updates.add(
       [
@@ -269,19 +276,19 @@ class FakeGiveRepository extends GiveRepository {
   }
 
   @override
-  Future<MonthlyGift> pauseMonthly(int id, int months) async {
+  Future<MonthlyGift> pauseMonthly(String id, int months) async {
     updates.add('pause=$months');
     return mine = activeMonthly(status: MonthlyStatus.paused);
   }
 
   @override
-  Future<MonthlyGift> resumeMonthly(int id) async {
+  Future<MonthlyGift> resumeMonthly(String id) async {
     updates.add('resume');
     return mine = activeMonthly();
   }
 
   @override
-  Future<MonthlyGift> cancelMonthly(int id, {String reason = ''}) async {
+  Future<MonthlyGift> cancelMonthly(String id, {String reason = ''}) async {
     updates.add('cancel=$reason');
     final cancelled = MonthlyGift(
       id: id,
@@ -294,7 +301,7 @@ class FakeGiveRepository extends GiveRepository {
   }
 
   @override
-  Future<String> cardLink(int id) async => 'https://paystack.com/manage/x';
+  Future<String> cardLink(String id) async => 'https://paystack.com/manage/x';
 
   @override
   Future<GivingSummary> summary({int? year}) async => GivingSummary(
@@ -338,7 +345,7 @@ class FakeGiveRepository extends GiveRepository {
     final rows = cause == '2'
         ? gifts.where((g) => g.causeTitle == 'Children’s programme').toList()
         : year == 2025
-        ? <Gift>[aGift(id: 100, amount: 50, at: DateTime(2025, 6, 1))]
+        ? <Gift>[aGift(id: '100', amount: 50, at: DateTime(2025, 6, 1))]
         : gifts;
     return GivingHistory(
       year: year ?? 2026,
@@ -361,13 +368,13 @@ class FakeGiveRepository extends GiveRepository {
   }
 
   @override
-  Future<Gift> gift(int id) async => gifts.firstWhere((g) => g.id == id);
+  Future<Gift> gift(String id) async => gifts.firstWhere((g) => g.id == id);
 
   @override
-  Future<Gift> receiptByReference(String reference) async => aGift(id: 318);
+  Future<Gift> receiptByReference(String reference) async => aGift(id: '318');
 
   @override
-  Future<Uint8List> giftReceiptPdf(int id) async {
+  Future<Uint8List> giftReceiptPdf(String id) async {
     pdfs.add('gift-$id');
     return Uint8List.fromList([37, 80, 68, 70]);
   }

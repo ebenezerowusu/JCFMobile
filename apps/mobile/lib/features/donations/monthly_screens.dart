@@ -31,7 +31,7 @@ class MonthlyPlansScreen extends ConsumerStatefulWidget {
 }
 
 class _MonthlyPlansScreenState extends ConsumerState<MonthlyPlansScreen> {
-  int? _chosen;
+  String? _chosen;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +40,7 @@ class _MonthlyPlansScreenState extends ConsumerState<MonthlyPlansScreen> {
     final mine = ref.watch(myMonthlyProvider).asData?.value;
     final plans = async.asData?.value.plans ?? const <GivePlan>[];
     final chosen = plans
-        .where((p) => p.id == (_chosen ?? -1))
+        .where((p) => p.id == _chosen)
         .followedBy(plans.where((p) => p.highlighted))
         .firstOrNull;
     return SessionScaffold(
@@ -94,7 +94,7 @@ class _MonthlyPlansScreenState extends ConsumerState<MonthlyPlansScreen> {
           PracticeAsync(
             value: async,
             onRetry: () => ref.invalidate(givePlansProvider),
-            builder: (GivePlans data) => RadioGroup<int>(
+            builder: (GivePlans data) => RadioGroup<String>(
               groupValue: chosen?.id,
               onChanged: (v) => setState(() => _chosen = v),
               child: Column(
@@ -187,7 +187,7 @@ class _PlanCard extends StatelessWidget {
                 ],
               ),
             ),
-            Radio<int>(value: plan.id),
+            Radio<String>(value: plan.id),
           ],
         ),
       ),
@@ -809,16 +809,18 @@ class _DaySheetState extends ConsumerState<_DaySheet> {
           label: t.gvSave,
           onPressed: () => Navigator.of(context).pop(_day),
         ),
-        const SizedBox(height: 16),
-        Text(t.gvChangeCardNote, style: JcfText.small),
-        const SizedBox(height: 8),
-        JcfButton(
-          key: const ValueKey('day-sheet-card'),
-          label: t.gvChangeCard,
-          icon: Icons.credit_card_rounded,
-          variant: JcfButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop('card'),
-        ),
+        if (ref.watch(giveRepositoryProvider).canChangeCard) ...[
+          const SizedBox(height: 16),
+          Text(t.gvChangeCardNote, style: JcfText.small),
+          const SizedBox(height: 8),
+          JcfButton(
+            key: const ValueKey('day-sheet-card'),
+            label: t.gvChangeCard,
+            icon: Icons.credit_card_rounded,
+            variant: JcfButtonVariant.outline,
+            onPressed: () => Navigator.of(context).pop('card'),
+          ),
+        ],
       ],
     );
   }

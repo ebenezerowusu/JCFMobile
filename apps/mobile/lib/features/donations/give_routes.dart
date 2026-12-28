@@ -11,6 +11,9 @@ int? _int(GoRouterState state, String key) =>
     int.tryParse(state.pathParameters[key] ?? '');
 
 final _reference = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]{2,99}$');
+
+/// A JIVA id (a UUID).
+final _id = RegExp(r'^[0-9A-Za-z-]{1,64}$');
 final _slug = RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');
 
 final giveRoutes = <RouteBase>[
@@ -69,12 +72,16 @@ final giveRoutes = <RouteBase>[
   ),
   GoRoute(
     path: '/give/mine/gifts/:id',
-    redirect: (_, state) => (_int(state, 'id') ?? 0) > 0 ? null : '/give/mine',
-    builder: (_, state) => GiftDetailScreen(giftId: _int(state, 'id')!),
+    redirect: (_, state) =>
+        _id.hasMatch(state.pathParameters['id'] ?? '') ? null : '/give/mine',
+    builder: (_, state) =>
+        GiftDetailScreen(giftId: state.pathParameters['id']!),
   ),
   GoRoute(
     path: '/give/mine/gifts/:id/receipt',
-    redirect: (_, state) => (_int(state, 'id') ?? 0) > 0 ? null : '/give/mine',
-    builder: (_, state) => GiveReceiptScreen(giftId: _int(state, 'id')),
+    redirect: (_, state) =>
+        _id.hasMatch(state.pathParameters['id'] ?? '') ? null : '/give/mine',
+    builder: (_, state) =>
+        GiveReceiptScreen(giftId: state.pathParameters['id']),
   ),
 ];

@@ -1,7 +1,10 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:jcf_mobile/features/donations/give_api.dart';
 import 'package:jcf_mobile/features/donations/give_models.dart';
+import 'package:jcf_mobile/features/donations/give_repository.dart';
 import 'package:jcf_mobile/features/payments/payment_models.dart';
 import 'package:jcf_mobile/features/payments/payment_services.dart';
 
@@ -14,27 +17,111 @@ void main() {
   setUp(resetGive);
 
   group('models', () {
-    test('a cause reads decimal strings from the server', () {
-      final c = GiveCause.fromJson({
-        'id': 1,
+    test('a cause reads JIVA\'s minor units', () {
+      final c = causeFromJiva({
+        'id': '019b5a10-2f3e-7c41-8a9d-4e6f1b2c3d4e',
         'slug': 'a',
         'title': 'A',
         'has_goal': true,
-        'goal_amount': '150000.00',
-        'raised_amount': '93400.00',
+        'goal_minor': 15000000,
+        'raised_minor': 9340000,
         'progress_percent': 62,
         'givers_count': 412,
-        'suggested_amounts': ['50', '200'],
+        'suggested_amounts_minor': [5000, 20000],
         'amount_impacts': [
-          {'amount': '200', 'text': 'one night'},
+          {'amount_minor': 20000, 'text': 'one night'},
         ],
         'latest_update': {'body': 'Roof', 'posted_at': '2026-11-20T10:00:00Z'},
       });
+      expect(c.id, '019b5a10-2f3e-7c41-8a9d-4e6f1b2c3d4e');
       expect(c.raisedAmount, 93400);
       expect(c.amounts, [50, 200]);
       expect(c.impactFor(200), 'one night');
       expect(c.impactFor(50), isNull);
       expect(c.latestUpdate!.body, 'Roof');
+    });
+
+    test('a gift\'s status and outcome read JIVA\'s verify answer', () {
+      final (status, outcome) = giftStatusFromJiva({
+        'reference': 'JIVA-1',
+        'status': 'PAID',
+        'amount_minor': 20000,
+        'currency': 'GHS',
+        'receipt_number': 'JIVA-1',
+        'gift_id': 'g-1',
+        'channel': 'card',
+        'last4': '4417',
+        'cause': {
+          'id': 'c-1',
+          'title': 'Retreat',
+          'has_goal': true,
+          'raised_minor': 9360000,
+          'goal_minor': 15000000,
+          'progress_percent': 62,
+        },
+        'donor_name': 'Kofi',
+        'is_anonymous': false,
+        'monthly': {
+          'id': 'm-1',
+          'status': 'ACTIVE',
+          'amount_minor': 20000,
+          'day_of_month': 3,
+          'plan': {'id': 'p-1', 'name': 'Partner'},
+          'cause': null,
+          'card': {'brand': 'visa', 'last4': '2290'},
+          'next_charge_date': '2027-01-03',
+          'gifts_count': 1,
+          'gifts_total_minor': 20000,
+        },
+        'monthly_started': true,
+      });
+      expect(status.state, PaymentState.confirmed);
+      expect(status.amount, 200);
+      expect(status.last4, '4417');
+      expect(outcome.receiptNumber, 'JIVA-1');
+      expect(outcome.raisedAmount, 93600);
+      expect(outcome.monthly!.status, MonthlyStatus.active);
+      expect(outcome.monthly!.planId, 'p-1');
+      expect(outcome.monthly!.nextChargeDate, DateTime(2027, 1, 3));
+      expect(outcome.monthlyStarted, isTrue);
+      expect(
+        giftStatusFromJiva({'status': 'PENDING'}).$1.state,
+        PaymentState.pending,
+      );
+    });
+
+    test('an office gift reads as recorded by the office', () {
+      final g = giftFromJiva({
+        'id': 'g-2',
+        'amount_minor': 30000,
+        'status': 'REFUNDED',
+        'recorded_by_office': true,
+        'method': 'CASH',
+        'donated_at': '2026-11-15T10:00:00Z',
+        'cause': null,
+      });
+      expect(g.amount, 300);
+      expect(g.status, GiftStatus.refunded);
+      expect(g.method, 'cash');
+      expect(g.causeId, isNull);
+    });
+
+    test('a refusal code is read from JIVA\'s 422', () {
+      expect(
+        refusalCode({
+          'detail': [
+            {'field': null, 'message': 'x', 'code': 'already_partner'},
+          ],
+        }),
+        'already_partner',
+      );
+      expect(refusalCode({'detail': 'Not found'}), isNull);
+    });
+
+    test('the real repository hides PDFs and card changes (D-400, D-401)', () {
+      final repo = GiveRepository(Dio());
+      expect(repo.canDownloadPdf, isFalse);
+      expect(repo.canChangeCard, isFalse);
     });
 
     test('a cause with no amounts offers the standard ones', () {
@@ -222,7 +309,7 @@ void main() {
       await tapGive(tester, 'pay-method-card');
       await tapGive(tester, 'pay-continue');
       final (draft, channel) = giveRepo.givesStarted.single;
-      expect(draft.cause!.id, 1);
+      expect(draft.cause!.id, '1');
       expect(draft.amount, 200);
       expect(channel, PaymentChannel.card);
       expect(giveCheckout.opened, ['https://checkout.paystack.com/g1']);
@@ -353,7 +440,7 @@ void main() {
       await tapGive(tester, 'monthly-start');
       final draft = giveRepo.monthlyStarted.single;
       expect(draft.day, 15);
-      expect(draft.plan!.id, 2);
+      expect(draft.plan!.id, '2');
       expect(giveCheckout.opened, ['https://checkout.paystack.com/m1']);
       expect(find.text('You’re a monthly partner'), findsOneWidget);
       expect(find.text('Visa ••• 2290'), findsOneWidget);

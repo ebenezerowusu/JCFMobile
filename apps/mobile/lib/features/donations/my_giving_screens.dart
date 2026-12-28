@@ -395,7 +395,7 @@ class _GivingHistoryScreenState extends ConsumerState<GivingHistoryScreen> {
 class GiftDetailScreen extends ConsumerWidget {
   const GiftDetailScreen({super.key, required this.giftId});
 
-  final int giftId;
+  final String giftId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -558,15 +558,17 @@ class _GivingYearScreenState extends ConsumerState<GivingYearScreen> {
                       onPressed: _emailing ? null : _email,
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: JcfButton(
-                      key: const ValueKey('year-pdf'),
-                      label: t.gvSavePdf,
-                      loading: _saving,
-                      onPressed: _saving ? null : _save,
+                  if (ref.watch(giveRepositoryProvider).canDownloadPdf) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: JcfButton(
+                        key: const ValueKey('year-pdf'),
+                        label: t.gvSavePdf,
+                        loading: _saving,
+                        onPressed: _saving ? null : _save,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

@@ -1,5 +1,5 @@
-/// JCF Organic's data (design 19), read from JCFAdmin's `shop/…` endpoints
-/// (shop/api.py). Prices and stock are the server's: the cart on the
+/// JCF Organic's data (design 19), read from the JIVA API's `shop/…`
+/// endpoints by shop_api.dart. Prices and stock are the server's: the cart on the
 /// device keeps what it last saw only to draw itself, and every quote and
 /// order is re-priced by the server (D-302).
 library;
@@ -18,16 +18,6 @@ int _int(Object? value) => switch (value) {
   String s => int.tryParse(s) ?? 0,
   _ => 0,
 };
-
-DateTime? _date(Object? value) =>
-    value is String ? DateTime.tryParse(value)?.toLocal() : null;
-
-/// A date-only value ("2026-12-07") as a local calendar day.
-DateTime? _day(Object? value) {
-  if (value is! String) return null;
-  final d = DateTime.tryParse(value);
-  return d == null ? null : DateTime(d.year, d.month, d.day);
-}
 
 String _str(Object? value) => value is String ? value : '';
 
@@ -52,27 +42,18 @@ class ShopCategory {
   const ShopCategory({
     required this.slug,
     required this.name,
-    this.id = 0,
+    this.id = '',
     this.tone = ShopTone.green,
     this.productsCount = 0,
     this.pickupOnly = false,
   });
 
-  final int id;
+  final String id;
   final String slug;
   final String name;
   final ShopTone tone;
   final int productsCount;
   final bool pickupOnly;
-
-  factory ShopCategory.fromJson(Map<String, dynamic> j) => ShopCategory(
-    id: _int(j['id']),
-    slug: _str(j['slug']),
-    name: _str(j['name']),
-    tone: ShopTone.parse(j['tone']),
-    productsCount: _int(j['products_count']),
-    pickupOnly: j['pickup_only'] == true,
-  );
 }
 
 /// A product as a tile or a search row (19.1, 19.3, 19.4).
@@ -97,7 +78,7 @@ class ShopProduct {
     this.boughtAt,
   });
 
-  final int id;
+  final String id;
   final String slug;
   final String title;
   final double price;
@@ -108,7 +89,7 @@ class ShopProduct {
 
   /// The size the price is for ("500 g").
   final String size;
-  final int? defaultVariantId;
+  final String? defaultVariantId;
   final int variantsCount;
   final bool inStock;
 
@@ -122,30 +103,6 @@ class ShopProduct {
   final DateTime? boughtAt;
 
   bool get canDeliver => !isFresh;
-
-  factory ShopProduct.fromJson(Map<String, dynamic> j) {
-    final category = j['category'] as Map<String, dynamic>? ?? const {};
-    final variant = j['default_variant_id'];
-    return ShopProduct(
-      id: _int(j['id']),
-      slug: _str(j['slug']),
-      title: _str(j['title']),
-      price: _money(j['price']),
-      categorySlug: _str(category['slug']),
-      categoryName: _str(category['name']),
-      tone: ShopTone.parse(j['tone']),
-      image: _str(j['image']),
-      size: _str(j['size']),
-      defaultVariantId: variant is int ? variant : null,
-      variantsCount: _int(j['variants_count']),
-      inStock: j['in_stock'] != false,
-      isFresh: j['is_fresh'] == true,
-      restockNote: _str(j['restock_note']),
-      popularity: _int(j['popularity']),
-      createdAt: _date(j['created_at']),
-      boughtAt: _date(j['bought_at']),
-    );
-  }
 }
 
 class ShopVariant {
@@ -156,19 +113,12 @@ class ShopVariant {
     required this.stock,
   });
 
-  final int id;
+  final String id;
   final String label;
   final double price;
   final int stock;
 
   bool get inStock => stock > 0;
-
-  factory ShopVariant.fromJson(Map<String, dynamic> j) => ShopVariant(
-    id: _int(j['id']),
-    label: _str(j['label']),
-    price: _money(j['price']),
-    stock: _int(j['stock']),
-  );
 }
 
 class ShopImage {
@@ -177,12 +127,6 @@ class ShopImage {
   final String url;
   final String caption;
   final String alt;
-
-  factory ShopImage.fromJson(Map<String, dynamic> j) => ShopImage(
-    url: _str(j['url']),
-    caption: _str(j['caption']),
-    alt: _str(j['alt']),
-  );
 }
 
 /// The product page (19.6) and its gallery (19.7).
@@ -200,21 +144,6 @@ class ShopProductDetail {
   final String originNote;
   final List<ShopVariant> variants;
   final List<ShopImage> images;
-
-  factory ShopProductDetail.fromJson(Map<String, dynamic> j) =>
-      ShopProductDetail(
-        product: ShopProduct.fromJson(j),
-        description: _str(j['description']),
-        originNote: _str(j['origin_note']),
-        variants: [
-          for (final v in j['variants'] as List? ?? const [])
-            ShopVariant.fromJson(v as Map<String, dynamic>),
-        ],
-        images: [
-          for (final i in j['images'] as List? ?? const [])
-            ShopImage.fromJson(i as Map<String, dynamic>),
-        ],
-      );
 }
 
 class ShopHome {
@@ -227,21 +156,6 @@ class ShopHome {
   final List<ShopCategory> categories;
   final List<ShopProduct> popular;
   final List<ShopProduct> buyAgain;
-
-  factory ShopHome.fromJson(Map<String, dynamic> j) => ShopHome(
-    categories: [
-      for (final c in j['categories'] as List? ?? const [])
-        ShopCategory.fromJson(c as Map<String, dynamic>),
-    ],
-    popular: [
-      for (final p in j['popular'] as List? ?? const [])
-        ShopProduct.fromJson(p as Map<String, dynamic>),
-    ],
-    buyAgain: [
-      for (final p in j['buy_again'] as List? ?? const [])
-        ShopProduct.fromJson(p as Map<String, dynamic>),
-    ],
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -364,7 +278,7 @@ class CartLine {
     this.image = '',
   });
 
-  final int variantId;
+  final String variantId;
   final String productSlug;
   final String title;
   final String variantLabel;
@@ -401,7 +315,9 @@ class CartLine {
   };
 
   factory CartLine.fromJson(Map<String, dynamic> j) => CartLine(
-    variantId: _int(j['variant_id']),
+    // Carts saved before the shop moved to JIVA hold numeric ids: those
+    // lines read as empty and are dropped.
+    variantId: j['variant_id'] is String ? j['variant_id'] as String : '',
     productSlug: _str(j['slug']),
     title: _str(j['title']),
     variantLabel: _str(j['variant_label']),
@@ -450,7 +366,7 @@ class QuoteLine {
     this.isFresh = false,
   });
 
-  final int variantId;
+  final String variantId;
   final double unitPrice;
   final int quantity;
   final double lineTotal;
@@ -461,18 +377,6 @@ class QuoteLine {
   final bool isFresh;
 
   bool get ok => state == 'ok';
-
-  factory QuoteLine.fromJson(Map<String, dynamic> j) => QuoteLine(
-    variantId: _int(j['variant_id']),
-    unitPrice: _money(j['unit_price']),
-    quantity: _int(j['quantity']),
-    lineTotal: _money(j['line_total']),
-    available: _int(j['available']),
-    state: _str(j['state']).isEmpty ? 'ok' : _str(j['state']),
-    title: _str(j['title']),
-    variantLabel: _str(j['variant_label']),
-    isFresh: j['is_fresh'] == true,
-  );
 }
 
 class ShopQuote {
@@ -500,28 +404,12 @@ class ShopQuote {
 
   bool get ok => problems.isEmpty;
 
-  QuoteLine? lineFor(int variantId) {
+  QuoteLine? lineFor(String variantId) {
     for (final l in lines) {
       if (l.variantId == variantId) return l;
     }
     return null;
   }
-
-  factory ShopQuote.fromJson(Map<String, dynamic> j) => ShopQuote(
-    lines: [
-      for (final l in j['lines'] as List? ?? const [])
-        QuoteLine.fromJson(l as Map<String, dynamic>),
-    ],
-    subtotal: _money(j['subtotal']),
-    deliveryFee: _money(j['delivery_fee']),
-    total: _money(j['total']),
-    currency: _str(j['currency']).isEmpty ? 'GHS' : _str(j['currency']),
-    hasFresh: j['has_fresh'] == true,
-    problems: [for (final p in j['problems'] as List? ?? const []) '$p'],
-    zone: j['zone'] is Map<String, dynamic>
-        ? DeliveryZone.fromJson(j['zone'] as Map<String, dynamic>)
-        : null,
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -538,7 +426,7 @@ class DeliveryZone {
     this.maxDays = 3,
   });
 
-  final int id;
+  final String id;
 
   /// "Accra and Tema".
   final String name;
@@ -548,22 +436,13 @@ class DeliveryZone {
   final double fee;
   final int minDays;
   final int maxDays;
-
-  factory DeliveryZone.fromJson(Map<String, dynamic> j) => DeliveryZone(
-    id: _int(j['id']),
-    name: _str(j['name']),
-    region: _str(j['region']),
-    fee: _money(j['fee']),
-    minDays: _int(j['min_days']),
-    maxDays: _int(j['max_days']),
-  );
 }
 
 class PickupCentre {
   const PickupCentre({
     required this.id,
     required this.name,
-    this.centreId = 0,
+    this.centreId = '',
     this.area = '',
     this.location = '',
     this.address = '',
@@ -574,8 +453,8 @@ class PickupCentre {
     this.isMine = false,
   });
 
-  final int id;
-  final int centreId;
+  final String id;
+  final String centreId;
   final String name;
   final String area;
   final String location;
@@ -585,20 +464,6 @@ class PickupCentre {
   final double? latitude;
   final double? longitude;
   final bool isMine;
-
-  factory PickupCentre.fromJson(Map<String, dynamic> j) => PickupCentre(
-    id: _int(j['id']),
-    centreId: _int(j['centre_id']),
-    name: _str(j['name']),
-    area: _str(j['area']),
-    location: _str(j['location']),
-    address: _str(j['address']),
-    deskHours: _str(j['desk_hours']),
-    readyDate: _day(j['ready_date']),
-    latitude: (j['latitude'] as num?)?.toDouble(),
-    longitude: (j['longitude'] as num?)?.toDouble(),
-    isMine: j['is_mine'] == true,
-  );
 }
 
 class CheckoutOptions {
@@ -620,21 +485,6 @@ class CheckoutOptions {
     }
     return null;
   }
-
-  factory CheckoutOptions.fromJson(Map<String, dynamic> j) => CheckoutOptions(
-    zones: [
-      for (final z in j['zones'] as List? ?? const [])
-        DeliveryZone.fromJson(z as Map<String, dynamic>),
-    ],
-    pickupCentres: [
-      for (final c in j['pickup_centres'] as List? ?? const [])
-        PickupCentre.fromJson(c as Map<String, dynamic>),
-    ],
-    holdMinutes: _int(j['hold_minutes']) == 0 ? 30 : _int(j['hold_minutes']),
-    pickupHoldDays: _int(j['pickup_hold_days']) == 0
-        ? 7
-        : _int(j['pickup_hold_days']),
-  );
 }
 
 /// Where a delivery goes (19.11). GhanaPost GPS is optional.
@@ -750,7 +600,7 @@ class OrderItem {
   final double unitPrice;
   final double lineTotal;
   final String productSlug;
-  final int? variantId;
+  final String? variantId;
   final ShopTone tone;
   final bool isFresh;
   final String image;
@@ -758,19 +608,6 @@ class OrderItem {
   /// "Wildflower honey, 500 g".
   String get fullTitle =>
       variantLabel.isEmpty ? title : '$title, $variantLabel';
-
-  factory OrderItem.fromJson(Map<String, dynamic> j) => OrderItem(
-    title: _str(j['title']),
-    variantLabel: _str(j['variant_label']),
-    quantity: _int(j['quantity']),
-    unitPrice: _money(j['unit_price']),
-    lineTotal: _money(j['line_total']),
-    productSlug: _str(j['product_slug']),
-    variantId: j['variant_id'] is int ? j['variant_id'] as int : null,
-    tone: ShopTone.parse(j['tone']),
-    isFresh: j['is_fresh'] == true,
-    image: _str(j['image']),
-  );
 }
 
 enum TrackState { done, now, todo }
@@ -784,16 +621,6 @@ class TrackStep {
   final String key;
   final TrackState state;
   final DateTime? at;
-
-  factory TrackStep.fromJson(Map<String, dynamic> j) => TrackStep(
-    key: _str(j['key']),
-    state: switch (j['state']) {
-      'done' => TrackState.done,
-      'now' => TrackState.now,
-      _ => TrackState.todo,
-    },
-    at: _date(j['at']),
-  );
 }
 
 class ShopOrder {
@@ -880,58 +707,6 @@ class ShopOrder {
 
   bool get isPaid => paidAt != null;
   bool get isPickup => fulfilment == Fulfilment.pickup;
-
-  factory ShopOrder.fromJson(Map<String, dynamic> j) {
-    final payment = j['payment'] as Map<String, dynamic>?;
-    final rider = j['rider'] as Map<String, dynamic>?;
-    final zone = j['zone'] as Map<String, dynamic>?;
-    return ShopOrder(
-      reference: _str(j['reference']),
-      status: OrderStatus.parse(j['status']),
-      fulfilment: Fulfilment.parse(j['fulfilment']) ?? Fulfilment.delivery,
-      total: _money(j['total']),
-      createdAt: _date(j['created_at']),
-      paidAt: _date(j['paid_at']),
-      items: [
-        for (final i in j['items'] as List? ?? const [])
-          OrderItem.fromJson(i as Map<String, dynamic>),
-      ],
-      itemsCount: _int(j['items_count']),
-      subtotal: _money(j['subtotal']),
-      deliveryFee: _money(j['delivery_fee']),
-      currency: _str(j['currency']).isEmpty ? 'GHS' : _str(j['currency']),
-      name: _str(j['name']),
-      email: _str(j['email']),
-      phone: _str(j['phone']),
-      address: j['address'] is Map<String, dynamic>
-          ? DeliveryAddress.fromJson(j['address'] as Map<String, dynamic>)
-          : null,
-      zoneName: _str(zone?['name']),
-      pickupCentre: j['pickup_centre'] is Map<String, dynamic>
-          ? PickupCentre.fromJson(j['pickup_centre'] as Map<String, dynamic>)
-          : null,
-      expectedFrom: _day(j['expected_from']),
-      expectedTo: _day(j['expected_to']),
-      pickupCode: _str(j['pickup_code']),
-      heldUntil: _day(j['held_until']),
-      receiptNumber: _str(j['receipt_number']),
-      channel: _str(payment?['channel']),
-      last4: _str(payment?['last4']),
-      paystackReference: _str(j['paystack_reference']),
-      riderName: _str(rider?['name']),
-      riderPhone: _str(rider?['phone']),
-      steps: [
-        for (final s in j['steps'] as List? ?? const [])
-          TrackStep.fromJson(s as Map<String, dynamic>),
-      ],
-      canCancel: j['can_cancel'] == true,
-      refundReason: _str(j['refund_reason']),
-      refundedAt: _date(j['refunded_at']),
-      expiresAt: _date(j['expires_at']),
-      holdActive: j['hold_active'] == true,
-      accessToken: _str(j['access_token']),
-    );
-  }
 }
 
 /// My orders (19.18): on their way first, then earlier, newest first.

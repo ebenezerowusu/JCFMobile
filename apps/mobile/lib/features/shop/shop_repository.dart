@@ -5,9 +5,11 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import '../../core/config.dart';
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
 import '../payments/payment_models.dart';
+import 'shop_api.dart';
 import 'shop_models.dart';
 
 /// The server's refusal of a shop request, by its code (`out_of_stock`,
@@ -42,33 +44,37 @@ class OrderRequest {
   final String email;
   final String phone;
   final DeliveryAddress address;
-  final int? pickupCentreId;
+  final String? pickupCentreId;
 
   /// The total the customer saw; the server refuses with `price_changed`
   /// if its own differs, so nobody pays a price they were not shown.
   final double? expectedTotal;
 
+  /// The body of JIVA's `POST shop/orders`.
   Map<String, dynamic> toJson() => {
     'lines': [for (final l in lines) l.toWire()],
-    'fulfilment': fulfilment.wire,
+    'fulfilment': fulfilment.wire.toUpperCase(),
     'name': name,
     'email': email,
     'phone': phone,
     if (fulfilment == Fulfilment.delivery) ...address.toJson(),
     if (fulfilment == Fulfilment.pickup) 'pickup_centre_id': pickupCentreId,
-    if (expectedTotal != null)
-      'expected_total': expectedTotal!.toStringAsFixed(2),
+    if (expectedTotal != null) 'expected_total_minor': toMinor(expectedTotal!),
   };
 }
 
-/// JCFAdmin's `shop/…` endpoints (shop/api.py). Guest orders are reached
-/// with their access token, which only this device holds ([OrderKeys]).
+/// The JIVA API's `shop/…` endpoints, read into the app's models by
+/// shop_api.dart. Guest orders are reached with their access key, which
+/// only this device holds ([OrderKeys]).
 class ShopRepository {
   ShopRepository(this._dio, {OrderKeys? keys})
     : _keys = keys; // ignore: prefer_initializing_formals
 
   final Dio _dio;
   final OrderKeys? _keys;
+
+  /// JIVA makes no receipt PDFs yet (D-401).
+  bool get canDownloadPdf => false;
 
   Future<T> _guard<T>(Future<T> Function() call) async {
     try {
@@ -78,23 +84,19 @@ class ShopRepository {
       if (data is Map && data['code'] is String) {
         final quote = data['quote'];
         throw ShopRefused(
-          data['code'] as String,
-          quote: quote is Map<String, dynamic>
-              ? ShopQuote.fromJson(quote)
-              : null,
+          shopCode(data['code']),
+          quote: quote is Map<String, dynamic> ? quoteFromJiva(quote) : null,
         );
       }
       rethrow;
     }
   }
 
-  Future<Options> _orderOptions(String reference, [Options? base]) async {
-    final token = await _keys?.tokenFor(reference);
-    final headers = {
-      ...?base?.headers,
-      if (token != null && token.isNotEmpty) 'X-Shop-Order-Token': token,
-    };
-    return (base ?? Options()).copyWith(headers: headers);
+  Future<Options> _orderOptions(String reference) async {
+    final key = await _keys?.tokenFor(reference);
+    return Options(
+      headers: {if (key != null && key.isNotEmpty) 'X-Shop-Order-Key': key},
+    );
   }
 
   Future<Map<String, dynamic>> _get(
@@ -124,12 +126,15 @@ class ShopRepository {
   });
 
   // 19.1–19.7
-  Future<ShopHome> home() async => ShopHome.fromJson(await _get('shop/home/'));
+  Future<ShopHome> home() async => shopHomeFromJiva(await _get('shop/home'));
 
-  Future<List<ShopCategory>> categories() async => [
-    for (final c in (await _get('shop/categories/'))['results'] as List)
-      ShopCategory.fromJson(c as Map<String, dynamic>),
-  ];
+  Future<List<ShopCategory>> categories() => _guard(() async {
+    final res = await _dio.get<List<dynamic>>('shop/categories');
+    return [
+      for (final c in res.data ?? const [])
+        categoryFromJiva(c as Map<String, dynamic>),
+    ];
+  });
 
   Future<List<ShopProduct>> products({
     String category = '',
@@ -137,110 +142,96 @@ class ShopRepository {
   }) async => [
     for (final p
         in (await _get(
-              'shop/products/',
+              'shop/products',
               query: {
                 if (category.isNotEmpty) 'category': category,
                 if (query.isNotEmpty) 'q': query,
               },
             ))['results']
             as List)
-      ShopProduct.fromJson(p as Map<String, dynamic>),
+      productFromJiva(p as Map<String, dynamic>),
   ];
 
   Future<ShopProductDetail> product(String slug) async =>
-      ShopProductDetail.fromJson(await _get('shop/products/$slug/'));
+      productDetailFromJiva(await _get('shop/products/$slug'));
 
   // 19.8–19.13
   Future<CheckoutOptions> checkoutOptions() async =>
-      CheckoutOptions.fromJson(await _get('shop/checkout-options/'));
+      optionsFromJiva(await _get('shop/checkout-options'));
 
   Future<ShopQuote> quote(
     List<CartLine> lines, {
     Fulfilment? fulfilment,
     String region = '',
-    int? pickupCentreId,
-  }) async => ShopQuote.fromJson(
-    await _post('shop/quote/', {
+    String? pickupCentreId,
+  }) async => quoteFromJiva(
+    await _post('shop/quote', {
       'lines': [for (final l in lines) l.toWire()],
-      if (fulfilment != null) 'fulfilment': fulfilment.wire,
+      if (fulfilment != null) 'fulfilment': fulfilment.wire.toUpperCase(),
       if (region.isNotEmpty) 'region': region,
       'pickup_centre_id': ?pickupCentreId,
     }),
   );
 
   Future<ShopOrder> createOrder(OrderRequest request) async {
-    final order = ShopOrder.fromJson(
-      await _post('shop/orders/', request.toJson()),
-    );
+    final order = orderFromJiva(await _post('shop/orders', request.toJson()));
     if (order.accessToken.isNotEmpty) {
       await _keys?.remember(order.reference, order.accessToken);
     }
     return order;
   }
 
-  // 19.14–19.17: the shared checkout.
-  Future<PaymentCheckout> pay(String reference, PaymentChannel channel) async {
-    final json = await _post('shop/orders/$reference/pay/', {
-      'channel': channel.wire,
-    }, options: await _orderOptions(reference));
-    return PaymentCheckout(
-      authorizationUrl: json['authorization_url'] as String,
-      reference: json['reference'] as String,
-      callbackUrl: json['callback_url'] as String? ?? '',
-    );
-  }
-
-  Future<PaymentStatus> status(String reference) async =>
-      PaymentStatus.fromJson(
-        await _get(
-          'shop/orders/$reference/status/',
-          options: await _orderOptions(reference),
-        ),
+  // 19.14–19.17: the shared checkout. The method is chosen on the
+  // provider's page.
+  Future<PaymentCheckout> pay(String reference, PaymentChannel channel) async =>
+      payFromJiva(
+        await _post('shop/orders/$reference/pay', {
+          'return_url': paymentReturnUrl,
+        }, options: await _orderOptions(reference)),
       );
+
+  Future<PaymentStatus> status(String reference) async => shopStatusFromJiva(
+    await _post(
+      'shop/orders/$reference/verify',
+      const {},
+      options: await _orderOptions(reference),
+    ),
+  );
 
   // 19.18–19.21
   Future<List<ShopOrder>> orders() async {
     final keys = await _keys?.all() ?? const <String, String>{};
     final header = [for (final e in keys.entries) '${e.key}:${e.value}'];
     final json = await _get(
-      'shop/orders/',
+      'shop/orders',
       options: Options(
-        headers: {
-          if (header.isNotEmpty) 'X-Shop-Order-Tokens': header.join(','),
-        },
+        headers: {if (header.isNotEmpty) 'X-Shop-Order-Keys': header.join(',')},
       ),
     );
     return [
       for (final o in json['results'] as List)
-        ShopOrder.fromJson(o as Map<String, dynamic>),
+        orderFromJiva(o as Map<String, dynamic>),
     ];
   }
 
-  Future<ShopOrder> order(String reference) async => ShopOrder.fromJson(
+  Future<ShopOrder> order(String reference) async => orderFromJiva(
     await _get(
-      'shop/orders/$reference/',
+      'shop/orders/$reference',
       options: await _orderOptions(reference),
     ),
   );
 
-  Future<ShopOrder> cancel(String reference) async => ShopOrder.fromJson(
+  Future<ShopOrder> cancel(String reference) async => orderFromJiva(
     await _post(
-      'shop/orders/$reference/cancel/',
+      'shop/orders/$reference/cancel',
       const {},
       options: await _orderOptions(reference),
     ),
   );
 
-  Future<Uint8List> receiptPdf(String reference) => _guard(() async {
-    final res = await _dio.get<List<int>>(
-      'shop/orders/$reference/receipt.pdf',
-      options: await _orderOptions(
-        reference,
-        Options(responseType: ResponseType.bytes),
-      ),
-    );
-    return Uint8List.fromList(res.data!);
-  });
+  /// Not in JIVA yet ([canDownloadPdf] is false, D-401).
+  Future<Uint8List> receiptPdf(String reference) async =>
+      throw const ShopRefused('not_available');
 }
 
 // ---------------------------------------------------------------------------

@@ -3,14 +3,16 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config.dart';
 import '../../core/launch.dart';
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
 import '../payments/payment_models.dart';
+import 'give_api.dart';
 import 'give_models.dart';
 
 /// The server's refusal of a giving request, by its code
-/// (`already_partner`, `paystack`, `cause_closed`, `bad_email`…).
+/// (`already_partner`, `cause_closed`, `bad_email`, `bad_amount`…).
 class GiveRefused implements Exception {
   const GiveRefused(this.code);
 
@@ -20,20 +22,27 @@ class GiveRefused implements Exception {
   String toString() => 'GiveRefused($code)';
 }
 
-/// JCFAdmin's `giving/…` endpoints (mobile_api/giving_api.py).
+/// The JIVA API's `giving/…` endpoints, read into the app's models by
+/// give_api.dart.
 class GiveRepository {
   GiveRepository(this._dio);
 
   final Dio _dio;
 
+  /// JIVA makes no receipt or summary PDFs yet (D-401): the receipt and
+  /// year screens offer only what works.
+  bool get canDownloadPdf => false;
+
+  /// Changing the card of a monthly partnership needs the provider's
+  /// subscriptions, not in JIVA yet (D-400).
+  bool get canChangeCard => false;
+
   Future<T> _guard<T>(Future<T> Function() call) async {
     try {
       return await call();
     } on DioException catch (e) {
-      final data = e.response?.data;
-      if (data is Map && data['code'] is String) {
-        throw GiveRefused(data['code'] as String);
-      }
+      final code = refusalCode(e.response?.data);
+      if (code != null) throw GiveRefused(code);
       rethrow;
     }
   }
@@ -62,148 +71,132 @@ class GiveRepository {
     return res.data ?? const {};
   });
 
-  Future<Uint8List> _bytes(String path) => _guard(() async {
-    final res = await _dio.get<List<int>>(
-      path,
-      options: Options(responseType: ResponseType.bytes),
-    );
-    return Uint8List.fromList(res.data!);
-  });
-
   // 18.1–18.4, 18.12
-  Future<GiveHome> home() async =>
-      GiveHome.fromJson(await _get('giving/home/'));
+  Future<GiveHome> home() async => giveHomeFromJiva(await _get('giving/home'));
 
-  Future<GiveCauses> causes({String category = ''}) async =>
-      GiveCauses.fromJson(
-        await _get('giving/causes/', {
-          if (category.isNotEmpty) 'category': category,
-        }),
-      );
-
-  Future<GiveCause> cause(String slug) async =>
-      GiveCause.fromJson(await _get('giving/causes/$slug/'));
-
-  Future<GivePlans> plans() async =>
-      GivePlans.fromJson(await _get('giving/plans/'));
-
-  // 18.5–18.10: a one-time gift through the shared checkout.
-  Future<PaymentCheckout> startGift(GiveDraft draft, PaymentChannel channel) =>
-      _checkout(
-        _send('POST', 'giving/give/', {
-          'amount': draft.amount!.toStringAsFixed(2),
-          'cause_id': ?draft.cause?.id,
-          'channel': channel.wire,
-          if (draft.email.isNotEmpty) 'email': draft.email,
-          if (draft.name.isNotEmpty) 'name': draft.name,
-          if (draft.phone.isNotEmpty) 'phone': draft.phone,
-          'is_anonymous': draft.anonymous,
-        }),
-      );
-
-  Future<(PaymentStatus, GiveOutcome)> giftStatus(String reference) async {
-    final json = await _get('giving/give/$reference/status/');
-    return (PaymentStatus.fromJson(json), GiveOutcome.fromJson(json));
-  }
-
-  // 18.13–18.16
-  Future<MonthlyGift?> monthly() async {
-    final json = await _get('giving/monthly/');
-    final m = json['monthly'];
-    return m is Map<String, dynamic> ? MonthlyGift.fromJson(m) : null;
-  }
-
-  Future<PaymentCheckout> startMonthly(GiveDraft draft) => _checkout(
-    _send('POST', 'giving/monthly/', {
-      'amount': draft.amount!.toStringAsFixed(2),
-      'day_of_month': draft.day,
-      'plan_id': ?draft.plan?.id,
-      'cause_id': ?draft.cause?.id,
+  Future<GiveCauses> causes({String category = ''}) async => causesFromJiva(
+    await _get('giving/causes', {
+      if (category.isNotEmpty) 'category': category,
     }),
   );
 
-  Future<(PaymentStatus, GiveOutcome)> monthlyStatus(String reference) async {
-    final json = await _get('giving/monthly/$reference/status/');
-    return (PaymentStatus.fromJson(json), GiveOutcome.fromJson(json));
+  Future<GiveCause> cause(String slug) async =>
+      causeFromJiva(await _get('giving/causes/$slug'));
+
+  Future<GivePlans> plans() async => plansFromJiva(await _get('giving/plans'));
+
+  // 18.5–18.10: a one-time gift through the shared checkout. The method
+  // is chosen on the provider's page.
+  Future<PaymentCheckout> startGift(
+    GiveDraft draft,
+    PaymentChannel channel,
+  ) async => checkoutFromJiva(
+    await _send('POST', 'giving/gifts', {
+      'amount_minor': toMinor(draft.amount!),
+      'return_url': paymentReturnUrl,
+      'cause_id': ?draft.cause?.id,
+      if (draft.email.isNotEmpty) 'email': draft.email,
+      if (draft.name.isNotEmpty) 'name': draft.name,
+      if (draft.phone.isNotEmpty) 'phone': draft.phone,
+      'is_anonymous': draft.anonymous,
+    }),
+  );
+
+  Future<(PaymentStatus, GiveOutcome)> giftStatus(String reference) async =>
+      giftStatusFromJiva(await _send('POST', 'giving/gifts/$reference/verify'));
+
+  // 18.13–18.16
+  Future<MonthlyGift?> monthly() async {
+    final m = (await _get('giving/monthly'))['monthly'];
+    return m is Map<String, dynamic> ? monthlyFromJiva(m) : null;
   }
 
+  Future<PaymentCheckout> startMonthly(GiveDraft draft) async =>
+      checkoutFromJiva(
+        await _send('POST', 'giving/monthly', {
+          'amount_minor': toMinor(draft.amount!),
+          'day_of_month': draft.day,
+          'return_url': paymentReturnUrl,
+          'plan_id': ?draft.plan?.id,
+          'cause_id': ?draft.cause?.id,
+        }),
+      );
+
+  Future<(PaymentStatus, GiveOutcome)> monthlyStatus(String reference) async =>
+      giftStatusFromJiva(
+        await _send('POST', 'giving/monthly/$reference/verify'),
+      );
+
   Future<MonthlyGift> _monthlyFrom(Future<Map<String, dynamic>> call) async =>
-      MonthlyGift.fromJson((await call)['monthly'] as Map<String, dynamic>);
+      monthlyFromJiva((await call)['monthly'] as Map<String, dynamic>);
 
   /// [causeId] null with [changeCause] = where it's needed most.
   Future<MonthlyGift> updateMonthly(
-    int id, {
+    String id, {
     double? amount,
     int? day,
     bool changeCause = false,
-    int? causeId,
+    String? causeId,
   }) => _monthlyFrom(
-    _send('PATCH', 'giving/monthly/$id/', {
-      if (amount != null) 'amount': amount.toStringAsFixed(2),
+    _send('PATCH', 'giving/monthly/$id', {
+      if (amount != null) 'amount_minor': toMinor(amount),
       'day_of_month': ?day,
       if (changeCause) 'cause_id': causeId,
     }),
   );
 
-  Future<MonthlyGift> pauseMonthly(int id, int months) => _monthlyFrom(
-    _send('POST', 'giving/monthly/$id/pause/', {'months': months}),
+  Future<MonthlyGift> pauseMonthly(String id, int months) => _monthlyFrom(
+    _send('POST', 'giving/monthly/$id/pause', {'months': months}),
   );
 
-  Future<MonthlyGift> resumeMonthly(int id) =>
-      _monthlyFrom(_send('POST', 'giving/monthly/$id/resume/'));
+  Future<MonthlyGift> resumeMonthly(String id) =>
+      _monthlyFrom(_send('POST', 'giving/monthly/$id/resume'));
 
-  Future<MonthlyGift> cancelMonthly(int id, {String reason = ''}) =>
+  /// [reason]: money_tight, giving_another_way, card_changed or other.
+  Future<MonthlyGift> cancelMonthly(String id, {String reason = ''}) =>
       _monthlyFrom(
-        _send('POST', 'giving/monthly/$id/cancel/', {
-          if (reason.isNotEmpty) 'reason': reason,
+        _send('POST', 'giving/monthly/$id/cancel', {
+          if (reason.isNotEmpty) 'reason': reason.toUpperCase(),
         }),
       );
 
-  Future<String> cardLink(int id) async =>
-      (await _get('giving/monthly/$id/card-link/'))['link'] as String;
+  /// Not in JIVA yet ([canChangeCard] is false, D-400).
+  Future<String> cardLink(String id) async =>
+      throw const GiveRefused('not_available');
 
   // 18.11, 18.17–18.20
-  Future<GivingSummary> summary({int? year}) async => GivingSummary.fromJson(
-    await _get('giving/mine/summary/', {'year': ?year}),
-  );
+  Future<GivingSummary> summary({int? year}) async =>
+      summaryFromJiva(await _get('giving/mine/summary', {'year': ?year}));
 
   Future<GivingHistory> history({int? year, String cause = ''}) async =>
-      GivingHistory.fromJson(
-        await _get('giving/mine/history/', {
+      historyFromJiva(
+        await _get('giving/mine/history', {
           'year': ?year,
           if (cause.isNotEmpty) 'cause': cause,
         }),
       );
 
-  Future<Gift> gift(int id) async =>
-      Gift.fromJson(await _get('giving/mine/gifts/$id/'));
+  Future<Gift> gift(String id) async =>
+      giftFromJiva(await _get('giving/mine/gifts/$id'));
 
   Future<Gift> receiptByReference(String reference) async =>
-      Gift.fromJson(await _get('giving/receipts/$reference/'));
+      giftFromJiva(await _get('giving/receipts/$reference'));
 
-  Future<Uint8List> giftReceiptPdf(int id) =>
-      _bytes('giving/mine/gifts/$id/receipt.pdf');
+  /// Not in JIVA yet ([canDownloadPdf] is false, D-401).
+  Future<Uint8List> giftReceiptPdf(String id) async =>
+      throw const GiveRefused('not_available');
 
-  Future<Uint8List> referenceReceiptPdf(String reference) =>
-      _bytes('giving/receipts/$reference/receipt.pdf');
+  Future<Uint8List> referenceReceiptPdf(String reference) async =>
+      throw const GiveRefused('not_available');
 
-  Future<Uint8List> summaryPdf(int year) =>
-      _bytes('giving/mine/summary/$year.pdf');
+  Future<Uint8List> summaryPdf(int year) async =>
+      throw const GiveRefused('not_available');
 
   /// Returns the address it went to (always the member's own).
   Future<String> emailSummary(int year) async =>
-      (await _send('POST', 'giving/mine/summary/$year/email/'))['email']
+      (await _send('POST', 'giving/mine/summary/$year/email'))['email']
           as String? ??
       '';
-
-  Future<PaymentCheckout> _checkout(Future<Map<String, dynamic>> call) async {
-    final json = await call;
-    return PaymentCheckout(
-      authorizationUrl: json['authorization_url'] as String,
-      reference: json['reference'] as String,
-      callbackUrl: json['callback_url'] as String? ?? '',
-    );
-  }
 }
 
 final giveRepositoryProvider = Provider<GiveRepository>(
@@ -253,7 +246,7 @@ final givingHistoryProvider = FutureProvider.autoDispose
           ref.watch(giveRepositoryProvider).history(year: q.$1, cause: q.$2),
     );
 
-final myGiftProvider = FutureProvider.autoDispose.family<Gift, int>(
+final myGiftProvider = FutureProvider.autoDispose.family<Gift, String>(
   (ref, id) => ref.watch(giveRepositoryProvider).gift(id),
 );
 
