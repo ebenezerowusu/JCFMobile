@@ -303,7 +303,7 @@ class FakeMusic extends MusicRepository {
 class FakeSaved extends SavedRepository {
   FakeSaved() : super(Dio());
 
-  final calls = <(String, int, bool)>[];
+  final calls = <(String, String, bool)>[];
 
   @override
   Future<SavedPage> list() async => SavedPage.fromJson({
@@ -354,7 +354,7 @@ class FakeSaved extends SavedRepository {
   @override
   Future<bool> setSaved(
     String kind,
-    int objectId, {
+    String objectId, {
     required bool saved,
   }) async {
     calls.add((kind, objectId, saved));
@@ -876,14 +876,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('saved-remove-teaching:8')));
       await tester.pumpAndSettle();
-      expect(h.saved.calls, [('teaching', 8, false)]);
+      expect(h.saved.calls, [('teaching', '8', false)]);
       expect(find.text('A More Conscious Tomorrow'), findsNothing);
       expect(find.text('All 2'), findsOneWidget);
       expect(find.text('Removed from saved'), findsOneWidget);
 
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
-      expect(h.saved.calls.last, ('teaching', 8, true));
+      expect(h.saved.calls.last, ('teaching', '8', true));
       expect(find.text('A More Conscious Tomorrow'), findsOneWidget);
       expect(find.text('All 3'), findsOneWidget);
     });
