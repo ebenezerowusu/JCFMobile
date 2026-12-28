@@ -295,7 +295,10 @@ void main() {
           'type': 'event_reminder',
           'event_id': '0190a000-0000-7000-8000-000000000005',
         }: '/activities/0190a000-0000-7000-8000-000000000005',
-        {'type': 'centre_update', 'centre_id': 2}: '/centres/2',
+        {
+          'type': 'centre_update',
+          'centre_id': '0190a000-0000-7000-8000-000000000006',
+        }: '/centres/0190a000-0000-7000-8000-000000000006',
         {'type': 'level_open', 'module_id': 9, 'level': 2}:
             '/practice/journey/levels/9',
         {'type': 'certificate_issued', 'code': 'JCF-C-2026-0007'}:

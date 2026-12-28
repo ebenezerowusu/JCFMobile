@@ -38,16 +38,8 @@ class CentreRepository {
     );
   }
 
-  /// One centre by JIVA id or slug (`GET centres/<id>`). A number is an
-  /// old-API centre, linked from a feature that has not moved yet.
+  /// One centre by JIVA id or slug (`GET centres/<id>`).
   Future<Centre> centre(String id, {LatLng? origin}) async {
-    if (isLegacyCentreId(id)) {
-      final res = await _dio.get<Map<String, dynamic>>(
-        'centres/$id/',
-        queryParameters: _near(origin),
-      );
-      return Centre.fromJson(res.data!);
-    }
     final res = await _dio.get<Map<String, dynamic>>(
       'centres/$id',
       queryParameters: _near(origin),

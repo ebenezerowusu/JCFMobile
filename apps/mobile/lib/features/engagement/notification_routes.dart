@@ -109,11 +109,6 @@ String? _match(Object? value, RegExp pattern, {int max = 120}) =>
 String? routeForNotificationData(Map<String, dynamic>? data) {
   if (data == null) return null;
   final type = data['type'];
-  String? withId(String key, String Function(int) build) {
-    final id = _id(data[key]);
-    return id == null ? null : build(id);
-  }
-
   String? withJivaId(String key, String Function(String) build) {
     final id = data[key];
     return isJivaId(id) ? build(id as String) : null;
@@ -130,10 +125,9 @@ String? routeForNotificationData(Map<String, dynamic>? data) {
     case 'event_reminder':
       return withJivaId('event_id', (id) => '/activities/$id');
     case 'centre_update':
-      return withJivaId('centre_id', (id) => '/centres/$id') ??
-          withId('centre_id', (id) => '/centres/$id');
+      return withJivaId('centre_id', (id) => '/centres/$id');
     case 'level_open':
-      return withId('module_id', (id) => '/practice/journey/levels/$id');
+      return withKey('module_id', (id) => '/practice/journey/levels/$id');
     case 'certificate_issued':
       final code = _match(data['code'], _certificate, max: 24);
       return code == null ? null : '/practice/certificates/$code';
@@ -152,7 +146,7 @@ String? routeForNotificationData(Map<String, dynamic>? data) {
     case 'guidance':
       return withKey('id', (id) => '/guidance/$id');
     case 'session_question':
-      return withId('id', (id) => '/sessions/questions/$id');
+      return withKey('id', (id) => '/sessions/questions/$id');
     case 'group':
       return withKey('group_id', (id) => '/groups/$id');
     case 'volunteer_shift':
@@ -162,9 +156,9 @@ String? routeForNotificationData(Map<String, dynamic>? data) {
     case 'testimony':
       return withKey('id', (id) => '/testimonies/mine/$id');
     case 'donation_receipt':
-      return withId('donation_id', (id) => '/give/mine/gifts/$id/receipt');
+      return withKey('donation_id', (id) => '/give/mine/gifts/$id/receipt');
     case 'monthly_gift_charged':
-      return withId('donation_id', (id) => '/give/mine/gifts/$id');
+      return withKey('donation_id', (id) => '/give/mine/gifts/$id');
     case 'monthly_gift_failed':
       return '/give/monthly/manage';
     case 'order_paid' ||
@@ -183,7 +177,7 @@ String? routeForNotificationData(Map<String, dynamic>? data) {
     case 'data_export_ready' || 'account_deletion_update':
       return '/settings/privacy';
     case 'problem_report_reply':
-      return withId('report_id', (_) => '/settings/help/reports');
+      return withKey('report_id', (_) => '/settings/help/reports');
     default:
       // 'message', and every unknown type: no screen to open.
       return null;

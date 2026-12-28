@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/providers.dart';
-import '../centres/centre_api.dart';
 import 'activity_models.dart';
 import 'event_api.dart';
 
@@ -84,17 +83,10 @@ class ActivitiesRepository {
     return activityFromEvent(res.data ?? const {});
   }
 
-  /// A centre's page of events (design 8.6). An old-API id (a number)
-  /// still goes to `centres/<id>/events/`; a JIVA centre is read by id or
-  /// slug, then its events by slug. JIVA has no weekly gatherings in
+  /// A centre's page of events (design 8.6): the JIVA centre is read by
+  /// id or slug, then its events by slug. JIVA has no weekly gatherings in
   /// events: the centre's sittings show on its own page (D-348).
   Future<CentreEvents> centreEvents(String centreId) async {
-    if (isLegacyCentreId(centreId)) {
-      final res = await _dio.get<Map<String, dynamic>>(
-        'centres/$centreId/events/',
-      );
-      return CentreEvents.fromJson(res.data ?? const {});
-    }
     final centre =
         (await _dio.get<Map<String, dynamic>>('centres/$centreId')).data ??
         const {};

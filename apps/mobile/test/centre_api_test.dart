@@ -78,12 +78,6 @@ Map<String, dynamic> _centre({
 void main() {
   final now = DateTime(2026, 12, 27, 10);
 
-  test('numbers are old-API ids; UUIDs and slugs are JIVA', () {
-    expect(isLegacyCentreId('12'), isTrue);
-    expect(isLegacyCentreId(_id), isFalse);
-    expect(isLegacyCentreId('accra'), isFalse);
-  });
-
   test('a JIVA centre reads into the app centre', () {
     final c = centreFromJiva(_centre(), now: now);
     expect(c.id, _id);

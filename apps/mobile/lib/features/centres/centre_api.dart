@@ -7,18 +7,13 @@
 
 import 'centre_models.dart';
 
-/// Old-API centre ids are numbers; JIVA's are UUIDs (or a slug in a link).
-/// A number goes to the old API until the feature that sent it moves.
-bool isLegacyCentreId(String id) => int.tryParse(id) != null;
-
 /// One JIVA centre as the app's [Centre]. [now] decides which sitting is
 /// on now.
 Centre centreFromJiva(Map<String, dynamic> json, {DateTime? now}) {
   final at = now ?? DateTime.now();
   final leader = json['leader'] as Map<String, dynamic>?;
   final times = [
-    for (final (i, row) in (json['service_times'] as List? ?? const [])
-        .indexed)
+    for (final (i, row) in (json['service_times'] as List? ?? const []).indexed)
       _serviceTime(row as Map<String, dynamic>, i + 1, at),
   ];
   final upcoming = [...times]
@@ -78,7 +73,8 @@ CentreList centreListFromJiva(
   DateTime? now,
 }) {
   final centres = [
-    for (final row in rows) centreFromJiva(row as Map<String, dynamic>, now: now),
+    for (final row in rows)
+      centreFromJiva(row as Map<String, dynamic>, now: now),
   ];
   final cities = <(String, String), int>{};
   for (final c in centres) {
@@ -87,9 +83,10 @@ CentreList centreListFromJiva(
   }
   return CentreList(
     centres: centres,
-    countries: ({for (final c in centres) if (c.country.isNotEmpty) c.country}
-        .toList()
-      ..sort()),
+    countries: ({
+      for (final c in centres)
+        if (c.country.isNotEmpty) c.country,
+    }.toList()..sort()),
     cities: [
       for (final e in cities.entries) CityCount(e.key.$1, e.key.$2, e.value),
     ]..sort((a, b) => b.count.compareTo(a.count)),
