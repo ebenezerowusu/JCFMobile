@@ -89,26 +89,16 @@ class FakeLearning extends LearningRepository {
   FakeLearning({this.historyRows = const []}) : super(Dio());
 
   final List<Map<String, dynamic>> historyRows;
-  final List<(int, int, int?)> reports = [];
-  final List<int> hidden = [];
+  final List<String> hidden = [];
   int clears = 0;
-
-  @override
-  Future<LessonSummary?> reportProgress(
-    int lessonId, {
-    required int percent,
-    int? positionSeconds,
-  }) async {
-    reports.add((lessonId, percent, positionSeconds));
-    return null;
-  }
 
   @override
   Future<HistoryPage> history({int offset = 0, int limit = 50}) async =>
       HistoryPage.fromJson({'results': historyRows});
 
   @override
-  Future<void> hideFromHistory(int lessonId) async => hidden.add(lessonId);
+  Future<void> hideFromHistory(String id, {bool courseLesson = false}) async =>
+      hidden.add(id);
 
   @override
   Future<void> clearHistory() async => clears++;
@@ -121,10 +111,17 @@ class FakeLessons extends LessonsRepository {
 
   @override
   Future<TeachingDetail> detail(String slug) async =>
-      TeachingDetail.fromJson(details[slug]!);
+      jivaDetail(details[slug]!);
+
+  /// Teaching progress reported: (item id, position, completed).
+  final itemReports = <(String, int, bool)>[];
 
   @override
-  Future<void> markCompleted(String itemId, {int? durationSeconds}) async {}
+  Future<void> reportItemProgress(
+    String itemId, {
+    required int positionSeconds,
+    bool completed = false,
+  }) async => itemReports.add((itemId, positionSeconds, completed));
 
   /// (course, lesson) asked for, and lesson progress reported.
   final courseLessons = <(String, String)>[];
@@ -205,6 +202,11 @@ Map<String, dynamic> _series({int current = 3}) => {
       },
   ],
 };
+
+/// A teaching page as the JIVA API gives it: with its item id, where
+/// progress goes.
+TeachingDetail jivaDetail(Map<String, dynamic> json) =>
+    TeachingDetail.fromJson(json).copyWith(itemId: 'item-${json['id']}');
 
 Map<String, dynamic> detailJson({
   int id = 1,
@@ -467,9 +469,7 @@ void main() {
       await tester.pumpWidget(
         h.build(router: _router(const VideoPlayerScreen())),
       );
-      await h.controller.openDetail(
-        TeachingDetail.fromJson(detailJson(captions: '')),
-      );
+      await h.controller.openDetail(jivaDetail(detailJson(captions: '')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('captions-button')), findsNothing);
       await unmount(tester);
@@ -483,22 +483,22 @@ void main() {
       await tester.pumpWidget(
         h.build(router: _router(const VideoPlayerScreen())),
       );
-      await h.controller.openDetail(TeachingDetail.fromJson(detailJson()));
+      await h.controller.openDetail(jivaDetail(detailJson()));
       await tester.pumpAndSettle();
 
       h.engine.advance(const Duration(seconds: 600));
       await tester.pump(progressInterval);
-      expect(h.learning.reports.last, (1, 42, 600));
+      expect(h.lessons.itemReports.last, ('item-1', 600, false));
 
       h.engine.advance(const Duration(seconds: 720));
       await tester.tap(find.bySemanticsLabel('Pause'));
       await tester.pump();
       expect(h.state.playing, isFalse);
-      expect(h.learning.reports.last, (1, 50, 720));
+      expect(h.lessons.itemReports.last, ('item-1', 720, false));
 
       h.engine.finish();
       await tester.pump();
-      expect(h.learning.reports.last, (1, 100, 1440));
+      expect(h.lessons.itemReports.last, ('item-1', 1440, true));
       await unmount(tester);
     });
 
@@ -508,12 +508,12 @@ void main() {
       await tester.pumpWidget(
         h.build(router: _router(const VideoPlayerScreen()), member: null),
       );
-      await h.controller.openDetail(TeachingDetail.fromJson(detailJson()));
+      await h.controller.openDetail(jivaDetail(detailJson()));
       await tester.pumpAndSettle();
       h.engine.advance(const Duration(seconds: 600));
       await tester.tap(find.bySemanticsLabel('Pause'));
       await tester.pump();
-      expect(h.learning.reports, isEmpty);
+      expect(h.lessons.itemReports, isEmpty);
       expect(find.text('Saves your place · Completes at 90%'), findsNothing);
       await unmount(tester);
     });
@@ -700,7 +700,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('reader-mark-read')));
       await tester.pumpAndSettle();
-      expect(h.learning.reports.last, (7, 100, null));
+      expect(h.lessons.itemReports.last, ('item-7', 0, true));
       expect(find.text('Marked as read'), findsWidgets);
       await unmount(tester);
     });
@@ -735,7 +735,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('reader-mark-read')));
       await tester.pumpAndSettle();
       expect(h.lessons.lessonReports, [('lesson-uuid', 0, true)]);
-      expect(h.learning.reports, isEmpty);
+      expect(h.lessons.itemReports, isEmpty);
       expect(find.text('Marked as read'), findsWidgets);
       await unmount(tester);
     });
@@ -898,7 +898,7 @@ void main() {
 
       await tester.tap(find.byTooltip('Remove from Continue'));
       await tester.pumpAndSettle();
-      expect(h.learning.hidden, [9]);
+      expect(h.learning.hidden, ['9']);
       expect(find.text('Nothing in progress'), findsOneWidget);
     });
 
@@ -1000,7 +1000,7 @@ void main() {
         find.byTooltip('Remove The Witnessing Mind from history'),
       );
       await tester.pumpAndSettle();
-      expect(h.learning.hidden, [1]);
+      expect(h.learning.hidden, ['1']);
       expect(find.text('The Witnessing Mind'), findsNothing);
       expect(find.text('Removed from history'), findsOneWidget);
 
@@ -1060,9 +1060,8 @@ void main() {
     final screens = <String, (Widget, Future<void> Function(Harness))>{
       'video player': (
         const VideoPlayerScreen(),
-        (h) => h.controller.openDetail(
-          TeachingDetail.fromJson(detailJson(series: _series())),
-        ),
+        (h) =>
+            h.controller.openDetail(jivaDetail(detailJson(series: _series()))),
       ),
       'audio player': (
         const AudioPlayerScreen(),
@@ -1179,7 +1178,7 @@ void main() {
           textScale: 1.6,
         ),
       );
-      await h.controller.openDetail(TeachingDetail.fromJson(detailJson()));
+      await h.controller.openDetail(jivaDetail(detailJson()));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await unmount(tester);

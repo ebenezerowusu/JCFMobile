@@ -26,7 +26,7 @@ class WakeAlarmScreen extends ConsumerStatefulWidget {
   const WakeAlarmScreen({super.key, this.trackId, this.now});
 
   /// A chant to start with ("Use as wake-up chant").
-  final int? trackId;
+  final String? trackId;
 
   /// Injectable for tests.
   final DateTime? now;
@@ -134,11 +134,11 @@ class _WakeAlarmScreenState extends ConsumerState<WakeAlarmScreen> {
                 for (final r in chants)
                   Semantics(
                     button: true,
-                    selected: r.objectId == _draft?.trackId,
+                    selected: r.trackId == _draft?.trackId,
                     label: r.title,
                     excludeSemantics: true,
                     child: InkWell(
-                      key: ValueKey('alarm-chant-${r.objectId}'),
+                      key: ValueKey('alarm-chant-${r.trackId}'),
                       onTap: () => Navigator.of(sheetContext).pop(r),
                       borderRadius: BorderRadius.circular(JcfRadii.sm),
                       child: Padding(
@@ -162,7 +162,7 @@ class _WakeAlarmScreenState extends ConsumerState<WakeAlarmScreen> {
                                 ],
                               ),
                             ),
-                            if (r.objectId == _draft?.trackId)
+                            if (r.trackId == _draft?.trackId)
                               const Icon(
                                 Icons.check_rounded,
                                 color: JcfColors.blue600,
@@ -180,14 +180,14 @@ class _WakeAlarmScreenState extends ConsumerState<WakeAlarmScreen> {
     if (picked == null) return;
     _update(
       (a) => a.copyWith(
-        trackId: picked.objectId,
+        trackId: picked.trackId,
         trackTitle: picked.title,
         trackCoverUrl: picked.imageUrl,
       ),
     );
   }
 
-  Future<void> _downloadChant(int trackId) async {
+  Future<void> _downloadChant(String trackId) async {
     setState(() => _downloading = true);
     try {
       final Track track = await ref.read(trackDetailProvider(trackId).future);

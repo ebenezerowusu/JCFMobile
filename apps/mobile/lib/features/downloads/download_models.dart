@@ -130,6 +130,10 @@ class DownloadRecord {
   /// teaching | track
   final String kind;
   final int objectId;
+
+  /// A track's JIVA id (a UUID), from its key (`track:<id>`); empty for a
+  /// teaching. Tracks keep [objectId] 0.
+  String get trackId => key.startsWith('track:') ? key.substring(6) : '';
   final String title;
 
   /// The author or the credit.

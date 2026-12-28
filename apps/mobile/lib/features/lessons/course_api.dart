@@ -128,7 +128,7 @@ CourseLesson courseLessonFromRow(
     isNext: isNext,
     lockedReason: locked ? 'tier' : '',
     lesson: LessonSummary(
-      lessonId: index,
+      lessonId: '$index',
       title: row['title'] as String? ?? '',
       type: lessonTypeFrom(kind),
       kind: kind,
@@ -148,7 +148,7 @@ CourseLesson courseLessonFromRow(
         downloadable: false,
         state: DownloadState.notDownloaded,
       ),
-      destination: LearningDestination(type: kind, id: index, slug: slug),
+      destination: LearningDestination(type: kind, id: '$index', slug: slug),
       imageUrl: row['thumbnail'] as String? ?? '',
       durationSeconds: duration,
       positionSeconds: position,

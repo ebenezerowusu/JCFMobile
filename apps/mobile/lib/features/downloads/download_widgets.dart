@@ -91,7 +91,7 @@ String progressLabel(BuildContext context, DownloadRecord record) {
 PlayableItem playableFor(DownloadRecord record) => PlayableItem(
   id: record.key,
   teachingId: record.isTrack ? null : record.objectId,
-  trackId: record.isTrack ? record.objectId : null,
+  trackId: record.isTrack ? record.trackId : null,
   trackKind: record.trackKind,
   slug: record.slug.isEmpty ? null : record.slug,
   title: record.title,

@@ -236,9 +236,8 @@ GoRouter createRouter() {
       // A centre's events (design 8.6, 14.10).
       GoRoute(
         path: '/centres/:id/events',
-        builder: (_, state) => CentreEventsScreen(
-          centreId: state.pathParameters['id']!,
-        ),
+        builder: (_, state) =>
+            CentreEventsScreen(centreId: state.pathParameters['id']!),
       ),
       // Observances & special days (design 8.7).
       GoRoute(
@@ -337,9 +336,8 @@ GoRouter createRouter() {
       // navigation. `?track=` comes from "Use as wake-up chant".
       GoRoute(
         path: '/alarm',
-        builder: (_, state) => WakeAlarmScreen(
-          trackId: int.tryParse(state.uri.queryParameters['track'] ?? ''),
-        ),
+        builder: (_, state) =>
+            WakeAlarmScreen(trackId: state.uri.queryParameters['track']),
       ),
       GoRoute(
         path: '/read/:slug',
@@ -429,9 +427,7 @@ GoRouter createRouter() {
                       GoRoute(
                         path: ':id',
                         builder: (_, state) => PlaylistDetailScreen(
-                          id:
-                              int.tryParse(state.pathParameters['id'] ?? '') ??
-                              0,
+                          id: state.pathParameters['id'] ?? '',
                         ),
                       ),
                     ],

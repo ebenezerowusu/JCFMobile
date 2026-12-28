@@ -458,7 +458,7 @@ Future<bool> deletePlaylist(
 class PlaylistDetailScreen extends ConsumerStatefulWidget {
   const PlaylistDetailScreen({super.key, required this.id});
 
-  final int id;
+  final String id;
 
   @override
   ConsumerState<PlaylistDetailScreen> createState() =>
@@ -555,8 +555,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     setState(() => _saved = next);
     try {
       final saved = await ref
-          .read(savedRepositoryProvider)
-          .setSaved('playlist', playlist.id, saved: next);
+          .read(musicRepositoryProvider)
+          .setPlaylistSaved(playlist.id, saved: next);
       if (!mounted) return;
       setState(() => _saved = saved);
       ref.invalidate(savedListProvider);

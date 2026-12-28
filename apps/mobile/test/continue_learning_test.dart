@@ -220,15 +220,10 @@ class FakeLearningRepository implements LearningRepository {
       const HistoryPage(results: []);
 
   @override
-  Future<void> hideFromHistory(int lessonId) async {}
+  Future<void> hideFromHistory(String id, {bool courseLesson = false}) async {}
 
   @override
   Future<void> clearHistory() async {}
-
-  @override
-  Future<LessonSummary?> reportProgress(int lessonId,
-          {required int percent, int? positionSeconds}) async =>
-      null;
 
   @override
   Future<CachedLearningPayload?> cached() async => cached_;
@@ -823,7 +818,7 @@ void main() {
       await settle(tester);
 
       final lessons = container.read(learningHubProvider).upNextLessons;
-      expect(lessons.map((l) => l.lessonId).toList(), [1, 2]);
+      expect(lessons.map((l) => l.lessonId).toList(), ['1', '2']);
     });
 
     testWidgets('a filter change drops the cursor', (tester) async {

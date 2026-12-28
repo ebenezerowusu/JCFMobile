@@ -140,13 +140,14 @@ Map<String, dynamic> playlistJson(
 class FakeMusic extends MusicRepository {
   FakeMusic() : super(Dio());
 
-  final played = <int>[];
+  final played = <String>[];
   final created = <String>[];
-  final renamed = <(int, String)>[];
-  final deleted = <int>[];
-  final added = <(int, String, int)>[];
-  final removed = <(int, int)>[];
-  final reorders = <(int, List<int>)>[];
+  final renamed = <(String, String)>[];
+  final deleted = <String>[];
+  final added = <(String, String, String)>[];
+  final removed = <(String, String)>[];
+  final reorders = <(String, List<String>)>[];
+  final savedCalls = <(String, String, bool)>[];
   final queries = <TrackQuery>[];
 
   late final Map<int, Map<String, dynamic>> playlists = {
@@ -192,15 +193,27 @@ class FakeMusic extends MusicRepository {
   }
 
   @override
-  Future<Track> track(int id) async {
+  Future<Track> track(String id) async {
     for (final r in _tracks.values.expand((r) => r)) {
-      if (r['id'] == id) return Track.fromJson(r);
+      if ('${r['id']}' == id) return Track.fromJson(r);
     }
-    return Track.fromJson(trackJson(id, 'Track $id'));
+    return Track.fromJson(trackJson(int.parse(id), 'Track $id'));
   }
 
   @override
-  Future<void> markPlayed(int id) async => played.add(id);
+  Future<void> markPlayed(String id) async => played.add(id);
+
+  @override
+  Future<bool> setTrackSaved(String id, {required bool saved}) async {
+    savedCalls.add(('track', id, saved));
+    return saved;
+  }
+
+  @override
+  Future<bool> setPlaylistSaved(String id, {required bool saved}) async {
+    savedCalls.add(('playlist', id, saved));
+    return saved;
+  }
 
   @override
   Future<List<Playlist>> curated() async => [
@@ -215,7 +228,8 @@ class FakeMusic extends MusicRepository {
   ];
 
   @override
-  Future<Playlist> playlist(int id) async => Playlist.fromJson(playlists[id]!);
+  Future<Playlist> playlist(String id) async =>
+      Playlist.fromJson(playlists[int.parse(id)]!);
 
   @override
   Future<Playlist> create(String title) async {
@@ -226,60 +240,63 @@ class FakeMusic extends MusicRepository {
   }
 
   @override
-  Future<Playlist> rename(int id, String title) async {
+  Future<Playlist> rename(String id, String title) async {
     renamed.add((id, title));
-    playlists[id] = {...playlists[id]!, 'title': title};
-    return Playlist.fromJson(playlists[id]!);
+    final key = int.parse(id);
+    playlists[key] = {...playlists[key]!, 'title': title};
+    return Playlist.fromJson(playlists[key]!);
   }
 
   @override
-  Future<void> delete(int id) async {
+  Future<void> delete(String id) async {
     deleted.add(id);
-    playlists.remove(id);
+    playlists.remove(int.parse(id));
   }
 
   @override
   Future<bool> addItem(
-    int playlistId, {
+    String playlistId, {
     required String kind,
-    required int objectId,
+    required String objectId,
   }) async {
     added.add((playlistId, kind, objectId));
     return true;
   }
 
   @override
-  Future<Playlist> removeItem(int playlistId, int itemId) async {
+  Future<Playlist> removeItem(String playlistId, String itemId) async {
     removed.add((playlistId, itemId));
-    final json = playlists[playlistId]!;
+    final key = int.parse(playlistId);
+    final json = playlists[key]!;
     final items = [
       for (final i in json['items'] as List)
-        if ((i as Map)['id'] != itemId) i as Map<String, dynamic>,
+        if ('${(i as Map)['id']}' != itemId) i as Map<String, dynamic>,
     ];
-    playlists[playlistId] = playlistJson(
-      playlistId,
+    playlists[key] = playlistJson(
+      key,
       json['title'] as String,
       mine: true,
       items: items,
     );
-    return Playlist.fromJson(playlists[playlistId]!);
+    return Playlist.fromJson(playlists[key]!);
   }
 
   @override
-  Future<Playlist> reorder(int playlistId, List<int> itemIds) async {
+  Future<Playlist> reorder(String playlistId, List<String> itemIds) async {
     reorders.add((playlistId, itemIds));
-    final json = playlists[playlistId]!;
+    final key = int.parse(playlistId);
+    final json = playlists[key]!;
     final byId = {
       for (final i in json['items'] as List)
-        (i as Map)['id'] as int: i as Map<String, dynamic>,
+        '${(i as Map)['id']}': i as Map<String, dynamic>,
     };
-    playlists[playlistId] = playlistJson(
-      playlistId,
+    playlists[key] = playlistJson(
+      key,
       json['title'] as String,
       mine: true,
       items: [for (final id in itemIds) byId[id]!],
     );
-    return Playlist.fromJson(playlists[playlistId]!);
+    return Playlist.fromJson(playlists[key]!);
   }
 }
 
@@ -392,7 +409,7 @@ class Harness {
         GoRoute(
           path: '/lessons/playlists/:id',
           builder: (_, state) =>
-              PlaylistDetailScreen(id: int.parse(state.pathParameters['id']!)),
+              PlaylistDetailScreen(id: state.pathParameters['id']!),
         ),
         for (final path in [
           '/login',
@@ -500,9 +517,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('track-2')));
       await tester.pumpAndSettle();
       expect(find.byType(ChantPlayerScreen), findsOneWidget);
-      expect(h.engine.loaded?.trackId, 2);
-      expect(h.state.tracks.map((t) => t.trackId), [1, 2]);
-      expect(h.music.played, [2]);
+      expect(h.engine.loaded?.trackId, '2');
+      expect(h.state.tracks.map((t) => t.trackId), ['1', '2']);
+      expect(h.music.played, ['2']);
       expect(find.text('Awakening Chant'), findsOneWidget);
     });
 
@@ -514,7 +531,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('music-featured-play')));
       await tester.pumpAndSettle();
       expect(find.byType(ChantPlayerScreen), findsOneWidget);
-      expect(h.state.tracks.map((t) => t.trackId), [1, 2, 4]);
+      expect(h.state.tracks.map((t) => t.trackId), ['1', '2', '4']);
     });
   });
 
@@ -550,7 +567,7 @@ void main() {
 
       h.engine.finish();
       await tester.pumpAndSettle();
-      expect(h.state.item?.trackId, 1);
+      expect(h.state.item?.trackId, '1');
       expect(find.text('Repeat 2 of 3'), findsOneWidget);
       expect(h.engines, hasLength(1));
 
@@ -560,7 +577,7 @@ void main() {
 
       h.engine.finish();
       await tester.pumpAndSettle();
-      expect(h.state.item?.trackId, 2);
+      expect(h.state.item?.trackId, '2');
       expect(h.state.repeatPass, 1);
       expect(find.text('Repeat 1 of 3'), findsOneWidget);
     });
@@ -574,7 +591,7 @@ void main() {
         h.engine.finish();
         await tester.pumpAndSettle();
       }
-      expect(h.state.item?.trackId, 1);
+      expect(h.state.item?.trackId, '1');
       expect(find.text('Repeat 5 · until you stop'), findsOneWidget);
     });
 
@@ -604,7 +621,7 @@ void main() {
       expect(find.byKey(const ValueKey('add-to-playlist-sheet')), findsOne);
       await tester.tap(find.byKey(const ValueKey('add-to-playlist-9')));
       await tester.pumpAndSettle();
-      expect(h.music.added, [(9, 'track', 1)]);
+      expect(h.music.added, [('9', 'track', '1')]);
       expect(find.text('Added to Before sleep'), findsOneWidget);
     });
 
@@ -613,7 +630,7 @@ void main() {
       final h = await openPlayer(tester);
       await tester.tap(find.byKey(const ValueKey('chant-save')));
       await tester.pumpAndSettle();
-      expect(h.saved.calls, [('track', 1, true)]);
+      expect(h.music.savedCalls, [('track', '1', true)]);
       expect(find.text('Saved to your library'), findsOneWidget);
     });
 
@@ -639,7 +656,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('chant-save')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('music-sign-in-sheet')), findsOne);
-      expect(h.saved.calls, isEmpty);
+      expect(h.music.savedCalls, isEmpty);
     });
   });
 
@@ -698,7 +715,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('playlist-name-save')));
       await tester.pumpAndSettle();
-      expect(h.music.renamed, [(9, 'Night')]);
+      expect(h.music.renamed, [('9', 'Night')]);
       expect(find.text('Night'), findsOneWidget);
 
       // Delete asks first; cancelling keeps it.
@@ -717,7 +734,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('playlist-delete-confirm')));
       await tester.pumpAndSettle();
-      expect(h.music.deleted, [9]);
+      expect(h.music.deleted, ['9']);
       expect(find.text('Night'), findsNothing);
       expect(find.text('Playlist deleted'), findsOneWidget);
     });
@@ -740,7 +757,7 @@ void main() {
     testWidgets('count, length, size, and Play in order', (tester) async {
       phone(tester);
       final h = Harness();
-      await tester.pumpWidget(h.build(const PlaylistDetailScreen(id: 5)));
+      await tester.pumpWidget(h.build(const PlaylistDetailScreen(id: '5')));
       await tester.pumpAndSettle();
       expect(find.text('Morning Chants'), findsOneWidget);
       expect(find.text('3 chants · 15 min · Curated by JCF'), findsOneWidget);
@@ -753,8 +770,8 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('playlist-play')));
       await tester.pumpAndSettle();
-      expect(h.state.tracks.map((t) => t.trackId), [1, 2, 4]);
-      expect(h.state.item?.trackId, 1);
+      expect(h.state.tracks.map((t) => t.trackId), ['1', '2', '4']);
+      expect(h.state.item?.trackId, '1');
     });
 
     testWidgets('Shuffle plays every entry in a shuffled order', (
@@ -763,12 +780,12 @@ void main() {
       phone(tester);
       final h = Harness();
       await tester.pumpWidget(
-        h.build(const PlaylistDetailScreen(id: 5), seed: 3),
+        h.build(const PlaylistDetailScreen(id: '5'), seed: 3),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('playlist-shuffle')));
       await tester.pumpAndSettle();
-      final expected = [1, 2, 4]..shuffle(Random(3));
+      final expected = ['1', '2', '4']..shuffle(Random(3));
       expect(h.state.tracks.map((t) => t.trackId).toList(), expected);
       expect(h.state.item?.trackId, expected.first);
     });
@@ -776,7 +793,7 @@ void main() {
     testWidgets('own playlist: move down and remove', (tester) async {
       phone(tester);
       final h = Harness();
-      await tester.pumpWidget(h.build(const PlaylistDetailScreen(id: 9)));
+      await tester.pumpWidget(h.build(const PlaylistDetailScreen(id: '9')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Your playlist'), findsOneWidget);
       // A JCF playlist's save button is not on your own.
@@ -788,8 +805,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('entry-down')));
       await tester.pumpAndSettle();
       expect(h.music.reorders, hasLength(1));
-      expect(h.music.reorders.single.$1, 9);
-      expect(h.music.reorders.single.$2, [12, 11, 13]);
+      expect(h.music.reorders.single.$1, '9');
+      expect(h.music.reorders.single.$2, ['12', '11', '13']);
       final first = tester.getTopLeft(find.text('Awakening Chant')).dy;
       final second = tester.getTopLeft(find.text('Evening Peace')).dy;
       expect(first, lessThan(second));
@@ -798,14 +815,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('entry-remove')));
       await tester.pumpAndSettle();
-      expect(h.music.removed, [(9, 13)]);
+      expect(h.music.removed, [('9', '13')]);
       expect(find.text('Breath of Light'), findsNothing);
       expect(find.text('Removed from Before sleep'), findsOneWidget);
 
       // Playing follows the new order.
       await tester.tap(find.byKey(const ValueKey('playlist-play')));
       await tester.pumpAndSettle();
-      expect(h.state.tracks.map((t) => t.trackId), [2, 1]);
+      expect(h.state.tracks.map((t) => t.trackId), ['2', '1']);
     });
 
     testWidgets('a JCF playlist has no reorder, but add-to-playlist', (
@@ -813,14 +830,14 @@ void main() {
     ) async {
       phone(tester);
       final h = Harness();
-      await tester.pumpWidget(h.build(const PlaylistDetailScreen(id: 5)));
+      await tester.pumpWidget(h.build(const PlaylistDetailScreen(id: '5')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('entry-menu-11')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('entry-add-12')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('add-to-playlist-9')));
       await tester.pumpAndSettle();
-      expect(h.music.added, [(9, 'track', 2)]);
+      expect(h.music.added, [('9', 'track', '2')]);
     });
   });
 
@@ -927,7 +944,7 @@ void main() {
     });
 
     testWidgets('playlist detail', (tester) async {
-      await check(tester, const PlaylistDetailScreen(id: 9));
+      await check(tester, const PlaylistDetailScreen(id: '9'));
     });
 
     testWidgets('saved', (tester) async {

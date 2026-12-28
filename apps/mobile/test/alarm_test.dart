@@ -32,14 +32,14 @@ void main() {
         hour: 6,
         minute: 15,
         days: {6, 7},
-        trackId: 4,
+        trackId: '4',
         trackTitle: 'Awakening Chant',
         riseGently: false,
         snooze: true,
       );
       final back = WakeAlarm.fromJson(alarm.toJson());
       expect(back.days, {6, 7});
-      expect(back.trackId, 4);
+      expect(back.trackId, '4');
       expect(back.riseGently, isFalse);
       expect(back.snooze, isTrue);
     });
@@ -51,7 +51,7 @@ void main() {
       final c = await h.containerFor();
       final result = await c
           .read(alarmControllerProvider.notifier)
-          .save(const WakeAlarm(trackId: 1, trackTitle: 'Awakening Chant'));
+          .save(const WakeAlarm(trackId: '1', trackTitle: 'Awakening Chant'));
       expect(result, AlarmSaveResult.chantNotDownloaded);
       expect(h.scheduler.scheduled, isEmpty);
       expect(h.alarmStore.alarm, isNull);
@@ -64,12 +64,12 @@ void main() {
       final c = await h.containerFor();
       final alarms = c.read(alarmControllerProvider.notifier);
       expect(
-        await alarms.save(const WakeAlarm(days: {1, 3, 5}, trackId: 1)),
+        await alarms.save(const WakeAlarm(days: {1, 3, 5}, trackId: '1')),
         AlarmSaveResult.saved,
       );
       expect(h.scheduler.permissionAsks, 1);
       expect(h.scheduler.scheduled.single.days, {1, 3, 5});
-      expect(h.alarmStore.alarm?.trackId, 1);
+      expect(h.alarmStore.alarm?.trackId, '1');
 
       await alarms.turnOff();
       expect(h.scheduler.scheduled.last.enabled, isFalse);
@@ -85,7 +85,7 @@ void main() {
       expect(
         await c
             .read(alarmControllerProvider.notifier)
-            .save(const WakeAlarm(trackId: 1)),
+            .save(const WakeAlarm(trackId: '1')),
         AlarmSaveResult.permissionDenied,
       );
       expect(h.scheduler.scheduled, isEmpty);
@@ -105,14 +105,14 @@ void main() {
           ],
         );
         h.alarmStore.alarm = const WakeAlarm(
-          trackId: 1,
+          trackId: '1',
           trackTitle: 'Awakening Chant',
         );
         final c = await h.containerFor();
         final alarms = c.read(alarmControllerProvider.notifier);
         expect(await alarms.handleLaunch(const AlarmLaunch()), isTrue);
         final loaded = h.engines.single.loaded!;
-        expect(loaded.trackId, 1);
+        expect(loaded.trackId, '1');
         expect(loaded.localPath, '$downloadsDir/track_1_standard.mp3');
         expect(c.read(mediaControllerProvider).repeatTarget, repeatForever);
         expect(h.engines.single.volumes.first, closeTo(0.05, 0.001));
@@ -122,7 +122,7 @@ void main() {
 
     test('Snooze on the notification rings again in 10 minutes', () async {
       final h = Phase5Harness();
-      h.alarmStore.alarm = const WakeAlarm(trackId: 1, snooze: true);
+      h.alarmStore.alarm = const WakeAlarm(trackId: '1', snooze: true);
       final c = await h.containerFor();
       final shown = await c
           .read(alarmControllerProvider.notifier)
@@ -140,7 +140,7 @@ void main() {
       phone(tester, height: 1000);
       final h = Phase5Harness();
       await tester.pumpWidget(
-        h.build(WakeAlarmScreen(trackId: 1, now: testNow)),
+        h.build(WakeAlarmScreen(trackId: '1', now: testNow)),
       );
       await tester.pumpAndSettle();
       expect(find.text('Wake-up chant'), findsOneWidget);
@@ -177,7 +177,7 @@ void main() {
         ],
       );
       await tester.pumpWidget(
-        h.build(WakeAlarmScreen(trackId: 1, now: testNow)),
+        h.build(WakeAlarmScreen(trackId: '1', now: testNow)),
       );
       await tester.pumpAndSettle();
       expect(find.text('5:30 AM'), findsOneWidget);
@@ -202,7 +202,7 @@ void main() {
 
       final saved = h.scheduler.scheduled.single;
       expect(saved.days, {2, 3, 4, 5, 6});
-      expect(saved.trackId, 1);
+      expect(saved.trackId, '1');
       expect(saved.riseGently, isFalse);
       expect((saved.hour, saved.minute), (5, 30));
       expect(h.alarmStore.alarm?.days, {2, 3, 4, 5, 6});
@@ -240,7 +240,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('alarm-save')));
       await tester.pumpAndSettle();
-      expect(h.scheduler.scheduled.single.trackId, 2);
+      expect(h.scheduler.scheduled.single.trackId, '2');
     });
 
     testWidgets('no downloaded chants: browse chants', (tester) async {
@@ -311,7 +311,7 @@ void main() {
       );
       await tester.pumpWidget(
         h.build(
-          WakeAlarmScreen(trackId: 1, now: testNow),
+          WakeAlarmScreen(trackId: '1', now: testNow),
           textScale: 1.6,
           platform: TargetPlatform.iOS,
         ),

@@ -307,7 +307,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
               meta: [
                 trackKindLabel(t, r.trackKind),
                 sizeLabel(context, r.sizeBytes),
-                if (r.objectId == alarmTrack) t.downloadsUsedByAlarm,
+                if (r.trackId == alarmTrack) t.downloadsUsedByAlarm,
                 if (r.isExpired(now)) t.downloadExpiredRenew,
               ].join(' · '),
               warn: r.isExpired(now),

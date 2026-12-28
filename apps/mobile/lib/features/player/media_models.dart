@@ -64,12 +64,11 @@ class PlayableItem {
   /// `learning/lessons/<id>/progress`.
   final String? courseLessonId;
 
-  /// Progress is reported for teachings and lessons only.
-  bool get tracksProgress =>
-      teachingId != null || contentItemId != null || courseLessonId != null;
+  /// Progress is reported for JIVA teachings and course lessons only.
+  bool get tracksProgress => contentItemId != null || courseLessonId != null;
 
   /// A Music & chants track (designs 5.15–5.18): opens the chant player.
-  final int? trackId;
+  final String? trackId;
 
   /// chant / song / instrumental / sleep, for a track.
   final String trackKind;
