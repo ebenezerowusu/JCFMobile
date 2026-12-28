@@ -37,8 +37,8 @@ class _FakeAuth extends AuthController {
 class FakePracticeRepo extends PracticeRepository {
   FakePracticeRepo() : super(Dio());
 
-  final updates = <(int, PracticeMood?, String?)>[];
-  final deletes = <int>[];
+  final updates = <(String, PracticeMood?, String?)>[];
+  final deletes = <String>[];
 
   @override
   Future<PracticeSummary> summary() async => _summary;
@@ -47,11 +47,11 @@ class FakePracticeRepo extends PracticeRepository {
   Future<List<Practice>> list() async => const [];
 
   @override
-  Future<void> updateLog(int id, {PracticeMood? mood, String? note}) async =>
+  Future<void> updateLog(String id, {PracticeMood? mood, String? note}) async =>
       updates.add((id, mood, note));
 
   @override
-  Future<void> deleteLog(int id) async => deletes.add(id);
+  Future<void> deleteLog(String id) async => deletes.add(id);
 }
 
 class FakeTrackingRepo extends PracticeTrackingRepository {
@@ -220,16 +220,16 @@ PracticeToday _today({bool empty = false, int goal = 5, int done = 4}) =>
           ? const []
           : [
               PracticeLogEntry(
-                id: 1,
+                id: '1',
                 kind: PracticeLogKind.guided,
                 date: DateTime(2026, 12, 4),
                 minutes: 20,
-                practiceId: 9,
+                practiceId: '9',
                 practiceTitle: 'Balanced-State Practice',
                 startedAt: DateTime(2026, 12, 4, 6, 10),
               ),
               PracticeLogEntry(
-                id: 2,
+                id: '2',
                 kind: PracticeLogKind.timer,
                 date: DateTime(2026, 12, 4),
                 minutes: 15,
@@ -303,7 +303,7 @@ PracticeStats _stats(PracticeStatsRange range) {
     averageMinutes: range == PracticeStatsRange.month ? 17 : 18,
     mostPractised: const [
       PracticeTopRow(
-        practiceId: 9,
+        practiceId: '9',
         title: 'Balanced-State Practice',
         kind: PracticeLogKind.guided,
         count: 14,
@@ -324,25 +324,25 @@ PracticeStats _stats(PracticeStatsRange range) {
 
 final _history = [
   PracticeLogEntry(
-    id: 11,
+    id: '11',
     kind: PracticeLogKind.guided,
     date: DateTime(2026, 12, 3),
     minutes: 20,
-    practiceId: 9,
+    practiceId: '9',
     practiceTitle: 'Balanced-State Practice',
     startedAt: DateTime(2026, 12, 3, 6, 10),
     mood: PracticeMood.calm,
     note: 'Less wandering.',
   ),
   PracticeLogEntry(
-    id: 12,
+    id: '12',
     kind: PracticeLogKind.timer,
     date: DateTime(2026, 12, 3),
     minutes: 15,
     startedAt: DateTime(2026, 12, 3, 21, 40),
   ),
   PracticeLogEntry(
-    id: 13,
+    id: '13',
     kind: PracticeLogKind.logged,
     date: DateTime(2026, 12, 2),
     minutes: 30,
@@ -350,7 +350,7 @@ final _history = [
     startedAt: DateTime(2026, 12, 2, 17, 30),
   ),
   PracticeLogEntry(
-    id: 14,
+    id: '14',
     kind: PracticeLogKind.guided,
     date: DateTime(2026, 11, 30),
     minutes: 10,
@@ -919,7 +919,7 @@ void main() {
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(w.practice.updates, [
-        (13, PracticeMood.steady, 'Slow and steady.'),
+        ('13', PracticeMood.steady, 'Slow and steady.'),
       ]);
       expect(find.textContaining('30 min · Steady'), findsOneWidget);
     });
@@ -970,7 +970,7 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(find.text('Session deleted'), findsNothing);
-      expect(w.practice.deletes, [13]);
+      expect(w.practice.deletes, ['13']);
       expect(find.text('Walking practice'), findsNothing);
     });
 

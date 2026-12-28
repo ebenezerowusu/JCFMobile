@@ -9,7 +9,9 @@ import 'practice_repository.dart';
 /// Practice tracking (designs 6.7–6.10, 6.17): today, the month calendar,
 /// the streak, statistics, history and the member's weekly goal (D-164).
 /// Signed-in only; every number is worked out by the server so all
-/// screens agree (D-08).
+/// screens agree (D-08). JIVA's `/v1/practice/...` answers use the field
+/// names these models read; ids are UUIDs and kinds and moods come in upper
+/// case, and both are read here.
 
 /// The weekly goal's bounds and default (D-164).
 const weeklyGoalMin = 1;
@@ -33,7 +35,14 @@ DateTime? _timeOrNull(Object? value) => value is String && value.isNotEmpty
 
 int _int(Object? value) => value is num ? value.toInt() : 0;
 
-PracticeLogKind _kind(Object? value) => switch (value) {
+// JIVA sends kinds and moods in upper case (GUIDED, CALM); the old API
+// sent lower case. Both read the same.
+String? _lower(Object? value) => value is String ? value.toLowerCase() : null;
+
+String? _idOrNull(Object? value) =>
+    value == null || value == '' ? null : '$value';
+
+PracticeLogKind _kind(Object? value) => switch (_lower(value)) {
   'guided' => PracticeLogKind.guided,
   'timer' => PracticeLogKind.timer,
   _ => PracticeLogKind.logged,
@@ -41,7 +50,7 @@ PracticeLogKind _kind(Object? value) => switch (value) {
 
 PracticeMood? _mood(Object? value) {
   for (final mood in PracticeMood.values) {
-    if (mood.name == value) return mood;
+    if (mood.name == _lower(value)) return mood;
   }
   return null;
 }
@@ -63,13 +72,13 @@ class PracticeLogEntry {
     this.note = '',
   });
 
-  final int id;
+  final String id;
   final PracticeLogKind kind;
 
   /// The calendar day it counts for.
   final DateTime date;
   final int minutes;
-  final int? practiceId;
+  final String? practiceId;
   final String practiceTitle;
   final String practiceCategory;
   final DateTime? startedAt;
@@ -102,13 +111,13 @@ class PracticeLogEntry {
 
   factory PracticeLogEntry.fromJson(Map<String, dynamic> json) =>
       PracticeLogEntry(
-        id: _int(json['id']),
+        id: '${json['id'] ?? ''}',
         kind: _kind(json['kind']),
         date: _day(json['date'] as String),
         minutes: _int(json['minutes']),
-        practiceId: json['practice_id'] as int?,
+        practiceId: _idOrNull(json['practice_id']),
         practiceTitle: json['practice_title'] as String? ?? '',
-        practiceCategory: json['practice_category'] as String? ?? '',
+        practiceCategory: _lower(json['practice_category']) ?? '',
         startedAt: _timeOrNull(json['started_at']),
         createdAt: _timeOrNull(json['created_at']),
         mood: _mood(json['mood']),
@@ -359,14 +368,14 @@ class PracticeTopRow {
     this.minutes = 0,
   });
 
-  final int? practiceId;
+  final String? practiceId;
   final String title;
   final PracticeLogKind kind;
   final int count;
   final int minutes;
 
   factory PracticeTopRow.fromJson(Map<String, dynamic> json) => PracticeTopRow(
-    practiceId: json['practice_id'] as int?,
+    practiceId: _idOrNull(json['practice_id']),
     title: json['title'] as String? ?? '',
     kind: _kind(json['kind']),
     count: _int(json['count']),
@@ -504,27 +513,27 @@ class PracticeTrackingRepository {
   final Dio _dio;
 
   Future<PracticeToday> today() async {
-    final res = await _dio.get<Map<String, dynamic>>('practice/today/');
+    final res = await _dio.get<Map<String, dynamic>>('practice/today');
     return PracticeToday.fromJson(res.data!);
   }
 
   Future<PracticeCalendarMonth> calendar(DateTime month) async {
     final first = DateTime(month.year, month.month);
     final res = await _dio.get<Map<String, dynamic>>(
-      'practice/calendar/',
+      'practice/calendar',
       queryParameters: {'month': monthKey(first)},
     );
     return PracticeCalendarMonth.fromJson(first, res.data!);
   }
 
   Future<PracticeStreak> streak() async {
-    final res = await _dio.get<Map<String, dynamic>>('practice/streak/');
+    final res = await _dio.get<Map<String, dynamic>>('practice/streak');
     return PracticeStreak.fromJson(res.data!);
   }
 
   Future<PracticeStats> stats(PracticeStatsRange range) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'practice/stats/',
+      'practice/stats',
       queryParameters: {'range': range.name},
     );
     return PracticeStats.fromJson(range, res.data!);
@@ -537,10 +546,10 @@ class PracticeTrackingRepository {
     DateTime? date,
   }) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'practice/history/',
+      'practice/history',
       queryParameters: {
         'page': page,
-        'kind': ?kind?.name,
+        'kind': ?kind?.name.toUpperCase(),
         if (date != null) 'date': _dateKey(date),
       },
     );
@@ -548,13 +557,13 @@ class PracticeTrackingRepository {
   }
 
   Future<int> weeklyGoal() async {
-    final res = await _dio.get<Map<String, dynamic>>('practice/preferences/');
+    final res = await _dio.get<Map<String, dynamic>>('practice/preferences');
     return _goal(res.data);
   }
 
   Future<int> setWeeklyGoal(int days) async {
     final res = await _dio.patch<Map<String, dynamic>>(
-      'practice/preferences/',
+      'practice/preferences',
       data: {'weekly_goal': days.clamp(weeklyGoalMin, weeklyGoalMax)},
     );
     return _goal(res.data);

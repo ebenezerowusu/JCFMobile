@@ -116,7 +116,7 @@ class LogCall {
     this.note,
   );
   final PracticeLogKind kind;
-  final int? practiceId;
+  final String? practiceId;
   final int? minutes;
   final DateTime? startedAt;
   final PracticeMood? mood;
@@ -129,7 +129,7 @@ class FakeRepo extends PracticeRepository {
   List<Practice> practices = [];
   PracticeSummary? summaryValue;
   final logs = <LogCall>[];
-  final updates = <(int, PracticeMood?, String?)>[];
+  final updates = <(String, PracticeMood?, String?)>[];
   bool failLog = false;
 
   @override
@@ -145,7 +145,7 @@ class FakeRepo extends PracticeRepository {
   @override
   Future<PracticeLogResult> log({
     required PracticeLogKind kind,
-    int? practiceId,
+    String? practiceId,
     int? minutes,
     DateTime? startedAt,
     PracticeMood? mood,
@@ -153,11 +153,11 @@ class FakeRepo extends PracticeRepository {
   }) async {
     if (failLog) throw DioException(requestOptions: RequestOptions());
     logs.add(LogCall(kind, practiceId, minutes, startedAt, mood, note));
-    return PracticeLogResult(id: 40 + logs.length, streakDays: 8);
+    return PracticeLogResult(id: '${40 + logs.length}', streakDays: 8);
   }
 
   @override
-  Future<void> updateLog(int id, {PracticeMood? mood, String? note}) async =>
+  Future<void> updateLog(String id, {PracticeMood? mood, String? note}) async =>
       updates.add((id, mood, note));
 }
 
@@ -184,7 +184,7 @@ const _plainMember = Member(
 );
 
 const _balanced = Practice(
-  id: 9,
+  id: '9',
   slug: 'balanced-state-practice',
   title: 'Balanced-State Practice',
   description: 'A seated practice that evens the breath.',
@@ -215,7 +215,7 @@ const _balanced = Practice(
 );
 
 const _stillness = Practice(
-  id: 1,
+  id: '1',
   slug: 'morning-stillness',
   title: 'Morning Stillness',
   description: '',
@@ -227,7 +227,7 @@ const _stillness = Practice(
 );
 
 const _bodyScan = Practice(
-  id: 2,
+  id: '2',
   slug: 'body-awareness-scan',
   title: 'Body Awareness Scan',
   description: '',
@@ -237,7 +237,7 @@ const _bodyScan = Practice(
 );
 
 const _sleep = Practice(
-  id: 3,
+  id: '3',
   slug: 'rest-before-sleep',
   title: 'Rest Before Sleep',
   description: '',
@@ -248,7 +248,7 @@ const _sleep = Practice(
 );
 
 const _locked = Practice(
-  id: 4,
+  id: '4',
   slug: 'inner-stillness-sitting',
   title: 'Inner Stillness Sitting',
   description: '',
@@ -644,7 +644,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(w.repo.logs, hasLength(1));
         expect(w.repo.logs.single.kind, PracticeLogKind.guided);
-        expect(w.repo.logs.single.practiceId, 9);
+        expect(w.repo.logs.single.practiceId, '9');
         expect(w.repo.logs.single.minutes, 20);
         expect(find.text('Practice complete'), findsOneWidget);
         expect(
@@ -893,7 +893,7 @@ void main() {
       await tester.tap(find.text('Save to my tracker'));
       await tester.pumpAndSettle();
       expect(w.repo.updates, [
-        (41, PracticeMood.calm, 'Mind wandered less after the counting.'),
+        ('41', PracticeMood.calm, 'Mind wandered less after the counting.'),
       ]);
       expect(find.text('Saved to your tracker'), findsOneWidget);
       expect(find.byType(PracticeScreen), findsOneWidget);
@@ -965,7 +965,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save to my tracker'));
       await tester.pumpAndSettle();
-      expect(w.repo.logs.single.practiceId, 2);
+      expect(w.repo.logs.single.practiceId, '2');
       expect(w.repo.logs.single.minutes, 15);
     });
 

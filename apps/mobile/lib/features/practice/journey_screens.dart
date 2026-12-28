@@ -542,7 +542,7 @@ class _PathPainter extends CustomPainter {
 class LevelDetailScreen extends ConsumerWidget {
   const LevelDetailScreen({super.key, required this.id});
 
-  final int id;
+  final String id;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1035,11 +1035,19 @@ class _LockedLevelBody extends StatelessWidget {
                       context.push(levelRoute(unlock!.afterLevelId!)),
                 ),
               ],
-              const SizedBox(height: 10),
-              LevelNotifyToggle(
-                key: const ValueKey('locked-notify'),
-                levelId: level.id,
-                initial: level.notify,
+              // Hidden until the server can keep it (D-351).
+              Consumer(
+                builder: (context, ref, _) =>
+                    ref.watch(journeyRepositoryProvider).canNotify
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: LevelNotifyToggle(
+                          key: const ValueKey('locked-notify'),
+                          levelId: level.id,
+                          initial: level.notify,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
               ),
             ],
           ),
@@ -1096,7 +1104,7 @@ class LevelNotifyToggle extends ConsumerStatefulWidget {
     required this.initial,
   });
 
-  final int levelId;
+  final String levelId;
   final bool initial;
 
   @override
@@ -1188,7 +1196,7 @@ class _LevelNotifyToggleState extends ConsumerState<LevelNotifyToggle> {
 class LevelLessonsScreen extends ConsumerWidget {
   const LevelLessonsScreen({super.key, required this.id});
 
-  final int id;
+  final String id;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

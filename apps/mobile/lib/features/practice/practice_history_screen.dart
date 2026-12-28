@@ -33,7 +33,7 @@ class _PracticeHistoryScreenState extends ConsumerState<PracticeHistoryScreen> {
   PracticeLogKind? _kind;
   final _entries = <PracticeLogEntry>[];
   final _months = <String, PracticeMonthTotals>{};
-  final _hidden = <int>{};
+  final _hidden = <String>{};
   int _page = 0;
   bool _hasNext = false;
   bool _loading = false;

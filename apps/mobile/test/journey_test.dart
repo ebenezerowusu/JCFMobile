@@ -36,13 +36,17 @@ class FakeJourneyRepo extends JourneyRepository {
   Map<String, dynamic> progressJson = _progressJson;
   Map<String, dynamic> completedJson = _completedJson;
   bool failNotify = false;
-  final notifyCalls = <(int, bool)>[];
+  final notifyCalls = <(String, bool)>[];
 
   @override
   Future<Journey> journey() async => Journey.fromJson(journeyJson);
 
   @override
-  Future<LevelDetail> level(int id) async => LevelDetail.fromJson(_levels[id]!);
+  bool get canNotify => true;
+
+  @override
+  Future<LevelDetail> level(String id) async =>
+      LevelDetail.fromJson(_levels[int.parse(id.split('-').last)]!);
 
   @override
   Future<CompletedLevels> completed() async =>
@@ -53,12 +57,15 @@ class FakeJourneyRepo extends JourneyRepository {
       StudentProgress.fromJson(progressJson);
 
   @override
-  Future<bool> setNotify(int id, {required bool enabled}) async {
+  Future<bool> setNotify(String id, {required bool enabled}) async {
     notifyCalls.add((id, enabled));
     if (failNotify) throw DioException(requestOptions: RequestOptions());
     return enabled;
   }
 }
+
+/// A JIVA level id (a UUID) for level [n].
+String lid(int n) => '00000000-0000-7000-8000-${n.toString().padLeft(12, '0')}';
 
 // ---------------------------------------------------------------------------
 // Data — Level 1 done, Level 2 current at 68%, Level 3 locked after 2,
@@ -76,7 +83,7 @@ Map<String, dynamic> _level(
   int done = 0,
   int total = 12,
 }) => {
-  'id': id,
+  'id': lid(id),
   'number': number,
   'title': title,
   'summary': '',
@@ -98,7 +105,7 @@ final _journeyJson = <String, dynamic>{
   'program_title': 'InnerSpace Programme',
   'level_number': 2,
   'level_count': 4,
-  'current_level_id': 2,
+  'current_level_id': lid(2),
   'percent': 40,
   'levels': [
     _level(
@@ -251,7 +258,7 @@ final _levels = <int, Map<String, dynamic>>{
     'unlock': {
       'after_level': 2,
       'after_title': 'Awareness & Balance',
-      'after_level_id': 2,
+      'after_level_id': lid(2),
       'prerequisite_title': 'Balance in relationships',
       'prerequisite_slug': 'lesson-11',
       'lessons_left': 4,
@@ -277,7 +284,7 @@ final _progressJson = <String, dynamic>{
   },
   'level_number': 2,
   'level_title': 'Awareness & Balance',
-  'level_id': 2,
+  'level_id': lid(2),
   'level_percent': 68,
   'level_count': 5,
   'percent': 40,
@@ -289,7 +296,7 @@ final _progressJson = <String, dynamic>{
   'assignments_required': 7,
   'completed_levels': [
     {
-      'id': 1,
+      'id': lid(1),
       'number': 1,
       'title': 'Grounding',
       'completion_id': 41,
@@ -327,7 +334,12 @@ final _emptyProgressJson = <String, dynamic>{
 final _completedJson = <String, dynamic>{
   'has_journey': true,
   'results': _progressJson['completed_levels'],
-  'next': {'id': 2, 'number': 2, 'title': 'Awareness & Balance', 'percent': 68},
+  'next': {
+    'id': lid(2),
+    'number': 2,
+    'title': 'Awareness & Balance',
+    'percent': 68,
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -457,7 +469,7 @@ void main() {
       );
       expect(node.flagsCollection.isButton, isTrue);
       expect(
-        tester.getSize(find.byKey(const ValueKey('journey-level-2'))).height,
+        tester.getSize(find.byKey(ValueKey('journey-level-${lid(2)}'))).height,
         greaterThanOrEqualTo(48),
       );
       semantics.dispose();
@@ -530,7 +542,7 @@ void main() {
       final semantics = tester.ensureSemantics();
       _phone(tester);
       final w = _World();
-      await tester.pumpWidget(w.app(start: levelRoute(2)));
+      await tester.pumpWidget(w.app(start: levelRoute(lid(2))));
       await tester.pumpAndSettle();
 
       expect(find.text('Awareness & Balance'), findsOneWidget);
@@ -568,7 +580,7 @@ void main() {
     testWidgets('a completed level opens in its done state', (tester) async {
       _phone(tester);
       final w = _World();
-      await tester.pumpWidget(w.app(start: levelRoute(1)));
+      await tester.pumpWidget(w.app(start: levelRoute(lid(1))));
       await tester.pumpAndSettle();
       expect(find.text('LEVEL 1 · COMPLETED'), findsOneWidget);
       expect(find.text('Completed Sep 12, 2026'), findsOneWidget);
@@ -582,7 +594,7 @@ void main() {
         '"Finish this first"', (tester) async {
       _phone(tester);
       final w = _World();
-      await tester.pumpWidget(w.app(start: levelRoute(2)));
+      await tester.pumpWidget(w.app(start: levelRoute(lid(2))));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('level-all-lessons')));
       await tester.pumpAndSettle();
@@ -607,7 +619,7 @@ void main() {
     testWidgets('what is left to open it', (tester) async {
       _phone(tester);
       final w = _World();
-      await tester.pumpWidget(w.app(start: levelRoute(3)));
+      await tester.pumpWidget(w.app(start: levelRoute(lid(3))));
       await tester.pumpAndSettle();
 
       expect(find.text('Level 3 · opens after Level 2'), findsOneWidget);
@@ -630,7 +642,7 @@ void main() {
       final semantics = tester.ensureSemantics();
       _phone(tester);
       final w = _World();
-      await tester.pumpWidget(w.app(start: levelRoute(3)));
+      await tester.pumpWidget(w.app(start: levelRoute(lid(3))));
       await tester.pumpAndSettle();
 
       expect(find.text('Notify me when it opens'), findsOneWidget);
@@ -642,7 +654,7 @@ void main() {
 
       await tester.tap(find.text('Notify me when it opens'));
       await tester.pumpAndSettle();
-      expect(w.repo.notifyCalls, [(3, true)]);
+      expect(w.repo.notifyCalls, [(lid(3), true)]);
       expect(
         tester.getSemantics(toggle),
         isSemantics(hasToggledState: true, isToggled: true),
@@ -650,7 +662,7 @@ void main() {
 
       await tester.tap(find.text('Notify me when it opens'));
       await tester.pumpAndSettle();
-      expect(w.repo.notifyCalls, [(3, true), (3, false)]);
+      expect(w.repo.notifyCalls, [(lid(3), true), (lid(3), false)]);
       semantics.dispose();
     });
 
@@ -659,13 +671,13 @@ void main() {
     ) async {
       _phone(tester);
       final w = _World()..repo.failNotify = true;
-      await tester.pumpWidget(w.app(start: levelRoute(3)));
+      await tester.pumpWidget(w.app(start: levelRoute(lid(3))));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Notify me when it opens'));
       await tester.pumpAndSettle();
       expect(find.text("Couldn't save that. Try again."), findsOneWidget);
       expect(tester.widget<JcfSwitch>(find.byType(JcfSwitch)).value, isFalse);
-      expect(w.repo.notifyCalls, [(3, true)]);
+      expect(w.repo.notifyCalls, [(lid(3), true)]);
     });
   });
 
@@ -787,10 +799,10 @@ void main() {
   group('Small phone, large text (320×568, 1.6)', () {
     for (final (name, route) in [
       ('journey map', journeyRoute),
-      ('level detail', levelRoute(2)),
-      ('done level', levelRoute(1)),
-      ('locked level', levelRoute(3)),
-      ('lessons in a level', levelLessonsRoute(2)),
+      ('level detail', levelRoute(lid(2))),
+      ('done level', levelRoute(lid(1))),
+      ('locked level', levelRoute(lid(3))),
+      ('lessons in a level', levelLessonsRoute(lid(2))),
       ('student progress', studentProgressRoute),
       ('completed levels', completedLevelsRoute),
     ]) {

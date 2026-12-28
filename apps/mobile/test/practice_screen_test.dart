@@ -28,7 +28,7 @@ const _member = Member(
 );
 
 const _free = Practice(
-  id: 1,
+  id: '1',
   title: 'Morning Stillness',
   description: 'Settle into the morning.',
   category: 'morning',
@@ -37,7 +37,7 @@ const _free = Practice(
   isFree: true,
 );
 const _members = Practice(
-  id: 2,
+  id: '2',
   title: 'Body Awareness Scan',
   description: '',
   category: 'general',
@@ -45,7 +45,7 @@ const _members = Practice(
   audience: 'members',
 );
 const _student = Practice(
-  id: 3,
+  id: '3',
   title: 'InnerSpace Level 2 Sitting',
   description: '',
   category: 'general',
@@ -53,7 +53,7 @@ const _student = Practice(
   audience: 'students',
 );
 const _extra = Practice(
-  id: 4,
+  id: '4',
   title: 'Evening Reflection',
   description: '',
   category: 'reflection',
@@ -61,7 +61,7 @@ const _extra = Practice(
   audience: 'members',
 );
 const _fifth = Practice(
-  id: 5,
+  id: '5',
   title: 'Breath Counting',
   description: '',
   category: 'breathing',
@@ -89,7 +89,7 @@ PracticeSummary _summary({bool doneToday = false, int failSafeGoal = 7}) {
     goalPercent: 71,
     doneToday: doneToday,
     todaysPractice: const Practice(
-      id: 9,
+      id: '9',
       title: 'Balanced-State Practice',
       description: '',
       category: 'general',
@@ -202,9 +202,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets("today's practice is the dark card with Begin", (
-      tester,
-    ) async {
+    testWidgets("today's practice is the dark card with Begin", (tester) async {
       final semantics = tester.ensureSemantics();
       _phone(tester);
       await tester.pumpWidget(_harness());

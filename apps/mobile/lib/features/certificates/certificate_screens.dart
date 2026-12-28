@@ -203,7 +203,7 @@ class _NextLevelRow extends ConsumerWidget {
       excludeSemantics: true,
       child: JcfCard(
         padding: const EdgeInsets.all(14),
-        onTap: () => context.push(levelRoute(next.id)),
+        onTap: () => context.push(levelRoute('${next.id}')),
         child: Row(
           children: [
             const _CertificateThumb(faded: true),

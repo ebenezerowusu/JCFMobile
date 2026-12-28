@@ -29,9 +29,9 @@ class PracticeCompletion {
   final PracticeLogKind kind;
   final String title;
   final int minutes;
-  final int? practiceId;
+  final String? practiceId;
   final DateTime? startedAt;
-  final int? logId;
+  final String? logId;
   final int? streakDays;
 
   bool get logged => logId != null;
@@ -45,7 +45,7 @@ Future<PracticeCompletion> logSession(
   required PracticeLogKind kind,
   required String title,
   required int minutes,
-  int? practiceId,
+  String? practiceId,
   DateTime? startedAt,
 }) async {
   final draft = PracticeCompletion(
@@ -96,7 +96,7 @@ class PracticeSessionLogger {
     required PracticeLogKind kind,
     required String title,
     required int minutes,
-    int? practiceId,
+    String? practiceId,
     DateTime? startedAt,
   }) => logSession(
     _ref,
@@ -183,7 +183,7 @@ class PracticeTimerState {
   final TimerSound sound;
 
   /// A library practice timed in silence (no guided audio yet).
-  final int? practiceId;
+  final String? practiceId;
   final String? title;
   final DateTime? startedAt;
 
@@ -254,7 +254,7 @@ class PracticeTimerController extends Notifier<PracticeTimerState> {
   DateTime _now() => ref.read(practiceClockProvider)();
 
   /// A fresh setup, optionally for a library practice with no audio.
-  void prepare({int? practiceId, String? title, int? minutes}) {
+  void prepare({String? practiceId, String? title, int? minutes}) {
     if (state.active) return;
     final length = (minutes ?? state.minutes).clamp(
       timerMinMinutes,
