@@ -68,7 +68,7 @@ class _ChantPlayerScreenState extends ConsumerState<ChantPlayerScreen> {
     try {
       final saved = await ref
           .read(savedRepositoryProvider)
-          .setSaved('track', track.id, saved: next);
+          .setSaved('track', '${track.id}', saved: next);
       if (!mounted) return;
       setState(() => _saved[track.id] = saved);
       ref.invalidate(savedListProvider);
@@ -247,7 +247,9 @@ class _ChantPlayerScreenState extends ConsumerState<ChantPlayerScreen> {
                           _Controls(
                             state: state,
                             saved: saved,
-                            canSave: detail != null,
+                            canSave:
+                                detail != null &&
+                                SavedRepository.canSave('track'),
                             onSave: detail == null
                                 ? null
                                 : () => _toggleSave(detail),

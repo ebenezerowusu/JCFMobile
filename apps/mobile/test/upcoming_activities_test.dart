@@ -143,7 +143,7 @@ class FakeActivitiesRepository implements ActivitiesRepository {
 
   final List<ActivityQuery> queries = [];
   final List<String?> cursors = [];
-  final List<int> remindedIds = [];
+  final List<String> remindedIds = [];
   final List<String> savedIds = [];
   int registerCalls = 0;
   bool lastRegisterWasCancel = false;
@@ -203,16 +203,20 @@ class FakeActivitiesRepository implements ActivitiesRepository {
   }) async => calendarDays;
 
   @override
-  Future<bool> toggleReminder({int? activityId, String? programSlug}) async {
-    if (activityId != null) remindedIds.add(activityId);
-    return true;
+  Future<bool> setReminder(String eventId, {required bool on}) async {
+    remindedIds.add(eventId);
+    return on;
   }
 
   @override
-  Future<bool> toggleSave(String activityId) async {
+  Future<bool> setSaved(String activityId, {required bool saved}) async {
     savedIds.add(activityId);
-    return true;
+    return saved;
   }
+
+  @override
+  Future<bool> savedState(String activityId) async =>
+      savedIds.contains(activityId);
 
   @override
   Future<ActivityRegistrationInfo> register(
@@ -907,17 +911,16 @@ void main() {
     );
 
     // JIVA cannot save events yet (D-347): the event page offers no Save.
-    testWidgets('the event page has no Save while events cannot be saved', (
-      tester,
-    ) async {
+    testWidgets('the event page saves the event on JIVA', (tester) async {
       final repository = FakeActivitiesRepository();
       await tester.pumpWidget(harness(repository));
       await tester.pumpAndSettle();
 
       await openSheet(tester);
-      expect(find.byKey(const ValueKey('event-detail-save')), findsNothing);
       expect(find.byKey(const ValueKey('event-detail-share')), findsOneWidget);
-      expect(repository.savedIds, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('event-detail-save')));
+      await tester.pumpAndSettle();
+      expect(repository.savedIds, hasLength(1));
     });
 
     testWidgets('registering asks the server rather than guessing', (

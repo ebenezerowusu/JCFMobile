@@ -98,7 +98,8 @@ class UnavailablePushTokenProvider implements PushTokenProvider {
 final pushTokenProviderProvider = Provider<PushTokenProvider>(
     (ref) => const UnavailablePushTokenProvider());
 
-/// Registers the device with JCFAdmin's `devices/register/` endpoint.
+/// Registers the device with the JIVA API (`POST devices`; the server takes
+/// the platform in any case).
 ///
 /// The token travels in the POST body and never in a URL or a log line:
 /// request paths end up in server access logs and crash reports, and a
@@ -149,7 +150,7 @@ class ApiPushRegistrationService implements PushRegistrationService {
 
     try {
       await _dio.post<Map<String, dynamic>>(
-        'devices/register/',
+        'devices',
         data: {
           'token': token,
           'platform': platform,
@@ -191,7 +192,7 @@ class ApiPushRegistrationService implements PushRegistrationService {
     try {
       // Keyed on the registration key, never on the token: the token
       // would have to appear in the request path.
-      await _dio.delete<void>('devices/register/', data: {
+      await _dio.post<void>('devices/unregister', data: {
         'registration_key': key,
       });
     } catch (_) {

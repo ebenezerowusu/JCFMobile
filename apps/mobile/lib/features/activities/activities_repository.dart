@@ -137,25 +137,43 @@ class ActivitiesRepository {
     ]);
   }
 
-  /// Toggles the server's "remind me" flag on a live class or a programme.
-  /// Kept for the home screen's live card (old API); the events screens
-  /// keep reminders on the device instead (D-202, D-238).
-  Future<bool> toggleReminder({int? activityId, String? programSlug}) async {
-    final res = await _dio.post<Map<String, dynamic>>(
-      'activities/reminder/',
-      data: activityId != null
-          ? {'activity_id': activityId}
-          : {'program_slug': programSlug},
-    );
-    return res.data?['reminder_set'] as bool? ?? false;
+  /// Sets the server's "remind me" on an event (`PUT` or `DELETE` on
+  /// `events/<id>/reminder`): JIVA pushes shortly before it starts. Answers
+  /// the state the server now holds. Kept for the home screen's live card;
+  /// the events screens keep reminders on the device instead (D-202, D-238).
+  Future<bool> setReminder(String eventId, {required bool on}) async {
+    final path = 'events/$eventId/reminder';
+    final res = await (on
+        ? _dio.put<Map<String, dynamic>>(path)
+        : _dio.delete<Map<String, dynamic>>(path));
+    return res.data?['reminder'] as bool? ?? on;
   }
 
-  /// JIVA cannot save events yet (D-347): the event page hides Save while
-  /// this is false.
-  static const canSave = false;
+  /// Events are saved on JIVA (`saved/event/<id>`); the event page shows
+  /// Save while this is true.
+  static const canSave = true;
 
-  Future<bool> toggleSave(String activityId) =>
-      Future.error(UnsupportedError('Events cannot be saved yet.'));
+  /// Sets whether the event is saved and answers what the server holds.
+  Future<bool> setSaved(String activityId, {required bool saved}) async {
+    final path = 'saved/event/$activityId';
+    final res = await (saved
+        ? _dio.put<Map<String, dynamic>>(path)
+        : _dio.delete<Map<String, dynamic>>(path));
+    return res.data?['saved'] as bool? ?? saved;
+  }
+
+  /// Whether the signed-in reader saved the event (`events/<id>/mine`);
+  /// false for a guest or when it cannot be read.
+  Future<bool> savedState(String activityId) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        'events/$activityId/mine',
+      );
+      return res.data?['saved'] as bool? ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Answers the event: GOING takes a place, NOT_GOING gives it back
   /// (`PUT events/<id>/rsvp`). Then reads the event again, so the seat

@@ -556,7 +556,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     try {
       final saved = await ref
           .read(savedRepositoryProvider)
-          .setSaved('playlist', playlist.id, saved: next);
+          .setSaved('playlist', '${playlist.id}', saved: next);
       if (!mounted) return;
       setState(() => _saved = saved);
       ref.invalidate(savedListProvider);
@@ -665,7 +665,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                               onDark: true,
                               onDeleted: _back,
                             )
-                          else
+                          else if (SavedRepository.canSave('playlist'))
                             JcfIconButton(
                               key: const ValueKey('playlist-save'),
                               icon: saved

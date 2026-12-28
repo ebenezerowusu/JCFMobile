@@ -286,7 +286,7 @@ class FakeMusic extends MusicRepository {
 class FakeSaved extends SavedRepository {
   FakeSaved() : super(Dio());
 
-  final calls = <(String, int, bool)>[];
+  final calls = <(String, String, bool)>[];
 
   @override
   Future<SavedPage> list() async => SavedPage.fromJson({
@@ -337,7 +337,7 @@ class FakeSaved extends SavedRepository {
   @override
   Future<bool> setSaved(
     String kind,
-    int objectId, {
+    String objectId, {
     required bool saved,
   }) async {
     calls.add((kind, objectId, saved));
@@ -608,13 +608,14 @@ void main() {
       expect(find.text('Added to Before sleep'), findsOneWidget);
     });
 
-    testWidgets('save sets the track saved', (tester) async {
+    testWidgets('tracks cannot be saved on JIVA yet: no Save (D-363)', (
+      tester,
+    ) async {
       phone(tester);
       final h = await openPlayer(tester);
-      await tester.tap(find.byKey(const ValueKey('chant-save')));
-      await tester.pumpAndSettle();
-      expect(h.saved.calls, [('track', 1, true)]);
-      expect(find.text('Saved to your library'), findsOneWidget);
+      expect(SavedRepository.canSave('track'), isFalse);
+      expect(find.byKey(const ValueKey('chant-save')), findsNothing);
+      expect(h.saved.calls, isEmpty);
     });
 
     testWidgets('a guest is asked to sign in to save or add (D-124)', (
@@ -635,10 +636,6 @@ void main() {
       expect(find.byKey(const ValueKey('add-to-playlist-sheet')), findsNothing);
       await tester.tap(find.text('Not now'));
       await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const ValueKey('chant-save')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('music-sign-in-sheet')), findsOne);
       expect(h.saved.calls, isEmpty);
     });
   });
@@ -859,14 +856,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('saved-remove-teaching:8')));
       await tester.pumpAndSettle();
-      expect(h.saved.calls, [('teaching', 8, false)]);
+      expect(h.saved.calls, [('teaching', '8', false)]);
       expect(find.text('A More Conscious Tomorrow'), findsNothing);
       expect(find.text('All 2'), findsOneWidget);
       expect(find.text('Removed from saved'), findsOneWidget);
 
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
-      expect(h.saved.calls.last, ('teaching', 8, true));
+      expect(h.saved.calls.last, ('teaching', '8', true));
       expect(find.text('A More Conscious Tomorrow'), findsOneWidget);
       expect(find.text('All 3'), findsOneWidget);
     });

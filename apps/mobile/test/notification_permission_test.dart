@@ -605,7 +605,8 @@ void main() {
 
       expect(tokens.deleteCalls, 1);
       expect(sent, hasLength(1));
-      expect(sent.single.method, 'DELETE');
+      expect(sent.single.method, 'POST');
+      expect(sent.single.path, endsWith('devices/unregister'));
       expect((sent.single.data as Map<String, dynamic>)['registration_key'],
           isNotEmpty);
     });

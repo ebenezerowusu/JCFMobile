@@ -124,7 +124,7 @@ Teaching teachingFromItem(Map<String, dynamic> json) {
 
 /// A JIVA announcement (an `ItemCardOut` of type ANNOUNCEMENT).
 Announcement announcementFromItem(Map<String, dynamic> json) => Announcement(
-  id: 0,
+  id: '${json['id'] ?? ''}',
   title: json['title'] as String? ?? '',
   body: json['summary'] as String? ?? '',
   summary: json['summary'] as String? ?? '',

@@ -4,6 +4,7 @@ import 'package:jcf_models/jcf_models.dart';
 
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import 'engagement_api.dart';
 
 class EngagementRepository {
   EngagementRepository(this._dio);
@@ -17,60 +18,62 @@ class EngagementRepository {
     int page = 1,
   }) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'announcements/',
+      'announcements',
       queryParameters: {
         if (audience != null && audience != 'all') 'audience': audience,
-        if (page > 1) 'page': page,
+        'limit': '$engagementPageSize',
+        if (page > 1) 'offset': '${offsetOfPage(page)}',
       },
     );
-    return Paginated.fromJson(res.data!, Announcement.fromJson);
+    return pageFromJiva(res.data ?? const {}, announcementFromJiva);
   }
 
   /// "Mark all read": every announcement the caller can see.
   Future<void> markAllAnnouncementsRead() async {
-    await _dio.post('announcements/read-all/');
+    await _dio.post<void>('announcements/read-all');
   }
 
   /// One page of the inbox (13.3), newest first.
   Future<Paginated<AppNotification>> notifications({int page = 1}) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'notifications/',
-      queryParameters: {if (page > 1) 'page': page},
+      'notifications',
+      queryParameters: {
+        'limit': '$engagementPageSize',
+        if (page > 1) 'offset': '${offsetOfPage(page)}',
+      },
     );
-    return Paginated.fromJson(res.data!, AppNotification.fromJson);
+    return pageFromJiva(res.data ?? const {}, notificationFromJiva);
   }
 
   /// One notification (13.4), for a detail opened without its row.
-  Future<AppNotification> notification(int id) async {
-    final res = await _dio.get<Map<String, dynamic>>('notifications/$id/');
-    return AppNotification.fromJson(res.data!);
+  Future<AppNotification> notification(String id) async {
+    final res = await _dio.get<Map<String, dynamic>>('notifications/$id');
+    return notificationFromJiva(res.data!);
   }
 
   /// "Mark all as read" (13.6): the ids it marked, for Undo.
-  Future<List<int>> markAllNotificationsRead() async {
-    final res = await _dio.post<Map<String, dynamic>>(
-      'notifications/read-all/',
-    );
+  Future<List<String>> markAllNotificationsRead() async {
+    final res = await _dio.post<Map<String, dynamic>>('notifications/read-all');
     return [
       for (final id in (res.data?['ids'] as List? ?? const []))
-        if (id is int) id,
+        if (id is String) id,
     ];
   }
 
   /// The Undo of 13.6: puts exactly these back to unread.
-  Future<void> markNotificationsUnread(List<int> ids) async {
-    await _dio.post('notifications/mark-unread/', data: {'ids': ids});
+  Future<void> markNotificationsUnread(List<String> ids) async {
+    await _dio.post<void>('notifications/mark-unread', data: {'ids': ids});
   }
 
   /// 13.4 "Delete".
-  Future<void> deleteNotification(int id) async {
-    await _dio.delete('notifications/$id/');
+  Future<void> deleteNotification(String id) async {
+    await _dio.delete<void>('notifications/$id');
   }
 
   /// The push preferences (13.7, D-86), kept on the server.
   Future<NotificationPreferences> notificationPreferences() async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'notifications/preferences/',
+      'notifications/preferences',
     );
     return NotificationPreferences.fromJson(res.data!);
   }
@@ -79,51 +82,41 @@ class EngagementRepository {
     Map<String, Object> changes,
   ) async {
     final res = await _dio.patch<Map<String, dynamic>>(
-      'notifications/preferences/',
+      'notifications/preferences',
       data: changes,
     );
     return NotificationPreferences.fromJson(res.data!);
   }
 
   /// One announcement (13.2), e.g. for a notification tap.
-  Future<Announcement> announcement(int id) async {
-    final res = await _dio.get<Map<String, dynamic>>('announcements/$id/');
-    return Announcement.fromJson(res.data!);
+  Future<Announcement> announcement(String id) async {
+    final res = await _dio.get<Map<String, dynamic>>('announcements/$id');
+    return announcementFromJiva(res.data!);
   }
 
   /// What is pinned now (13.5).
   Future<List<Announcement>> pinnedAnnouncements() async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'announcements/',
-      queryParameters: {'pinned': 1},
+      'announcements',
+      queryParameters: {'pinned': 'true', 'limit': '50'},
     );
-    return Paginated.fromJson(res.data!, Announcement.fromJson).results;
+    return pageFromJiva(res.data ?? const {}, announcementFromJiva).results;
   }
 
-  /// Unread notifications for the home bell (GET notifications/unread-count/).
+  /// Unread notifications for the home bell.
   Future<int> unreadCount() async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'notifications/unread-count/',
+      'notifications/unread-count',
     );
     return res.data?['unread_count'] as int? ?? 0;
   }
 
-  Future<void> markRead(int id) async {
-    await _dio.post('notifications/$id/read/');
+  Future<void> markRead(String id) async {
+    await _dio.post<void>('notifications/$id/read');
   }
 
-  Future<void> markAnnouncementRead(int id) async {
-    await _dio.post('announcements/$id/read/');
-  }
-
-  Future<void> registerDevice({
-    required String token,
-    required String platform,
-  }) async {
-    await _dio.post(
-      'devices/register/',
-      data: {'token': token, 'platform': platform},
-    );
+  Future<void> markAnnouncementRead(String id) async {
+    await _dio.post<void>('announcements/$id/read');
   }
 }
 
@@ -212,7 +205,7 @@ class AnnouncementsFeedController extends AsyncNotifier<AnnouncementsFeed> {
   }
 
   /// Clears one unread dot locally once the server has it.
-  void markRead(int id) {
+  void markRead(String id) {
     final current = state.asData?.value;
     if (current == null) return;
     state = AsyncData(
@@ -241,7 +234,6 @@ final announcementsFeedProvider = AsyncNotifierProvider.autoDispose
     .family<AnnouncementsFeedController, AnnouncementsFeed, String>(
       AnnouncementsFeedController.new,
     );
-
 
 /// The home bell's badge for a signed-in member. A guest has no
 /// notifications, and a failed call shows no badge rather than an error:

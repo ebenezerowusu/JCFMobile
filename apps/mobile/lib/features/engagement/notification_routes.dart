@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// the thing it's about"), for an inbox row and a push tap alike.
 ///
 /// The server sends a typed `data` payload (`type` plus ids; see JCFAdmin's
-/// engagement/notify.py, D-271). It also sends a `route`, which is ignored
+/// engagement/notify.py, D-271; JIVA's apps/engagement/notify.py). It also sends a `route`, which is ignored
 /// here on purpose: like the splash's `initial_route`, a path from the
 /// network is data, never an instruction. The destination is rebuilt from
 /// the type and validated ids, so a payload can only ever reach one of the
@@ -27,9 +27,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// `profile_change_declined` → Profile changes, and
 /// `membership_number_issued` → the membership card (D-320). Sections
 /// 21–22 added `data_export_ready` and `account_deletion_update` → Data and
-/// privacy, and `problem_report_reply` → Your reports (D-331).
+/// privacy, and `problem_report_reply` → Your reports (D-331). JIVA added
+/// `event_reminder` → the event; announcement and event ids are UUIDs
+/// (D-360).
 const notificationTypes = <String>{
   'announcement',
+  'event_reminder',
   'centre_update',
   'level_open',
   'certificate_issued',
@@ -59,6 +62,15 @@ const notificationTypes = <String>{
   'problem_report_reply',
   'message',
 };
+
+final _jivaId = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  caseSensitive: false,
+);
+
+/// Whether [value] is a JIVA id (a UUID), the only ids announcements,
+/// notifications and events have.
+bool isJivaId(Object? value) => value is String && _jivaId.hasMatch(value);
 
 final _slug = RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');
 final _reference = RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{2,39}$');
@@ -90,11 +102,19 @@ String? routeForNotificationData(Map<String, dynamic>? data) {
     return id == null ? null : build(id);
   }
 
+  String? withJivaId(String key, String Function(String) build) {
+    final id = data[key];
+    return isJivaId(id) ? build(id as String) : null;
+  }
+
   switch (type) {
     case 'announcement':
-      return withId('id', (id) => '/announcements/$id');
+      return withJivaId('id', (id) => '/announcements/$id');
+    case 'event_reminder':
+      return withJivaId('event_id', (id) => '/activities/$id');
     case 'centre_update':
-      return withId('centre_id', (id) => '/centres/$id');
+      return withJivaId('centre_id', (id) => '/centres/$id') ??
+          withId('centre_id', (id) => '/centres/$id');
     case 'level_open':
       return withId('module_id', (id) => '/practice/journey/levels/$id');
     case 'certificate_issued':

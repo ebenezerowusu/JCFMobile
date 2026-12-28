@@ -17,7 +17,7 @@ const _fallbackImage =
     'assets/images/member_home/member_home_community_announcement.webp';
 
 final announcementProvider = FutureProvider.autoDispose
-    .family<Announcement, int>(
+    .family<Announcement, String>(
       (ref, id) => ref.watch(engagementRepositoryProvider).announcement(id),
     );
 
@@ -41,7 +41,7 @@ String _date(BuildContext context, String? iso, {bool long = true}) {
 class AnnouncementDetailScreen extends ConsumerStatefulWidget {
   const AnnouncementDetailScreen({super.key, required this.id, this.initial});
 
-  final int id;
+  final String id;
   final Announcement? initial;
 
   @override
