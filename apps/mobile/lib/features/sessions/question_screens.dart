@@ -11,7 +11,7 @@ import 'session_models.dart';
 import 'session_widgets.dart';
 
 /// The recording at the moment an answer starts.
-String answerRoute(int sessionId, int seconds) =>
+String answerRoute(String sessionId, int seconds) =>
     '/sessions/$sessionId/recording?t=$seconds';
 
 /// A page a guest cannot use: why, and Sign in.
@@ -46,7 +46,7 @@ class _SignInFirst extends StatelessWidget {
 class QuestionDetailScreen extends ConsumerStatefulWidget {
   const QuestionDetailScreen({super.key, required this.questionId});
 
-  final int questionId;
+  final String questionId;
 
   @override
   ConsumerState<QuestionDetailScreen> createState() =>
@@ -574,7 +574,7 @@ class UpvotedQuestionsScreen extends ConsumerWidget {
     final locale = localeOf(context);
     final async = ref.watch(upvotedQuestionsProvider);
     final all = async.asData?.value;
-    final groups = <int, List<SessionQuestion>>{};
+    final groups = <String, List<SessionQuestion>>{};
     for (final q in all ?? const <SessionQuestion>[]) {
       groups.putIfAbsent(q.sessionId, () => []).add(q);
     }

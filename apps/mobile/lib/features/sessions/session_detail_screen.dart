@@ -26,7 +26,7 @@ String joinRoute(OnlineSession s) =>
 class SessionDetailScreen extends ConsumerStatefulWidget {
   const SessionDetailScreen({super.key, required this.sessionId});
 
-  final int sessionId;
+  final String sessionId;
 
   @override
   ConsumerState<SessionDetailScreen> createState() =>
@@ -293,7 +293,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                               size: 40,
                             ),
                             title: t.qaRemindersTitle,
-                            subtitle: reminders.isOn('${s.id}')
+                            subtitle: reminders.isOn(s.id)
                                 ? t.qaRemindersOn
                                 : t.qaRemindersOff,
                             showChevron: true,

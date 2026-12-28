@@ -108,7 +108,7 @@ class StreamReminderButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context)!;
-    final on = ref.watch(eventRemindersProvider).isOn('${target.eventId}');
+    final on = ref.watch(eventRemindersProvider).isOn(target.eventId);
     return Semantics(
       toggled: on,
       child: IconButton(

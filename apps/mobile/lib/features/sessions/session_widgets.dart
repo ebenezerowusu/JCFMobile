@@ -304,8 +304,8 @@ class UpvoteButton extends StatelessWidget {
 /// Keeps a list's upvotes in step with taps before the server answers,
 /// and puts them back when it refuses.
 mixin VoteOverrides<T extends ConsumerStatefulWidget> on ConsumerState<T> {
-  final Map<int, ({bool upvoted, int upvotes})> _votes = {};
-  final Set<int> _voting = {};
+  final Map<String, ({bool upvoted, int upvotes})> _votes = {};
+  final Set<String> _voting = {};
 
   SessionQuestion withLocalVote(SessionQuestion q) {
     final v = _votes[q.id];
@@ -338,7 +338,9 @@ mixin VoteOverrides<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       ),
     );
     try {
-      final result = await ref.read(sessionsRepositoryProvider).vote(q.id);
+      final result = await ref
+          .read(sessionsRepositoryProvider)
+          .vote(q.id, up: !q.upvoted);
       if (mounted) setState(() => _votes[q.id] = result);
     } catch (_) {
       if (!mounted) return;

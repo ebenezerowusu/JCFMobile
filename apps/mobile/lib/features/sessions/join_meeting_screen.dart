@@ -24,7 +24,7 @@ import 'session_widgets.dart';
 class JoinMeetingScreen extends ConsumerStatefulWidget {
   const JoinMeetingScreen({super.key, required this.sessionId});
 
-  final int sessionId;
+  final String sessionId;
 
   @override
   ConsumerState<JoinMeetingScreen> createState() => _JoinMeetingScreenState();

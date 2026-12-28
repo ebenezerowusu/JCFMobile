@@ -25,9 +25,9 @@ import 'restricted_stream_view.dart';
 /// chapters, and the replay player, which remembers where the reader
 /// stopped (on this phone, and on the server for a member).
 
-String replayRoute(int id) => '/live/replays/$id';
+String replayRoute(String id) => '/live/replays/$id';
 
-String replayPlayRoute(int id, {Duration? at}) =>
+String replayPlayRoute(String id, {Duration? at}) =>
     '/live/replays/$id/play${at == null ? '' : '?t=${at.inSeconds}'}';
 
 /// How far through [card] the reader is, from this phone or the server.
@@ -266,7 +266,7 @@ class _ReplayRow extends StatelessWidget {
 class ReplayDetailScreen extends ConsumerStatefulWidget {
   const ReplayDetailScreen({super.key, required this.eventId});
 
-  final int eventId;
+  final String eventId;
 
   @override
   ConsumerState<ReplayDetailScreen> createState() => _ReplayDetailScreenState();
@@ -624,7 +624,7 @@ int? chapterAt(List<ReplayChapter> chapters, Duration position) {
 class ReplayPlayerScreen extends ConsumerStatefulWidget {
   const ReplayPlayerScreen({super.key, required this.eventId, this.startAt});
 
-  final int eventId;
+  final String eventId;
 
   /// A chapter's start, from the replay page; otherwise where the reader
   /// stopped.
@@ -744,7 +744,7 @@ class _ReplayPlayerScreenState extends ConsumerState<ReplayPlayerScreen>
     }
     final repo = ref.read(liveRepositoryProvider);
     final all = <LiveChatMessage>[];
-    var cursor = 0;
+    String? cursor;
     try {
       for (var i = 0; i < 10; i++) {
         final page = await repo.chat(event.id, after: cursor);

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import 'session_api.dart';
 
 /// Online Q&A & meetings (design 10). An online session is an online
 /// activity (D-14): the app owns its schedule, RSVP, questions and
@@ -119,25 +120,7 @@ class MeetingPlatform {
       label: fallback.isNotEmpty ? fallback : host,
     );
   }
-
-  factory MeetingPlatform.fromJson(Object? json) {
-    if (json is! Map) return const MeetingPlatform(key: 'other', label: '');
-    return MeetingPlatform(
-      key: json['key'] as String? ?? 'other',
-      label: json['label'] as String? ?? '',
-    );
-  }
 }
-
-DateTime _date(Object? raw, [DateTime? fallback]) =>
-    DateTime.tryParse(raw as String? ?? '')?.toLocal() ??
-    fallback ??
-    DateTime.fromMillisecondsSinceEpoch(0);
-
-DateTime? _dateOrNull(Object? raw) =>
-    DateTime.tryParse(raw as String? ?? '')?.toLocal();
-
-int _int(Object? raw) => raw is int ? raw : (raw is num ? raw.toInt() : 0);
 
 /// Whether, and why not, the reader may join now (10.9, 10.10). The link
 /// itself only ever comes from `join/`.
@@ -168,23 +151,6 @@ class SessionJoinState {
   /// and the window is open.
   bool canJoinAt(DateTime now) =>
       openAt(now) && (allowed || reason == 'not_open_yet' || reason == 'ended');
-
-  factory SessionJoinState.fromJson(
-    Object? json,
-    DateTime startsAt,
-    DateTime endsAt,
-  ) {
-    final map = json is Map ? json : const {};
-    return SessionJoinState(
-      opensAt: _date(
-        map['window_opens_at'],
-        startsAt.subtract(sessionJoinLead),
-      ),
-      closesAt: _date(map['window_closes_at'], endsAt),
-      allowed: map['allowed'] as bool? ?? false,
-      reason: map['reason'] as String? ?? '',
-    );
-  }
 }
 
 @immutable
@@ -205,17 +171,6 @@ class SessionAttendance {
   final bool canConfirm;
   final DateTime? openedAt;
   final String feedback;
-
-  factory SessionAttendance.fromJson(Object? json) {
-    if (json is! Map) return const SessionAttendance();
-    return SessionAttendance(
-      attended: json['attended'] as bool?,
-      source: json['source'] as String? ?? '',
-      canConfirm: json['can_confirm'] as bool? ?? false,
-      openedAt: _dateOrNull(json['opened_at']),
-      feedback: json['feedback'] as String? ?? '',
-    );
-  }
 }
 
 @immutable
@@ -233,16 +188,6 @@ class SessionRecordingState {
   final String kind;
   final int? durationSeconds;
   final bool locked;
-
-  factory SessionRecordingState.fromJson(Object? json) {
-    if (json is! Map) return const SessionRecordingState();
-    return SessionRecordingState(
-      available: json['available'] as bool? ?? false,
-      kind: json['kind'] as String? ?? '',
-      durationSeconds: json['duration_seconds'] as int?,
-      locked: json['locked'] as bool? ?? false,
-    );
-  }
 }
 
 @immutable
@@ -279,7 +224,7 @@ class OnlineSession {
     this.rescheduledNote = '',
   });
 
-  final int id;
+  final String id;
   final String title;
   final SessionType type;
   final DateTime startsAt;
@@ -358,50 +303,6 @@ class OnlineSession {
         recording: recording,
         rescheduledNote: rescheduledNote,
       );
-
-  factory OnlineSession.fromJson(Map<String, dynamic> json) {
-    final starts = _date(json['starts_at']);
-    final ends = _date(json['ends_at'], starts.add(const Duration(hours: 1)));
-    final rsvp = json['rsvp'] as Map<String, dynamic>? ?? const {};
-    final access = json['access'] as Map<String, dynamic>? ?? const {};
-    final host = json['host'] as Map<String, dynamic>?;
-    final questions = json['questions'] as Map<String, dynamic>?;
-    final top = questions?['top'] as Map<String, dynamic>?;
-    final inApp = json['venue'] == 'in_app';
-    return OnlineSession(
-      id: _int(json['id']),
-      title: json['title'] as String? ?? '',
-      type: SessionType.parse(json['session_type']),
-      startsAt: starts,
-      endsAt: ends,
-      durationMinutes: _int(json['duration_minutes'] ?? 60),
-      audience: json['audience'] as String? ?? 'public',
-      imageUrl: json['image_url'] as String? ?? '',
-      platform: inApp
-          ? MeetingPlatform.jcfLive
-          : MeetingPlatform.fromJson(json['platform']),
-      cancelled: json['cancelled'] as bool? ?? false,
-      ended: json['ended'] as bool? ?? false,
-      questionsEnabled: json['questions_enabled'] as bool? ?? false,
-      questionsOpen: json['questions_open'] as bool? ?? false,
-      rsvp: RsvpStatus.parse(rsvp['status']),
-      goingCount: _int(rsvp['going_count']),
-      maybeCount: _int(rsvp['maybe_count']),
-      accessAllowed: access['allowed'] as bool? ?? true,
-      signInRequired: access['sign_in_required'] as bool? ?? false,
-      join: SessionJoinState.fromJson(json['join'], starts, ends),
-      questionCount: _int(json['question_count'] ?? questions?['count']),
-      description: json['description'] as String? ?? '',
-      language: json['language'] as String? ?? '',
-      hostName: host?['name'] as String? ?? '',
-      hostRole: host?['role'] as String? ?? '',
-      answeredCount: _int(questions?['answered_count']),
-      topQuestion: top?['text'] as String? ?? '',
-      attendance: SessionAttendance.fromJson(json['attendance']),
-      recording: SessionRecordingState.fromJson(json['recording']),
-      rescheduledNote: json['rescheduled_note'] as String? ?? '',
-    );
-  }
 }
 
 /// The session a question belongs to, as the cross-session lists carry it.
@@ -413,7 +314,7 @@ class QuestionSessionRef {
     required this.startsAt,
   });
 
-  final int id;
+  final String id;
   final String title;
   final DateTime startsAt;
 }
@@ -427,7 +328,7 @@ class MergedInto {
     this.answered = false,
   });
 
-  final int id;
+  final String id;
   final String text;
   final int? answerAtSeconds;
   final bool answered;
@@ -459,8 +360,8 @@ class SessionQuestion {
     this.session,
   });
 
-  final int id;
-  final int sessionId;
+  final String id;
+  final String sessionId;
   final String text;
   final String topic;
   final bool isAnonymous;
@@ -511,47 +412,6 @@ class SessionQuestion {
         mergedInto: mergedInto,
         session: session,
       );
-
-  factory SessionQuestion.fromJson(Map<String, dynamic> json) {
-    final merged = json['merged_into'] as Map<String, dynamic>?;
-    final session = json['session'] as Map<String, dynamic>?;
-    return SessionQuestion(
-      id: _int(json['id']),
-      sessionId: _int(json['session_id']),
-      text: json['text'] as String? ?? '',
-      topic: json['topic'] as String? ?? '',
-      isAnonymous: json['is_anonymous'] as bool? ?? false,
-      authorName: json['author_name'] as String? ?? '',
-      mine: json['mine'] as bool? ?? false,
-      status: QuestionStatus.parse(json['status']),
-      upvotes: _int(json['upvotes']),
-      upvoted: json['upvoted'] as bool? ?? false,
-      answeringNow: json['answering_now'] as bool? ?? false,
-      createdAt: _date(json['created_at']),
-      approvedAt: _dateOrNull(json['approved_at']),
-      answeredAt: _dateOrNull(json['answered_at']),
-      answerText: json['answer_text'] as String? ?? '',
-      answerAtSeconds: json['answer_at_seconds'] as int?,
-      queuePosition: json['queue_position'] as int?,
-      hiddenReason: json['hidden_reason'] as String? ?? '',
-      hiddenNote: json['hidden_note'] as String? ?? '',
-      mergedInto: merged == null
-          ? null
-          : MergedInto(
-              id: _int(merged['id']),
-              text: merged['text'] as String? ?? '',
-              answerAtSeconds: merged['answer_at_seconds'] as int?,
-              answered: merged['answered'] as bool? ?? false,
-            ),
-      session: session == null
-          ? null
-          : QuestionSessionRef(
-              id: _int(session['id']),
-              title: session['title'] as String? ?? '',
-              startsAt: _date(session['starts_at']),
-            ),
-    );
-  }
 }
 
 @immutable
@@ -569,20 +429,6 @@ class QuestionsPage {
   final bool open;
   final int count;
   final int answeredCount;
-
-  factory QuestionsPage.fromJson(Map<String, dynamic> json) {
-    final now = json['answering_now'] as Map<String, dynamic>?;
-    return QuestionsPage(
-      questions: [
-        for (final row in (json['results'] as List? ?? const []))
-          SessionQuestion.fromJson(row as Map<String, dynamic>),
-      ],
-      answeringNow: now == null ? null : SessionQuestion.fromJson(now),
-      open: json['open'] as bool? ?? false,
-      count: _int(json['count']),
-      answeredCount: _int(json['answered_count']),
-    );
-  }
 }
 
 /// What `join/` hands over: the link, ID and passcode of an outside
@@ -599,27 +445,11 @@ class JoinTicket {
   });
 
   final bool inApp;
-  final int eventId;
+  final String eventId;
   final String url;
   final MeetingPlatform platform;
   final String meetingId;
   final String passcode;
-
-  factory JoinTicket.fromJson(Map<String, dynamic> json) {
-    final url = json['url'] as String? ?? '';
-    var platform = MeetingPlatform.fromJson(json['platform']);
-    if (platform.label.isEmpty && url.isNotEmpty) {
-      platform = MeetingPlatform.fromUrl(url);
-    }
-    return JoinTicket(
-      inApp: json['in_app'] as bool? ?? false,
-      eventId: _int(json['event_id']),
-      url: url,
-      platform: platform,
-      meetingId: json['meeting_id'] as String? ?? '',
-      passcode: json['passcode'] as String? ?? '',
-    );
-  }
 }
 
 /// The server refused to hand over the link; [reason] as in
@@ -652,7 +482,7 @@ class RecordingChapter {
     this.mine = false,
   });
 
-  final int questionId;
+  final String questionId;
   final Duration at;
   final String text;
   final bool upvoted;
@@ -676,38 +506,13 @@ class SessionRecording {
   /// `replay` plays through the live replay screens; `external` opens
   /// [url].
   final String kind;
-  final int eventId;
+  final String eventId;
   final String url;
   final Duration? duration;
   final int answeredCount;
   final List<RecordingChapter> chapters;
 
   bool get isReplay => kind == 'replay';
-
-  factory SessionRecording.fromJson(Map<String, dynamic> json) {
-    final seconds = json['duration_seconds'] as int?;
-    return SessionRecording(
-      session: OnlineSession.fromJson(
-        json['session'] as Map<String, dynamic>? ?? const {},
-      ),
-      kind: json['kind'] as String? ?? '',
-      eventId: _int(json['event_id']),
-      url: json['url'] as String? ?? '',
-      duration: seconds == null ? null : Duration(seconds: seconds),
-      answeredCount: _int(json['answered_count']),
-      chapters: [
-        for (final row in (json['chapters'] as List? ?? const []))
-          if (row is Map<String, dynamic>)
-            RecordingChapter(
-              questionId: _int(row['question_id']),
-              at: Duration(seconds: _int(row['at_seconds'])),
-              text: row['text'] as String? ?? '',
-              upvoted: row['upvoted'] as bool? ?? false,
-              mine: row['mine'] as bool? ?? false,
-            ),
-      ],
-    );
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -720,20 +525,20 @@ class SessionsRepository {
   final Dio _dio;
 
   Future<List<OnlineSession>> list({bool past = false}) async {
-    final res = await _dio.get<Map<String, dynamic>>(
-      'sessions/',
+    final res = await _dio.get<List<dynamic>>(
+      'sessions',
       queryParameters: {'when': past ? 'past' : 'upcoming'},
     );
     return [
-      for (final row in (res.data?['results'] as List? ?? const []))
-        OnlineSession.fromJson(row as Map<String, dynamic>),
+      for (final row in res.data ?? const [])
+        if (row is Map<String, dynamic>) onlineSessionFromJiva(row),
     ];
   }
 
-  Future<OnlineSession> detail(int id) async {
+  Future<OnlineSession> detail(String id) async {
     try {
-      final res = await _dio.get<Map<String, dynamic>>('sessions/$id/');
-      return OnlineSession.fromJson(res.data!);
+      final res = await _dio.get<Map<String, dynamic>>('sessions/$id');
+      return onlineSessionFromJiva(res.data!);
     } on DioException catch (error) {
       if (error.response?.statusCode == 404) throw const SessionNotFound();
       rethrow;
@@ -741,53 +546,61 @@ class SessionsRepository {
   }
 
   /// Sets (or, with null, clears) the reader's answer.
-  Future<OnlineSession> setRsvp(int id, RsvpStatus? status) async {
+  Future<OnlineSession> setRsvp(String id, RsvpStatus? status) async {
     final res = status == null
-        ? await _dio.delete<Map<String, dynamic>>('sessions/$id/rsvp/')
+        ? await _dio.delete<Map<String, dynamic>>('sessions/$id/rsvp')
         : await _dio.put<Map<String, dynamic>>(
-            'sessions/$id/rsvp/',
-            data: {'status': status.wire},
+            'sessions/$id/rsvp',
+            data: {'status': status.jiva},
           );
-    return OnlineSession.fromJson(res.data!);
+    return onlineSessionFromJiva(res.data!);
   }
 
-  Future<QuestionsPage> questions(int id, QuestionSort sort) async {
+  Future<QuestionsPage> questions(String id, QuestionSort sort) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'sessions/$id/questions/',
-      queryParameters: {'sort': sort.wire},
+      'sessions/$id/questions',
+      queryParameters: {'sort': sort.wire.toUpperCase()},
     );
-    return QuestionsPage.fromJson(res.data!);
+    return questionsPageFromJiva(res.data!);
   }
 
   Future<SessionQuestion> ask(
-    int sessionId, {
+    String sessionId, {
     required String text,
     String topic = '',
     bool anonymous = false,
   }) async {
     try {
       final res = await _dio.post<Map<String, dynamic>>(
-        'sessions/$sessionId/questions/',
-        data: {'text': text, 'topic': topic, 'is_anonymous': anonymous},
+        'sessions/$sessionId/questions',
+        data: {
+          'text': text,
+          'topic': topic.toUpperCase(),
+          'is_anonymous': anonymous,
+        },
       );
-      return SessionQuestion.fromJson(res.data!);
+      return questionFromJiva(res.data!);
     } on DioException catch (error) {
       throw _rejected(error);
     }
   }
 
   Future<SessionQuestion> edit(
-    int questionId, {
+    String questionId, {
     required String text,
     String topic = '',
     bool anonymous = false,
   }) async {
     try {
       final res = await _dio.patch<Map<String, dynamic>>(
-        'questions/$questionId/',
-        data: {'text': text, 'topic': topic, 'is_anonymous': anonymous},
+        'questions/$questionId',
+        data: {
+          'text': text,
+          'topic': topic.toUpperCase(),
+          'is_anonymous': anonymous,
+        },
       );
-      return SessionQuestion.fromJson(res.data!);
+      return questionFromJiva(res.data!);
     } on DioException catch (error) {
       throw _rejected(error);
     }
@@ -796,7 +609,7 @@ class SessionsRepository {
   static Object _rejected(DioException error) {
     final code = error.response?.statusCode;
     final data = error.response?.data;
-    if (code == 400 || code == 429) {
+    if (code == 400 || code == 409 || code == 429) {
       return QuestionRejected(
         data is Map ? (data['detail'] as String? ?? '') : '',
         tooMany: code == 429,
@@ -805,90 +618,94 @@ class SessionsRepository {
     return error;
   }
 
-  Future<void> withdraw(int questionId) =>
-      _dio.delete<void>('questions/$questionId/');
+  Future<void> withdraw(String questionId) =>
+      _dio.delete<void>('questions/$questionId');
 
-  Future<SessionQuestion> question(int questionId) async {
+  Future<SessionQuestion> question(String questionId) async {
     try {
-      final res = await _dio.get<Map<String, dynamic>>(
-        'questions/$questionId/',
-      );
-      return SessionQuestion.fromJson(res.data!);
+      final res = await _dio.get<Map<String, dynamic>>('questions/$questionId');
+      return questionFromJiva(res.data!);
     } on DioException catch (error) {
       if (error.response?.statusCode == 404) throw const SessionNotFound();
       rethrow;
     }
   }
 
-  /// Toggles the reader's one upvote; the server's answer.
-  Future<({bool upvoted, int upvotes})> vote(int questionId) async {
-    final res = await _dio.post<Map<String, dynamic>>(
-      'questions/$questionId/vote/',
-    );
+  /// Adds ([up]) or takes back the reader's one upvote; the server's answer.
+  Future<({bool upvoted, int upvotes})> vote(
+    String questionId, {
+    required bool up,
+  }) async {
+    final path = 'questions/$questionId/vote';
+    final res = up
+        ? await _dio.put<Map<String, dynamic>>(path)
+        : await _dio.delete<Map<String, dynamic>>(path);
+    final upvotes = res.data?['upvotes'];
     return (
-      upvoted: res.data?['upvoted'] as bool? ?? false,
-      upvotes: _int(res.data?['upvotes']),
+      upvoted: res.data?['upvoted'] as bool? ?? up,
+      upvotes: upvotes is num ? upvotes.toInt() : 0,
     );
   }
 
-  Future<List<SessionQuestion>> mine() => _questions('questions/mine/');
+  Future<List<SessionQuestion>> mine() => _questions('questions/mine');
 
-  Future<List<SessionQuestion>> upvoted() => _questions('questions/upvoted/');
+  Future<List<SessionQuestion>> upvoted() => _questions('questions/upvoted');
 
   Future<List<SessionQuestion>> _questions(String path) async {
-    final res = await _dio.get<Map<String, dynamic>>(path);
+    final res = await _dio.get<List<dynamic>>(path);
     return [
-      for (final row in (res.data?['results'] as List? ?? const []))
-        SessionQuestion.fromJson(row as Map<String, dynamic>),
+      for (final row in res.data ?? const [])
+        if (row is Map<String, dynamic>) questionFromJiva(row),
     ];
   }
 
   /// The link, ID and passcode — only inside the window. [opening] says
   /// the reader is being handed over now (noted for attendance).
-  Future<JoinTicket> join(int id, {bool opening = false}) async {
+  Future<JoinTicket> join(String id, {bool opening = false}) async {
     try {
       final res = await _dio.post<Map<String, dynamic>>(
-        'sessions/$id/join/',
+        'sessions/$id/join',
         data: {'opening': opening},
       );
-      return JoinTicket.fromJson(res.data!);
+      return joinTicketFromJiva(res.data!);
     } on DioException catch (error) {
       final data = error.response?.data;
       if (error.response?.statusCode == 403 && data is Map) {
-        throw JoinRefused(data['reason'] as String? ?? '');
+        throw JoinRefused(joinReasonFromJiva(data['code']));
       }
       rethrow;
     }
   }
 
   Future<SessionAttendance> confirmAttendance(
-    int id, {
+    String id, {
     bool? attended,
     String? feedback,
     DateTime? openedAt,
     DateTime? returnedAt,
   }) async {
-    final res = await _dio.post<Map<String, dynamic>>(
-      'sessions/$id/attendance/',
+    final res = await _dio.put<Map<String, dynamic>>(
+      'sessions/$id/attendance',
       data: {
         'attended': ?attended,
-        'feedback': ?feedback,
+        if (feedback != null) 'feedback': feedback.toUpperCase(),
         if (openedAt != null) 'opened_at': openedAt.toUtc().toIso8601String(),
         if (returnedAt != null)
           'returned_at': returnedAt.toUtc().toIso8601String(),
       },
     );
-    return SessionAttendance.fromJson(res.data);
+    return attendanceFromJiva(res.data);
   }
 
-  Future<SessionRecording> recording(int id) async {
+  Future<SessionRecording> recording(String id) async {
     try {
       final res = await _dio.get<Map<String, dynamic>>(
-        'sessions/$id/recording/',
+        'sessions/$id/recording',
       );
-      return SessionRecording.fromJson(res.data!);
+      return recordingFromJiva(res.data!);
     } on DioException catch (error) {
-      if (error.response?.statusCode == 404) throw const SessionNotFound();
+      final code = error.response?.statusCode;
+      if (code == 404 || code == 403) throw const SessionNotFound();
       rethrow;
     }
   }
@@ -904,18 +721,18 @@ final sessionListProvider = FutureProvider.autoDispose
     );
 
 final sessionDetailProvider = FutureProvider.autoDispose
-    .family<OnlineSession, int>(
+    .family<OnlineSession, String>(
       (ref, id) => ref.watch(sessionsRepositoryProvider).detail(id),
     );
 
 final sessionQuestionsProvider = FutureProvider.autoDispose
-    .family<QuestionsPage, (int, QuestionSort)>(
+    .family<QuestionsPage, (String, QuestionSort)>(
       (ref, key) =>
           ref.watch(sessionsRepositoryProvider).questions(key.$1, key.$2),
     );
 
 final questionDetailProvider = FutureProvider.autoDispose
-    .family<SessionQuestion, int>(
+    .family<SessionQuestion, String>(
       (ref, id) => ref.watch(sessionsRepositoryProvider).question(id),
     );
 
@@ -929,6 +746,6 @@ final upvotedQuestionsProvider =
     );
 
 final sessionRecordingProvider = FutureProvider.autoDispose
-    .family<SessionRecording, int>(
+    .family<SessionRecording, String>(
       (ref, id) => ref.watch(sessionsRepositoryProvider).recording(id),
     );

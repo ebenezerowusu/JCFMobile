@@ -21,7 +21,7 @@ const questionsPollInterval = Duration(seconds: 20);
 class QuestionsScreen extends ConsumerStatefulWidget {
   const QuestionsScreen({super.key, required this.sessionId});
 
-  final int sessionId;
+  final String sessionId;
 
   @override
   ConsumerState<QuestionsScreen> createState() => _QuestionsScreenState();

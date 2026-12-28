@@ -23,7 +23,7 @@ const _maxRetained = 200;
 class LiveChatPanel extends ConsumerStatefulWidget {
   const LiveChatPanel({super.key, required this.eventId, required this.config});
 
-  final int eventId;
+  final String eventId;
   final LiveChatConfig config;
 
   @override
@@ -36,7 +36,13 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
   final _messages = <LiveChatMessage>[];
   LiveChatMessage? _pinned;
   Timer? _poll;
-  int? _cursor;
+
+  /// The newest message seen. JIVA's ids are time-ordered, so the later
+  /// id sorts last.
+  String? _cursor;
+
+  static String? _later(String? a, String b) =>
+      a == null || b.compareTo(a) > 0 ? b : a;
   bool _forbidden = false;
   bool _sending = false;
   DateTime? _lastSentAt;
@@ -94,7 +100,7 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
         if (_messages.isNotEmpty) {
           _cursor = _messages
               .where((m) => !m.pending)
-              .fold<int?>(_cursor, (acc, m) => m.id > (acc ?? 0) ? m.id : acc);
+              .fold<String?>(_cursor, (acc, m) => _later(acc, m.id));
         }
       });
       if (page.messages.isNotEmpty) _scrollToEnd();
@@ -145,7 +151,7 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
     }
 
     final optimistic = LiveChatMessage(
-      id: -DateTime.now().millisecondsSinceEpoch,
+      id: 'pending-${DateTime.now().millisecondsSinceEpoch}',
       displayName: '',
       role: 'participant',
       text: text,
@@ -169,7 +175,7 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
       setState(() {
         final index = _messages.indexOf(optimistic);
         if (index >= 0) _messages[index] = sent;
-        _cursor = sent.id > (_cursor ?? 0) ? sent.id : _cursor;
+        _cursor = _later(_cursor, sent.id);
         _lastSentAt = DateTime.now();
       });
       _startSlowWait(widget.config.slowModeSeconds);
@@ -220,7 +226,7 @@ class _LiveChatPanelState extends ConsumerState<LiveChatPanel> {
     final contactId = message.contactId;
     if (contactId == null) return;
     try {
-      await ref.read(liveRepositoryProvider).block(widget.eventId, contactId);
+      await ref.read(liveRepositoryProvider).block(widget.eventId, message.id);
       if (!mounted) return;
       setState(() => _messages.removeWhere((m) => m.contactId == contactId));
       messenger.showSnackBar(SnackBar(content: Text(t.userBlocked)));

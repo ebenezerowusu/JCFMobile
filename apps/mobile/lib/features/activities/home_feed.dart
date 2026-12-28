@@ -43,7 +43,7 @@ class ActivityItem {
   final String? programSlug;
 
   /// Set when the item is a live stream: a tap opens its player (9.2–9.4).
-  final int? liveEventId;
+  final String? liveEventId;
 
   /// live | starting_soon | upcoming — derived, so a cached item can never
   /// claim to be live after it has ended.
@@ -71,7 +71,7 @@ class ActivityItem {
     durationMinutes: activity.durationMinutes,
     activityId: activity.id,
     liveEventId: activity.destination.type == 'live'
-        ? int.tryParse(activity.destination.eventId)
+        ? activity.destination.eventId
         : null,
   );
 }
