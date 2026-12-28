@@ -350,7 +350,7 @@ class PracticeLogScreen extends ConsumerStatefulWidget {
 }
 
 class _PracticeLogScreenState extends ConsumerState<PracticeLogScreen> {
-  int? _practiceId;
+  String? _practiceId;
   int _minutes = 15;
   bool _yesterday = false;
   PracticeMood? _mood;
@@ -401,7 +401,7 @@ class _PracticeLogScreenState extends ConsumerState<PracticeLogScreen> {
 
   Future<void> _pickPractice(List<Practice> practices) async {
     final t = AppLocalizations.of(context)!;
-    final picked = await showJcfSheet<int>(
+    final picked = await showJcfSheet<String>(
       context: context,
       builder: (sheetContext) => SingleChildScrollView(
         child: Column(
@@ -415,7 +415,7 @@ class _PracticeLogScreenState extends ConsumerState<PracticeLogScreen> {
               trailing: _practiceId == null
                   ? const Icon(Icons.check_rounded, color: JcfColors.blue600)
                   : null,
-              onTap: () => Navigator.of(sheetContext).pop(0),
+              onTap: () => Navigator.of(sheetContext).pop(''),
             ),
             for (final p in practices)
               JcfListRow(
@@ -432,7 +432,7 @@ class _PracticeLogScreenState extends ConsumerState<PracticeLogScreen> {
     );
     if (picked == null) return;
     setState(() {
-      _practiceId = picked == 0 ? null : picked;
+      _practiceId = picked.isEmpty ? null : picked;
       final chosen = practices.where((p) => p.id == picked).firstOrNull;
       if (chosen != null) _minutes = chosen.minutes;
     });

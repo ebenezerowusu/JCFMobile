@@ -6,6 +6,7 @@ import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
 import '../home/student_home_repository.dart' show StudentMentor;
 import '../lessons/course_models.dart';
+import 'practice_api.dart';
 import 'practice_repository.dart';
 
 /// The InnerSpace journey (designs 6.11–6.15, 6.18). A level is a module
@@ -15,6 +16,8 @@ import 'practice_repository.dart';
 
 DateTime? _date(Object? value) =>
     value is String ? DateTime.tryParse(value)?.toLocal() : null;
+
+String? _id(Object? value) => value == null || value == '' ? null : '$value';
 
 int _percent(Object? value) => value is num ? value.round().clamp(0, 100) : 0;
 
@@ -55,7 +58,8 @@ class JourneyLevel {
     this.notify = false,
   });
 
-  final int id;
+  /// JIVA's id: the level's course.
+  final String id;
   final int number;
   final String title;
   final String summary;
@@ -73,7 +77,7 @@ class JourneyLevel {
   final bool notify;
 
   factory JourneyLevel.fromJson(Map<String, dynamic> json) => JourneyLevel(
-    id: json['id'] as int? ?? 0,
+    id: _id(json['id']) ?? '',
     number: json['number'] as int? ?? 1,
     title: json['title'] as String? ?? '',
     summary: json['summary'] as String? ?? '',
@@ -114,7 +118,7 @@ class Journey {
   final String programTitle;
   final int? levelNumber;
   final int levelCount;
-  final int? currentLevelId;
+  final String? currentLevelId;
 
   /// Lessons done across the whole course.
   final int percent;
@@ -128,7 +132,7 @@ class Journey {
     programTitle: json['program_title'] as String? ?? '',
     levelNumber: json['level_number'] as int?,
     levelCount: json['level_count'] as int? ?? 0,
-    currentLevelId: json['current_level_id'] as int?,
+    currentLevelId: _id(json['current_level_id']),
     percent: _percent(json['percent']),
     levels: [
       for (final row in (json['levels'] as List? ?? const []))
@@ -204,7 +208,7 @@ class LevelUnlock {
 
   final int? afterLevel;
   final String afterTitle;
-  final int? afterLevelId;
+  final String? afterLevelId;
   final String prerequisiteTitle;
   final String? prerequisiteSlug;
   final int lessonsLeft;
@@ -219,7 +223,7 @@ class LevelUnlock {
     return LevelUnlock(
       afterLevel: json['after_level'] as int?,
       afterTitle: json['after_title'] as String? ?? '',
-      afterLevelId: json['after_level_id'] as int?,
+      afterLevelId: _id(json['after_level_id']),
       prerequisiteTitle: json['prerequisite_title'] as String? ?? '',
       prerequisiteSlug: json['prerequisite_slug'] as String?,
       lessonsLeft: json['lessons_left'] as int? ?? 0,
@@ -324,7 +328,7 @@ class CompletedLevel {
     this.certificateRevoked = false,
   });
 
-  final int id;
+  final String id;
   final int number;
   final String title;
   final String summary;
@@ -342,7 +346,7 @@ class CompletedLevel {
   final int reflectionsDone;
 
   factory CompletedLevel.fromJson(Map<String, dynamic> json) => CompletedLevel(
-    id: json['id'] as int? ?? 0,
+    id: _id(json['id']) ?? '',
     number: json['number'] as int? ?? 1,
     title: json['title'] as String? ?? '',
     summary: json['summary'] as String? ?? '',
@@ -369,7 +373,7 @@ class NextLevel {
     this.percent = 0,
   });
 
-  final int id;
+  final String id;
   final int number;
   final String title;
   final int percent;
@@ -377,7 +381,7 @@ class NextLevel {
   static NextLevel? fromJson(Object? json) {
     if (json is! Map<String, dynamic>) return null;
     return NextLevel(
-      id: json['id'] as int? ?? 0,
+      id: _id(json['id']) ?? '',
       number: json['number'] as int? ?? 1,
       title: json['title'] as String? ?? '',
       percent: _percent(json['percent']),
@@ -469,7 +473,7 @@ class StudentProgress {
   final bool hasJourney;
   final int? levelNumber;
   final String levelTitle;
-  final int? levelId;
+  final String? levelId;
   final int levelPercent;
   final int levelCount;
   final int percent;
@@ -494,7 +498,7 @@ class StudentProgress {
       hasJourney: json['has_journey'] as bool? ?? false,
       levelNumber: json['level_number'] as int?,
       levelTitle: json['level_title'] as String? ?? '',
-      levelId: json['level_id'] as int?,
+      levelId: _id(json['level_id']),
       levelPercent: _percent(json['level_percent']),
       levelCount: json['level_count'] as int? ?? 0,
       percent: _percent(json['percent']),
@@ -517,39 +521,38 @@ class StudentProgress {
 // Repository & providers
 // ---------------------------------------------------------------------------
 
+/// The journey on JIVA (`/v1/journey…`), mapped in practice_api.dart.
 class JourneyRepository {
   JourneyRepository(this._dio);
 
   final Dio _dio;
 
+  /// Whether "Notify me when it opens" can be saved. JIVA has no level
+  /// notifications yet (D-351), so the switch is hidden.
+  bool get canNotify => false;
+
   Future<Journey> journey() async {
-    final res = await _dio.get<Map<String, dynamic>>('journey/');
-    return Journey.fromJson(res.data ?? const {});
+    final res = await _dio.get<Map<String, dynamic>>('journey');
+    return journeyFromJiva(res.data ?? const {});
   }
 
-  Future<LevelDetail> level(int id) async {
-    final res = await _dio.get<Map<String, dynamic>>('journey/levels/$id/');
-    return LevelDetail.fromJson(res.data!);
+  Future<LevelDetail> level(String id) async {
+    final res = await _dio.get<Map<String, dynamic>>('journey/levels/$id');
+    return levelDetailFromJiva(res.data!);
   }
 
   Future<CompletedLevels> completed() async {
-    final res = await _dio.get<Map<String, dynamic>>('journey/completed/');
-    return CompletedLevels.fromJson(res.data ?? const {});
+    final res = await _dio.get<Map<String, dynamic>>('journey/completed');
+    return completedLevelsFromJiva(res.data ?? const {});
   }
 
-  /// "Notify me when it opens" (6.14, D-171): on or off. Returns what the
-  /// server now holds.
-  Future<bool> setNotify(int id, {required bool enabled}) async {
-    final path = 'journey/levels/$id/notify/';
-    final res = enabled
-        ? await _dio.post<Map<String, dynamic>>(path)
-        : await _dio.delete<Map<String, dynamic>>(path);
-    return res.data?['notify'] as bool? ?? enabled;
-  }
+  /// "Notify me when it opens" (6.14, D-171). Not on JIVA yet (D-351):
+  /// nothing is sent and the switch stays off.
+  Future<bool> setNotify(String id, {required bool enabled}) async => false;
 
   Future<StudentProgress> progress() async {
-    final res = await _dio.get<Map<String, dynamic>>('student/progress/');
-    return StudentProgress.fromJson(res.data ?? const {});
+    final res = await _dio.get<Map<String, dynamic>>('journey/progress');
+    return studentProgressFromJiva(res.data ?? const {});
   }
 }
 
@@ -562,12 +565,11 @@ final journeyProvider = FutureProvider.autoDispose<Journey>((ref) {
   return ref.watch(journeyRepositoryProvider).journey();
 });
 
-final levelDetailProvider = FutureProvider.autoDispose.family<LevelDetail, int>(
-  (ref, id) {
-    ref.watch(authControllerProvider);
-    return ref.watch(journeyRepositoryProvider).level(id);
-  },
-);
+final levelDetailProvider = FutureProvider.autoDispose
+    .family<LevelDetail, String>((ref, id) {
+      ref.watch(authControllerProvider);
+      return ref.watch(journeyRepositoryProvider).level(id);
+    });
 
 final completedLevelsProvider = FutureProvider.autoDispose<CompletedLevels>((
   ref,
@@ -596,5 +598,10 @@ void refreshJourney(WidgetRef ref) {
 const journeyRoute = '/practice/journey';
 const completedLevelsRoute = '/practice/journey/completed';
 const studentProgressRoute = '/practice/progress';
-String levelRoute(int id) => '/practice/journey/levels/$id';
-String levelLessonsRoute(int id) => '/practice/journey/levels/$id/lessons';
+
+/// A JIVA level id (a UUID).
+bool isLevelId(String id) => RegExp(
+  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+).hasMatch(id);
+String levelRoute(String id) => '/practice/journey/levels/$id';
+String levelLessonsRoute(String id) => '/practice/journey/levels/$id/lessons';

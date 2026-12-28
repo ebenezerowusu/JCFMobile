@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import 'practice_api.dart';
 
 /// The design's four practice categories (D-162). [other] is anything the
 /// app does not know yet, shown without a category label.
@@ -15,13 +16,14 @@ enum PracticeCategory {
 
   /// The server's value; the pre-D-162 values still read sensibly
   /// (breathing is breath, the rest meditation).
-  static PracticeCategory parse(String? value) => switch (value) {
-    'meditation' || 'morning' || 'reflection' || 'general' => meditation,
-    'breath' || 'breathing' => breath,
-    'body' => body,
-    'sleep' => sleep,
-    _ => other,
-  };
+  static PracticeCategory parse(String? value) =>
+      switch (value?.toLowerCase()) {
+        'meditation' || 'morning' || 'reflection' || 'general' => meditation,
+        'breath' || 'breathing' => breath,
+        'body' => body,
+        'sleep' => sleep,
+        _ => other,
+      };
 }
 
 /// The library's length chips (D-162): up to 10, 10–20 and over 20
@@ -103,7 +105,8 @@ class Practice {
     this.locked = false,
   });
 
-  final int id;
+  /// JIVA's UUID.
+  final String id;
   final String slug;
   final String title;
   final String description;
@@ -177,11 +180,11 @@ class Practice {
   factory Practice.fromJson(Map<String, dynamic> json) {
     final audience = json['audience'] as String? ?? 'members';
     return Practice(
-      id: json['id'] as int,
+      id: '${json['id'] ?? ''}',
       slug: json['slug'] as String? ?? '',
       title: json['title'] as String,
       description: json['description'] as String? ?? '',
-      category: json['category'] as String? ?? 'meditation',
+      category: (json['category'] as String? ?? 'meditation').toLowerCase(),
       minutes: json['minutes'] as int? ?? 10,
       audioUrl: json['audio_url'] as String? ?? '',
       audience: audience,
@@ -277,7 +280,7 @@ enum PracticeMood { restless, tired, steady, calm, clear }
 class PracticeLogResult {
   const PracticeLogResult({required this.id, required this.streakDays});
 
-  final int id;
+  final String id;
   final int streakDays;
 }
 
@@ -286,63 +289,66 @@ class PracticeRepository {
 
   final Dio _dio;
 
+  /// The library (`/v1/practice/practices`), mapped in practice_api.dart.
   Future<List<Practice>> list() async {
-    final res = await _dio.get<Map<String, dynamic>>('practices/');
+    final res = await _dio.get<List<dynamic>>('practice/practices');
     return [
-      for (final row in (res.data?['results'] as List? ?? []))
-        Practice.fromJson(row as Map<String, dynamic>),
+      for (final row in (res.data ?? const []))
+        practiceFromJiva(row as Map<String, dynamic>),
     ];
   }
 
   Future<Practice> detail(String slug) async {
-    final res = await _dio.get<Map<String, dynamic>>('practices/$slug/');
-    return Practice.fromJson(res.data!);
+    final res = await _dio.get<Map<String, dynamic>>(
+      'practice/practices/$slug',
+    );
+    return practiceFromJiva(res.data!);
   }
 
   Future<PracticeSummary> summary() async {
-    final res = await _dio.get<Map<String, dynamic>>('practice/summary/');
-    return PracticeSummary.fromJson(res.data!);
+    final res = await _dio.get<Map<String, dynamic>>('practice/summary');
+    return summaryFromJiva(res.data!);
   }
 
   /// Records a session. A guided session needs [practiceId]; a timer or
   /// hand log may have none.
   Future<PracticeLogResult> log({
     required PracticeLogKind kind,
-    int? practiceId,
+    String? practiceId,
     int? minutes,
     DateTime? startedAt,
     PracticeMood? mood,
     String note = '',
   }) async {
     final res = await _dio.post<Map<String, dynamic>>(
-      'practice/log/',
+      'practice/logs',
       data: {
-        'kind': kind.name,
+        'kind': kind.name.toUpperCase(),
         'practice_id': ?practiceId,
         'minutes': ?minutes,
         if (startedAt != null)
           'started_at': startedAt.toUtc().toIso8601String(),
-        if (mood != null) 'mood': mood.name,
+        if (mood != null) 'mood': mood.name.toUpperCase(),
         if (note.isNotEmpty) 'note': note,
       },
     );
     final data = res.data ?? const {};
     return PracticeLogResult(
-      id: data['id'] as int? ?? 0,
+      id: '${data['id'] ?? ''}',
       streakDays: data['streak_days'] as int? ?? 0,
     );
   }
 
   /// Adds the mood and note after the session; an empty note clears it.
-  Future<void> updateLog(int id, {PracticeMood? mood, String? note}) async {
+  Future<void> updateLog(String id, {PracticeMood? mood, String? note}) async {
     await _dio.patch<Object?>(
-      'practice/logs/$id/',
-      data: {'mood': mood?.name ?? '', 'note': ?note},
+      'practice/logs/$id',
+      data: {'mood': mood?.name.toUpperCase() ?? '', 'note': ?note},
     );
   }
 
-  Future<void> deleteLog(int id) async {
-    await _dio.delete<Object?>('practice/logs/$id/');
+  Future<void> deleteLog(String id) async {
+    await _dio.delete<Object?>('practice/logs/$id');
   }
 }
 

@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 
 import '../certificates/certificate_routes.dart';
 
+import 'journey_models.dart' show isLevelId;
 import 'journey_screens.dart';
 import 'practice_calendar_screen.dart';
 import 'practice_complete_screen.dart';
@@ -43,17 +44,17 @@ List<GoRoute> practiceTabRoutes() => [
       ),
       GoRoute(
         path: 'levels/:id',
-        redirect: (_, state) =>
-            int.tryParse(state.pathParameters['id'] ?? '') == null
-            ? '/practice/journey'
-            : null,
+        // JIVA level ids are UUIDs; an old numeric link goes to the map.
+        redirect: (_, state) => isLevelId(state.pathParameters['id'] ?? '')
+            ? null
+            : '/practice/journey',
         builder: (_, state) =>
-            LevelDetailScreen(id: int.parse(state.pathParameters['id']!)),
+            LevelDetailScreen(id: state.pathParameters['id']!),
         routes: [
           GoRoute(
             path: 'lessons',
             builder: (_, state) =>
-                LevelLessonsScreen(id: int.parse(state.pathParameters['id']!)),
+                LevelLessonsScreen(id: state.pathParameters['id']!),
           ),
         ],
       ),
