@@ -557,10 +557,6 @@ class DownloadController extends Notifier<DownloadsState> {
               for (final r in expired)
                 if (!r.isTrack) r.objectId,
             ],
-            tracks: [
-              for (final r in expired)
-                if (r.isTrack) r.objectId,
-            ],
           );
     } catch (_) {
       return;
@@ -570,10 +566,13 @@ class DownloadController extends Notifier<DownloadsState> {
     for (final r in expired) {
       final current = state.records[r.key];
       if (current == null) continue;
-      if (access.allows(r.kind, r.objectId)) {
-        _put(current.copyWith(checkedAt: now));
-      } else {
-        lost.add(current);
+      switch (access.allows(r.kind, r.objectId)) {
+        case true:
+          _put(current.copyWith(checkedAt: now));
+        case false:
+          lost.add(current);
+        case null:
+          break; // not checked here: stays expired until it can be
       }
     }
     if (lost.isEmpty) {

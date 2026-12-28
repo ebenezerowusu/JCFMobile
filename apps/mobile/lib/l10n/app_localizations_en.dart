@@ -13170,6 +13170,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'You sign in with your email. We’ll send a code to the new address to check it’s yours; the office then approves the change.';
 
   @override
+  String get pfEmailChangeIntroNow =>
+      'You sign in with your email. We’ll send a code to the new address to check it’s yours; it changes as soon as you enter the code.';
+
+  @override
+  String pfEmailChanged(String email) {
+    return 'You now sign in with $email. Your other devices were signed out.';
+  }
+
+  @override
   String get pfNewEmail => 'New email';
 
   @override

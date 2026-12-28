@@ -203,7 +203,7 @@ void main() {
       phone(tester);
       supportRepo.status = PrivacyStatus(
         accountDeletion: PrivacyRequest(
-          id: 2,
+          id: 'd2',
           status: 'pending',
           dueBy: DateTime(2027, 1, 5),
         ),

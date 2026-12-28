@@ -26,14 +26,6 @@ void main() {
       });
       draft.set('profession', 'Teacher', 'Teacher');
       expect(container.read(profileDraftProvider).isEmpty, isTrue);
-      draft.setVerifiedEmail('New@Example.com', 'tok', 'old@example.com');
-      expect(
-        container.read(profileDraftProvider).changes['email'],
-        'new@example.com',
-      );
-      expect(container.read(profileDraftProvider).emailToken, 'tok');
-      draft.undo('email');
-      expect(container.read(profileDraftProvider).emailToken, isNull);
       draft.set('centre', '2', '1', label: 'Tema Centre');
       expect(
         container.read(profileDraftProvider).labels['centre'],
@@ -300,7 +292,7 @@ void main() {
       expect(find.byKey(const ValueKey('pf-field-telephone')), findsOneWidget);
     });
 
-    testWidgets('a new email needs its code, then joins the changes', (
+    testWidgets('a new email needs its code, then changes at once', (
       tester,
     ) async {
       pfRepo.emailChangeOn = true;
@@ -327,12 +319,19 @@ void main() {
         '123456',
       );
       await tapKey(tester, 'pf-email-confirm');
-      expect(find.byKey(const ValueKey('pf-email-new')), findsOneWidget);
-      await tapKey(tester, 'pf-review');
-      expect(find.text('new@example.com'), findsOneWidget);
-      await tapKey(tester, 'pf-send');
-      expect(pfRepo.submitted.single.changes['email'], 'new@example.com');
-      expect(pfRepo.submitted.single.emailToken, 'token-for-new@example.com');
+      expect(pfRepo.emailChanges, ['new@example.com']);
+      expect(
+        find.text(
+          'You now sign in with new@example.com. '
+          'Your other devices were signed out.',
+        ),
+        findsOneWidget,
+      );
+      // Not a change for the office.
+      final scope = ProviderScope.containerOf(
+        tester.element(find.byType(Scaffold).first),
+      );
+      expect(scope.read(profileDraftProvider).isEmpty, isTrue);
     });
 
     testWidgets('an email already in use is explained', (tester) async {
@@ -350,25 +349,6 @@ void main() {
       await tapKey(tester, 'pf-leader-switch');
       expect(pfRepo.leaderSwitches, [false]);
       expect(pfRepo.submitted, isEmpty);
-    });
-
-    testWidgets('undoing the email drops its code proof', (tester) async {
-      await openProfile(tester, '/profile/contact/email');
-      await tester.enterText(
-        find.byKey(const ValueKey('pf-email-input')).first,
-        'new@example.com',
-      );
-      await tapKey(tester, 'pf-email-send');
-      await tester.enterText(
-        find.byKey(const ValueKey('pf-email-code')).first,
-        '123456',
-      );
-      await tapKey(tester, 'pf-email-confirm');
-      await tester.pumpWidget(profileApp('/profile/contact'));
-      await tester.pumpAndSettle();
-      await tapKey(tester, 'pf-review');
-      await tapKey(tester, 'pf-undo-email');
-      expect(find.text('Nothing to send yet'), findsOneWidget);
     });
   });
 

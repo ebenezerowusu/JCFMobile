@@ -849,9 +849,6 @@ class _SignInEmail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context)!;
-    final pendingNew = ref.watch(
-      profileDraftProvider.select((d) => d.changes['email']),
-    );
     final waiting = profile.pendingFields.contains('email');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -892,13 +889,7 @@ class _SignInEmail extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 6),
-        if (pendingNew != null)
-          JcfNote(
-            key: const ValueKey('pf-email-new'),
-            icon: Icons.mark_email_read_outlined,
-            child: Text(t.pfEmailConfirmedNote(pendingNew)),
-          )
-        else if (waiting)
+        if (waiting)
           Text(
             t.pfFieldWaiting,
             style: JcfText.meta.copyWith(color: JcfColors.warnInk),
@@ -982,7 +973,8 @@ class _LeaderSwitchState extends ConsumerState<_LeaderSwitch> {
 }
 
 /// Changing the sign-in email (20.4, S-09): a code goes to the NEW address
-/// first; once confirmed, the change joins the draft for the office.
+/// first; confirming it changes the email at once and signs out the
+/// member's other devices (D-370).
 class EmailChangeScreen extends ConsumerStatefulWidget {
   const EmailChangeScreen({super.key});
 
@@ -1032,21 +1024,19 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     }
   }
 
-  Future<void> _confirm(ProfileData profile) async {
+  Future<void> _confirm() async {
     final t = AppLocalizations.of(context)!;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final token = await ref
+      await ref
           .read(profileRepositoryProvider)
           .confirmEmailCode(_sentTo, _code.text.trim());
-      ref
-          .read(profileDraftProvider.notifier)
-          .setVerifiedEmail(_sentTo, token, profile.email);
+      ref.invalidate(myProfileProvider);
       if (!mounted) return;
-      profileSnack(context, t.pfEmailConfirmed);
+      profileSnack(context, t.pfEmailChanged(_sentTo));
       context.pop();
     } catch (error) {
       if (mounted) setState(() => _error = profileError(t, error));
@@ -1068,7 +1058,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
           : ListView(
               padding: profilePadding(context),
               children: [
-                Text(t.pfEmailChangeIntro, style: JcfText.body),
+                Text(t.pfEmailChangeIntroNow, style: JcfText.body),
                 const SizedBox(height: 14),
                 JcfTextField(
                   key: const ValueKey('pf-email-input'),
@@ -1116,7 +1106,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                     key: const ValueKey('pf-email-confirm'),
                     label: t.pfConfirmCode,
                     loading: _busy,
-                    onPressed: _busy ? null : () => _confirm(profile),
+                    onPressed: _busy ? null : _confirm,
                   ),
                   const SizedBox(height: 8),
                   JcfButton(

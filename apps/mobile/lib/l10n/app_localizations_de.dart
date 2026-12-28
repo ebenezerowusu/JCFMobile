@@ -13289,6 +13289,15 @@ class AppLocalizationsDe extends AppLocalizations {
       'Du meldest dich mit deiner E-Mail an. Wir schicken einen Code an die neue Adresse, um zu prüfen, dass sie dir gehört; danach stimmt das Büro der Änderung zu.';
 
   @override
+  String get pfEmailChangeIntroNow =>
+      'Sie melden sich mit Ihrer E-Mail an. Wir senden einen Code an die neue Adresse, um zu prüfen, dass sie Ihnen gehört; sie ändert sich, sobald Sie den Code eingeben.';
+
+  @override
+  String pfEmailChanged(String email) {
+    return 'Sie melden sich jetzt mit $email an. Ihre anderen Geräte wurden abgemeldet.';
+  }
+
+  @override
   String get pfNewEmail => 'Neue E-Mail';
 
   @override

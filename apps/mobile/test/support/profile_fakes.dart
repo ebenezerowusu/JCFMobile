@@ -116,6 +116,7 @@ class FakeProfileRepository extends ProfileRepository {
   final List<ProfileDraft> submitted = [];
   final List<String> withdrawn = [];
   final List<String> codeRequests = [];
+  final List<String> emailChanges = [];
 
   /// Off on JIVA for now (D-349); tests of those screens switch them on.
   bool emailChangeOn = false;
@@ -196,11 +197,12 @@ class FakeProfileRepository extends ProfileRepository {
   }
 
   @override
-  Future<String> confirmEmailCode(String email, String code) async {
+  Future<ProfileData> confirmEmailCode(String email, String code) async {
     if (code != validCode) {
       throw const ProfileRejected('invalid_code', field: 'email');
     }
-    return 'token-for-$email';
+    emailChanges.add(email);
+    return profileData;
   }
 
   @override
@@ -237,14 +239,14 @@ class FakeProfileRepository extends ProfileRepository {
       ActivityPage(activityByKind[kind] ?? const []);
 
   @override
-  Future<ActivityItem> activityDetail(String source, int id) async {
+  Future<ActivityItem> activityDetail(String source, String id) async {
     final item = details['$source:$id'];
     if (item == null) throw const ProfileNotFound();
     return item;
   }
 
   @override
-  Future<void> hideActivity(String source, int id) async {
+  Future<void> hideActivity(String source, String id) async {
     if (source != 'practice' && source != 'learning' && source != 'level') {
       throw const ProfileRejected('not_hideable');
     }
@@ -252,7 +254,7 @@ class FakeProfileRepository extends ProfileRepository {
   }
 
   @override
-  Future<void> unhideActivity(String source, int id) async =>
+  Future<void> unhideActivity(String source, String id) async =>
       unhidden.add('$source:$id');
 }
 

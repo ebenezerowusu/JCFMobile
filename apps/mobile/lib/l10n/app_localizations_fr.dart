@@ -13293,6 +13293,15 @@ class AppLocalizationsFr extends AppLocalizations {
       'Vous vous connectez avec votre e-mail. Nous enverrons un code à la nouvelle adresse pour vérifier qu’elle est à vous ; le bureau approuve ensuite la modification.';
 
   @override
+  String get pfEmailChangeIntroNow =>
+      'Vous vous connectez avec votre e-mail. Nous enverrons un code à la nouvelle adresse pour vérifier qu’elle est à vous ; il change dès que vous saisissez le code.';
+
+  @override
+  String pfEmailChanged(String email) {
+    return 'Vous vous connectez désormais avec $email. Vos autres appareils ont été déconnectés.';
+  }
+
+  @override
   String get pfNewEmail => 'Nouvel e-mail';
 
   @override

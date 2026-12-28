@@ -13220,6 +13220,15 @@ class AppLocalizationsPt extends AppLocalizations {
       'Inicia sessão com o seu e-mail. Enviamos um código para o novo endereço para confirmar que é seu; depois a secretaria aprova a alteração.';
 
   @override
+  String get pfEmailChangeIntroNow =>
+      'Inicia sessão com o seu e-mail. Enviamos um código para o novo endereço para confirmar que é seu; muda assim que introduzir o código.';
+
+  @override
+  String pfEmailChanged(String email) {
+    return 'Agora inicia sessão com $email. A sessão foi terminada nos seus outros dispositivos.';
+  }
+
+  @override
   String get pfNewEmail => 'Novo e-mail';
 
   @override

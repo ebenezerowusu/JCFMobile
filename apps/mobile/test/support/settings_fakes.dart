@@ -146,18 +146,18 @@ class FakeSupportRepo extends SupportRepository {
     teachings: 1550,
     languages: 2,
     website: 'https://www.jancosmicfoundation.org',
-    centre: SupportCentre(id: 1, name: 'Accra Centre', phone: '+233 30 1'),
+    centre: SupportCentre(id: 'c1', name: 'Accra Centre', phone: '+233 30 1'),
   );
   bool infoFails = false;
   List<FaqEntry> faqEntries = const [
     FaqEntry(
-      id: 1,
+      id: 'f1',
       category: 'account',
       question: 'Why can’t I create an account?',
       answer: 'Accounts come from your centre’s records.',
     ),
     FaqEntry(
-      id: 2,
+      id: 'f2',
       category: 'payments',
       question: 'Is my payment safe?',
       answer: 'Payments are handled by Paystack.',
@@ -165,7 +165,7 @@ class FakeSupportRepo extends SupportRepository {
   ];
   bool faqFallback = false;
   final List<(String, String?)> faqQueries = [];
-  final List<(int, bool)> votes = [];
+  final List<(String, bool)> votes = [];
   final List<ProblemReportDraft> reports = [];
   String? reportRejects;
   List<ProblemReport> mine = const [];
@@ -195,14 +195,14 @@ class FakeSupportRepo extends SupportRepository {
   }
 
   @override
-  Future<void> faqHelpful(int id, bool helpful) async =>
+  Future<void> faqHelpful(String id, bool helpful) async =>
       votes.add((id, helpful));
 
   @override
   Future<ProblemReport> report(ProblemReportDraft draft) async {
     if (reportRejects != null) throw SupportRejected(reportRejects!);
     reports.add(draft);
-    return ProblemReport(id: 1, reference: 'JCF-PR-000001');
+    return const ProblemReport(id: 'p1', reference: 'JCF-PR-000001');
   }
 
   @override
@@ -215,7 +215,7 @@ class FakeSupportRepo extends SupportRepository {
   Future<PrivacyRequest> requestExport() async {
     exports++;
     final r = PrivacyRequest(
-      id: 1,
+      id: 'x1',
       status: 'pending',
       createdAt: DateTime(2026, 12, 6),
       dueBy: DateTime(2027, 1, 5),
@@ -231,7 +231,7 @@ class FakeSupportRepo extends SupportRepository {
   Future<PrivacyRequest> requestDeletion({String reason = ''}) async {
     deletions.add(reason);
     final r = PrivacyRequest(
-      id: 2,
+      id: 'd2',
       status: 'pending',
       createdAt: DateTime(2026, 12, 6),
       dueBy: DateTime(2027, 1, 5),
@@ -244,7 +244,7 @@ class FakeSupportRepo extends SupportRepository {
   Future<PrivacyRequest> cancelDeletion() async {
     cancels++;
     status = PrivacyStatus(dataExport: status.dataExport);
-    return const PrivacyRequest(id: 2, status: 'cancelled');
+    return const PrivacyRequest(id: 'd2', status: 'cancelled');
   }
 }
 

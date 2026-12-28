@@ -1,12 +1,11 @@
 // The profile from the JIVA API (`me/profile`, `me/preferences`,
-// `me/changes`), read into the app's models so the profile screens stay as
-// they are.
+// `me/changes`, `me/card`, `me/activity`), read into the app's models so the
+// profile screens stay as they are.
 //
 // JIVA names fields in capitals (NAME, PHONE, CENTRE) and keeps a country
 // as its code, sending its English name alongside; the app keeps its own
-// field names and shows the name. Not on JIVA yet: the second phone,
-// changing the email, the photo, the card's number and the student's level
-// summary (D-349).
+// field names and shows the name. Statuses and kinds come in capitals and
+// are read in lower case.
 
 import 'profile_models.dart';
 
@@ -20,7 +19,9 @@ const jivaProfileFields = {
   'hometown': 'HOMETOWN',
   'country': 'COUNTRY',
   'phone': 'PHONE',
+  'telephone': 'TELEPHONE',
   'centre': 'CENTRE',
+  'photo': 'PHOTO',
 };
 
 /// JIVA field (any case) → app field; unknown ones pass through lower-case.
@@ -53,8 +54,7 @@ ProfileData profileFromJiva(Map<String, dynamic> json) {
     'country': _s(json['country_name']).isNotEmpty
         ? json['country_name']
         : json['country'],
-    // Photos cannot be changed on JIVA yet (D-349).
-    'photos_enabled': false,
+    'photos_enabled': json['photos_enabled'] == true,
     'pending_fields': [
       for (final f in (json['pending_fields'] as List? ?? const []))
         if (f is String) appProfileField(f),
@@ -112,3 +112,19 @@ ProfileRejected profileRejectedFromJiva(Object? data) {
         : appProfileField(field),
   );
 }
+
+/// `me/card` as the app's card.
+MembershipCard cardFromJiva(Map<String, dynamic> json) =>
+    MembershipCard.fromJson({
+      ...json,
+      'status': _s(json['status']).toLowerCase(),
+      'revoked': false,
+    });
+
+/// One `me/activity` entry; JIVA ids are `<source>:<uuid>`.
+ActivityItem activityFromJiva(Map<String, dynamic> json) =>
+    ActivityItem.fromJson({
+      ...json,
+      'occurred_at': json['occurred_at'],
+      'status': _s(json['status']).toLowerCase(),
+    });

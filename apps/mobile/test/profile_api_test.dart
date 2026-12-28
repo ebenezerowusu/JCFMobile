@@ -3,11 +3,13 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jcf_api_client/jcf_api_client.dart';
 import 'package:jcf_mobile/features/profile/profile_models.dart';
 
 /// The profile reads the JIVA API (`me/profile`, `me/preferences`,
-/// `me/changes`): the paths called, what is sent, and how JIVA's answers
-/// become the app's profile, requests and refusals.
+/// `me/changes`, `me/email`, `me/photo`, `me/card`, `me/activity`): the
+/// paths called, what is sent, and how JIVA's answers become the app's
+/// profile, requests, card, activity and refusals.
 
 class _FakeAdapter implements HttpClientAdapter {
   _FakeAdapter(this.routes);
@@ -15,6 +17,7 @@ class _FakeAdapter implements HttpClientAdapter {
   /// "METHOD path" → (status, body).
   final Map<String, (int, Object)> routes;
   final bodies = <String, Object?>{};
+  final extras = <String, Map<String, dynamic>>{};
 
   @override
   Future<ResponseBody> fetch(
@@ -25,6 +28,7 @@ class _FakeAdapter implements HttpClientAdapter {
     final key =
         '${options.method} ${options.uri.path.replaceFirst('/v1/', '')}';
     bodies[key] = options.data;
+    extras[key] = options.extra;
     final (status, body) = routes[key] ?? (404, const {});
     return ResponseBody.fromString(
       jsonEncode(body),
@@ -122,13 +126,12 @@ void main() {
     expect(p.isMember, isTrue);
     expect(p.pendingFields, {'full_name', 'centre'});
     expect(p.pendingCount, 2);
-    // Photos cannot change on JIVA yet (D-349).
-    expect(p.photosEnabled, isFalse);
-    expect(repo.canChangeEmail, isFalse);
-    expect(repo.hasSecondPhone, isFalse);
+    expect(p.photosEnabled, isTrue);
+    expect(repo.canChangeEmail, isTrue);
+    expect(repo.hasSecondPhone, isTrue);
   });
 
-  test('a draft goes out in JIVA names; the email and photo stay', () async {
+  test('a draft goes out in JIVA names; the email is not part of it', () async {
     final (repo, adapter) = _repo({
       'POST me/changes': (201, _request('PENDING')),
     });
@@ -151,9 +154,191 @@ void main() {
         'GENDER': 'FEMALE',
         'COUNTRY': 'Ghana',
         'CENTRE': _centreId,
+        'TELEPHONE': '0302000000',
       },
       'note': 'Moved',
     });
+  });
+
+  test(
+    'a new photo is uploaded to its signed link, then sent as its key',
+    () async {
+      final (repo, adapter) = _repo({
+        'POST me/photo/upload': (
+          200,
+          {
+            'key': 'photos/p1/abc.jpg',
+            'upload_url': 'https://r2.test/jiva-private/photos/p1/abc.jpg?X=1',
+            'expires_in': 900,
+          },
+        ),
+        'PUT /jiva-private/photos/p1/abc.jpg': (200, const {}),
+        'POST me/changes': (201, _request('PENDING')),
+      });
+      await repo.submit(ProfileDraft(photo: Uint8List.fromList([1, 2, 3])));
+      expect(adapter.bodies['POST me/photo/upload'], {
+        'content_type': 'image/jpeg',
+        'size_bytes': 3,
+      });
+      expect(adapter.bodies['PUT /jiva-private/photos/p1/abc.jpg'], [1, 2, 3]);
+      // No Authorization header on the storage link.
+      expect(
+        adapter.extras['PUT /jiva-private/photos/p1/abc.jpg']![AuthInterceptor
+            .signInStep],
+        isTrue,
+      );
+      expect(adapter.bodies['POST me/changes'], {
+        'changes': {'PHOTO': 'photos/p1/abc.jpg'},
+        'note': '',
+      });
+    },
+  );
+
+  test(
+    'the email changes by a code; removing the photo is immediate',
+    () async {
+      final (repo, adapter) = _repo({
+        'POST me/email/code': (
+          200,
+          {'masked_destination': 'n•••@example.com', 'retry_after': 30},
+        ),
+        'POST me/email/confirm': (200, _profile()),
+        'DELETE me/photo': (200, _profile()),
+      });
+      final sent = await repo.requestEmailCode('new@example.com');
+      expect(sent.maskedDestination, 'n•••@example.com');
+      final p = await repo.confirmEmailCode('new@example.com', '123456');
+      expect(adapter.bodies['POST me/email/confirm'], {
+        'email': 'new@example.com',
+        'code': '123456',
+      });
+      expect(p.fullName, 'Ama Mensah');
+      expect((await repo.removePhoto()).fullName, 'Ama Mensah');
+    },
+  );
+
+  test('wrong and too many codes read as the app refusals', () async {
+    final (repo, _) = _repo({
+      'POST me/email/confirm': (
+        422,
+        {
+          'detail': [
+            {'field': 'code', 'code': 'invalid_code', 'message': 'No.'},
+          ],
+        },
+      ),
+      'POST me/email/code': (
+        422,
+        {
+          'detail': [
+            {'field': 'email', 'code': 'email_in_use', 'message': 'Taken.'},
+          ],
+        },
+      ),
+    });
+    await expectLater(
+      repo.confirmEmailCode('a@example.com', '1'),
+      throwsA(
+        isA<ProfileRejected>().having((e) => e.code, 'code', 'invalid_code'),
+      ),
+    );
+    await expectLater(
+      repo.requestEmailCode('a@example.com'),
+      throwsA(
+        isA<ProfileRejected>().having((e) => e.code, 'code', 'email_in_use'),
+      ),
+    );
+    final (limited, _) = _repo({
+      'POST me/email/confirm': (429, {'detail': 'Too many wrong codes.'}),
+    });
+    await expectLater(
+      limited.confirmEmailCode('a@example.com', '1'),
+      throwsA(
+        isA<ProfileRejected>().having(
+          (e) => e.code,
+          'code',
+          'too_many_attempts',
+        ),
+      ),
+    );
+  });
+
+  test(
+    'the card reads from me/card and a new code from me/card/new-code',
+    () async {
+      final card = {
+        'full_name': 'Ama Mensah',
+        'membership_number': 'JCF-M-00042',
+        'centre': 'Accra',
+        'is_member': true,
+        'is_student': true,
+        'student': {
+          'level_number': 1,
+          'level_title': 'Beginner',
+          'lessons_done': 3,
+          'lessons_total': 12,
+        },
+        'status': 'ACTIVE',
+        'photo_url': null,
+        'qr': 'signed-code',
+        'updated_at': '2026-12-28T10:00:00Z',
+      };
+      final (repo, _) = _repo({
+        'GET me/card': (200, card),
+        'POST me/card/new-code': (200, {...card, 'qr': 'newer'}),
+      });
+      final c = await repo.card();
+      expect(c.active, isTrue);
+      expect(c.membershipNumber, 'JCF-M-00042');
+      expect(c.student!.levelTitle, 'Beginner');
+      expect(c.qr, 'signed-code');
+      expect((await repo.reissueCard()).qr, 'newer');
+    },
+  );
+
+  test('activity reads from me/activity with string ids', () async {
+    const id = '019b5f10-0000-7000-8000-000000000001';
+    final entry = {
+      'id': 'learning:$id',
+      'source': 'learning',
+      'kind': 'learning',
+      'occurred_at': '2026-12-27T18:02:11Z',
+      'title': 'Lesson 1',
+      'route': '/lessons/series/grounding',
+      'hideable': true,
+      'reference': '',
+      'status': '',
+      'amount': null,
+      'currency': '',
+      'learning_kind': 'lesson',
+      'course_title': 'Grounding',
+      'starts_at': null,
+    };
+    final (repo, adapter) = _repo({
+      'GET me/activity': (
+        200,
+        {
+          'results': [entry],
+          'next_before': null,
+        },
+      ),
+      'GET me/activity/learning/$id': (200, entry),
+      'POST me/activity/learning/$id/hide': (204, const {}),
+      'DELETE me/activity/learning/$id/hide': (204, const {}),
+    });
+    final page = await repo.activity();
+    final item = page.items.single;
+    expect(item.pk, id);
+    expect(item.kind, ActivityKind.learning);
+    expect(safeActivityRoute(item.route), '/lessons/series/grounding');
+    expect((await repo.activityDetail('learning', id)).title, 'Lesson 1');
+    await repo.hideActivity('learning', id);
+    await repo.unhideActivity('learning', id);
+    expect(
+      adapter.bodies.keys,
+      contains('DELETE me/activity/learning/$id/hide'),
+    );
+    expect(safeActivityRoute('/activities/$id'), '/activities/$id');
   });
 
   test('requests read with app fields, names and statuses', () async {

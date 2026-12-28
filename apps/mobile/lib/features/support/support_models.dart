@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:jcf_api_client/jcf_api_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/providers.dart';
@@ -34,14 +35,14 @@ class SupportCentre {
     this.whatsappLink = '',
   });
 
-  final int id;
+  final String id;
   final String name;
   final String phone;
   final String email;
   final String whatsappLink;
 
   factory SupportCentre.fromJson(Map<String, dynamic> json) => SupportCentre(
-    id: _int(json['id']),
+    id: _str(json['id']),
     name: _str(json['name']),
     phone: _str(json['phone']),
     email: _str(json['email']),
@@ -163,14 +164,14 @@ class FaqEntry {
     required this.answer,
   });
 
-  final int id;
+  final String id;
   final String category;
   final String question;
   final String answer;
 
   factory FaqEntry.fromJson(Map<String, dynamic> json) => FaqEntry(
-    id: _int(json['id']),
-    category: _str(json['category']),
+    id: _str(json['id']),
+    category: _str(json['category']).toLowerCase(),
     question: _str(json['question']),
     answer: _str(json['answer']),
   );
@@ -241,7 +242,7 @@ class ProblemReport {
     this.repliedAt,
   });
 
-  final int id;
+  final String id;
   final String reference;
   final String category;
   final String details;
@@ -253,11 +254,13 @@ class ProblemReport {
   final DateTime? repliedAt;
 
   factory ProblemReport.fromJson(Map<String, dynamic> json) => ProblemReport(
-    id: _int(json['id']),
+    id: _str(json['id']),
     reference: _str(json['reference']),
-    category: _str(json['category']),
+    category: _str(json['category']).toLowerCase(),
     details: _str(json['details']),
-    status: _str(json['status']).isEmpty ? 'open' : _str(json['status']),
+    status: _str(json['status']).isEmpty
+        ? 'open'
+        : _str(json['status']).toLowerCase(),
     createdAt: _date(json['created_at']),
     reply: _str(json['reply']),
     repliedAt: _date(json['replied_at']),
@@ -279,7 +282,7 @@ class PrivacyRequest {
     this.dueBy,
   });
 
-  final int id;
+  final String id;
 
   /// pending · in_progress · completed · declined · cancelled
   final String status;
@@ -291,8 +294,8 @@ class PrivacyRequest {
   bool get isPending => status == 'pending';
 
   factory PrivacyRequest.fromJson(Map<String, dynamic> json) => PrivacyRequest(
-    id: _int(json['id']),
-    status: _str(json['status']),
+    id: _str(json['id']),
+    status: _str(json['status']).toLowerCase(),
     createdAt: _date(json['created_at']),
     completedAt: _date(json['completed_at']),
     dueBy: _date(json['due_by']),
@@ -337,14 +340,14 @@ class SupportRepository {
   final Dio _dio;
 
   Future<SupportInfo> info() =>
-      _call(() => _dio.get('support/'), SupportInfo.fromJson);
+      _call(() => _dio.get('support'), SupportInfo.fromJson);
 
   Future<FaqPage> faq({String query = '', String? category}) => _call(
     () => _dio.get(
-      'support/faq/',
+      'support/faq',
       queryParameters: {
         if (query.trim().isNotEmpty) 'q': query.trim(),
-        'category': ?category,
+        'category': ?category?.toUpperCase(),
       },
     ),
     (json) => FaqPage([
@@ -353,15 +356,19 @@ class SupportRepository {
     ], fallback: json['fallback'] == true),
   );
 
-  Future<void> faqHelpful(int id, bool helpful) => _call(
-    () => _dio.post('support/faq/$id/helpful/', data: {'helpful': helpful}),
+  Future<void> faqHelpful(String id, bool helpful) => _call(
+    () => _dio.post('support/faq/$id/helpful', data: {'helpful': helpful}),
     (_) {},
   );
 
-  Future<ProblemReport> report(ProblemReportDraft draft) {
+  /// A screenshot goes straight to private storage first (signed in only)
+  /// and travels as its key.
+  Future<ProblemReport> report(ProblemReportDraft draft) async {
     final c = draft.context;
+    final shot = draft.screenshot;
+    final key = shot == null ? null : await _uploadScreenshot(shot);
     final fields = <String, Object>{
-      'category': draft.category.name,
+      'category': draft.category.name.toUpperCase(),
       'details': draft.details.trim(),
       'include_context': c != null,
       if (c != null) ...{
@@ -372,46 +379,76 @@ class SupportRepository {
         'screen': c.screen,
       },
     };
-    final Object data = draft.screenshot == null
-        ? fields
-        : FormData.fromMap({
-            for (final e in fields.entries) e.key: '${e.value}',
-            'screenshot': MultipartFile.fromBytes(
-              draft.screenshot!,
-              filename: 'screenshot.jpg',
-              contentType: DioMediaType('image', 'jpeg'),
-            ),
-          });
     return _call(
-      () => _dio.post('support/problems/', data: data),
+      () => _dio.post(
+        'support/problems',
+        data: {...fields, 'screenshot_key': ?key},
+      ),
       ProblemReport.fromJson,
     );
   }
 
-  Future<List<ProblemReport>> myReports() => _call(
-    () => _dio.get('support/problems/'),
-    (json) => [
-      for (final r in (json['results'] as List? ?? const []))
-        if (r is Map<String, dynamic>) ProblemReport.fromJson(r),
-    ],
-  );
+  Future<String> _uploadScreenshot(Uint8List bytes) async {
+    final Map<String, dynamic> link;
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        'support/problems/screenshot',
+        data: {'content_type': 'image/jpeg', 'size_bytes': bytes.length},
+      );
+      link = res.data ?? const {};
+    } on DioException catch (error) {
+      // Guests (401) and a server without file storage (503) cannot attach.
+      final code = error.response?.statusCode;
+      if (code == 401 || code == 503) {
+        throw const SupportRejected('screenshots_off', field: 'screenshot');
+      }
+      throw _refusal(error);
+    }
+    try {
+      // A signed link: no Authorization header (AuthInterceptor skips it).
+      await _dio.put<void>(
+        _str(link['upload_url']),
+        data: bytes,
+        options: Options(
+          contentType: 'image/jpeg',
+          headers: {Headers.contentLengthHeader: bytes.length},
+          extra: {AuthInterceptor.signInStep: true},
+        ),
+      );
+    } on DioException {
+      throw const SupportRejected('invalid_screenshot', field: 'screenshot');
+    }
+    return _str(link['key']);
+  }
+
+  Future<List<ProblemReport>> myReports() async {
+    try {
+      final res = await _dio.get<List<dynamic>>('support/problems');
+      return [
+        for (final r in res.data ?? const [])
+          if (r is Map<String, dynamic>) ProblemReport.fromJson(r),
+      ];
+    } on DioException catch (error) {
+      throw _refusal(error);
+    }
+  }
 
   Future<PrivacyStatus> privacy() =>
-      _call(() => _dio.get('privacy/'), PrivacyStatus.fromJson);
+      _call(() => _dio.get('me/privacy'), PrivacyStatus.fromJson);
 
   Future<PrivacyRequest> requestExport() =>
-      _call(() => _dio.post('privacy/data-export/'), PrivacyRequest.fromJson);
+      _call(() => _dio.post('me/privacy/data-export'), PrivacyRequest.fromJson);
 
   Future<PrivacyRequest> requestDeletion({String reason = ''}) => _call(
     () => _dio.post(
-      'privacy/account-deletion/',
+      'me/privacy/account-deletion',
       data: {'confirm': true, 'reason': reason.trim()},
     ),
     PrivacyRequest.fromJson,
   );
 
   Future<PrivacyRequest> cancelDeletion() => _call(
-    () => _dio.post('privacy/account-deletion/cancel/'),
+    () => _dio.post('me/privacy/account-deletion/cancel'),
     PrivacyRequest.fromJson,
   );
 
@@ -424,16 +461,31 @@ class SupportRepository {
       final data = res.data;
       return parse(data is Map<String, dynamic> ? data : const {});
     } on DioException catch (error) {
-      final code = error.response?.statusCode;
-      final data = error.response?.data;
-      if (code != null && code >= 400 && code < 500) {
-        throw SupportRejected(
-          data is Map ? (data['code'] as String? ?? 'rejected') : 'rejected',
-          field: data is Map ? (data['field'] as String? ?? '') : '',
-        );
-      }
-      rethrow;
+      throw _refusal(error);
     }
+  }
+
+  /// A 4xx in the app's words: JIVA's 422 list gives its first entry's
+  /// code and field; 404 and 409 (data requests) read as not_found and
+  /// not_cancellable.
+  static Object _refusal(DioException error) {
+    final code = error.response?.statusCode;
+    final data = error.response?.data;
+    if (code == null || code < 400 || code >= 500) return error;
+    final detail = data is Map ? data['detail'] : null;
+    if (detail is List && detail.isNotEmpty && detail.first is Map) {
+      final first = detail.first as Map;
+      return SupportRejected(
+        _str(first['code']).isEmpty ? 'invalid_value' : _str(first['code']),
+        field: _str(first['field']),
+      );
+    }
+    return SupportRejected(switch (code) {
+      404 => 'not_found',
+      409 => 'not_cancellable',
+      429 => 'too_many_requests',
+      _ => 'rejected',
+    });
   }
 }
 

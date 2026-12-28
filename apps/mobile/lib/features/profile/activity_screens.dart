@@ -288,7 +288,7 @@ class _ActivityRow extends StatelessWidget {
         radius: 14,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         onTap: () => context.push(
-          '/profile/activity/${item.source}/${item.source == 'download' ? 0 : item.pk}',
+          '/profile/activity/${item.source}/${item.source == 'download' ? '0' : item.pk}',
           extra: item,
         ),
         child: Row(
@@ -331,7 +331,7 @@ class ActivityDetailScreen extends ConsumerWidget {
   });
 
   final String source;
-  final int id;
+  final String id;
   final ActivityItem? initial;
 
   @override

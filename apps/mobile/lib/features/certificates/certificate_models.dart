@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import 'certificate_api.dart';
 
 /// Certificates (designs 6.19–6.22). The server issues them on its own —
 /// one per completed level and one per finished course (D-168) — makes
@@ -191,19 +192,19 @@ class CertificatesRepository {
   final Dio _dio;
 
   Future<CertificateList> list() async {
-    final res = await _dio.get<Map<String, dynamic>>('certificates/');
-    return CertificateList.fromJson(res.data ?? const {});
+    final res = await _dio.get<Map<String, dynamic>>('me/certificates');
+    return certificateListFromJiva(res.data ?? const {});
   }
 
   Future<Certificate> detail(String code) async {
-    final res = await _dio.get<Map<String, dynamic>>('certificates/$code/');
-    return Certificate.fromJson(res.data ?? const {});
+    final res = await _dio.get<Map<String, dynamic>>('me/certificates/$code');
+    return certificateFromJiva(res.data ?? const {});
   }
 
   /// The A4 PDF the server makes (D-170).
   Future<Uint8List> pdf(String code) async {
     final res = await _dio.get<List<int>>(
-      'certificates/$code/pdf/',
+      'me/certificates/$code/pdf',
       options: Options(responseType: ResponseType.bytes),
     );
     return Uint8List.fromList(res.data ?? const []);
@@ -213,8 +214,10 @@ class CertificatesRepository {
   /// ID comes back as [VerificationOutcome.notFound], never an error.
   Future<CertificateVerification> verify(String code) async {
     try {
-      final res = await _dio.get<Map<String, dynamic>>('verify/$code/');
-      return CertificateVerification.fromJson(res.data ?? const {});
+      final res = await _dio.get<Map<String, dynamic>>(
+        'certificates/verify/$code',
+      );
+      return verificationFromJiva(res.data ?? const {});
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) {
         return CertificateVerification(

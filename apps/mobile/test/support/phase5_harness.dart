@@ -100,14 +100,11 @@ class FakeDownloadsRepo extends DownloadsRepository {
   FakeDownloadsRepo() : super(Dio());
 
   DownloadAccess access = const DownloadAccess();
-  final checks = <(List<int>, List<int>)>[];
+  final checks = <List<int>>[];
 
   @override
-  Future<DownloadAccess> check({
-    List<int> teachings = const [],
-    List<int> tracks = const [],
-  }) async {
-    checks.add((teachings, tracks));
+  Future<DownloadAccess> check({List<int> teachings = const []}) async {
+    checks.add(teachings);
     return access;
   }
 }
@@ -530,8 +527,8 @@ class Phase5Harness {
           '/settings',
           '/activities',
           '/appointments',
-        '/consultations',
-        '/guidance',
+          '/consultations',
+          '/guidance',
           '/give',
         ])
           GoRoute(
