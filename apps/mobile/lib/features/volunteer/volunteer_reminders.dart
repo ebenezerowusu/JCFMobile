@@ -12,7 +12,7 @@ import 'volunteer_models.dart';
 const volunteerReminderLeads = {ReminderLead.oneDay};
 
 /// A shift's reminder key, apart from events' own ids.
-String volunteerReminderKey(int signupId) => 'volunteer:$signupId';
+String volunteerReminderKey(String signupId) => 'volunteer:$signupId';
 
 /// Whether [s] should have a reminder at [now].
 bool wantsReminder(VolSignup s, DateTime now) =>

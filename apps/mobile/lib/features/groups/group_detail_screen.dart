@@ -15,7 +15,7 @@ import 'group_models.dart';
 import 'group_widgets.dart';
 import 'groups_screens.dart' show GroupsSignIn;
 
-void _refreshGroups(WidgetRef ref, int id) {
+void _refreshGroups(WidgetRef ref, String id) {
   ref.invalidate(groupDetailProvider(id));
   ref.invalidate(groupsListProvider);
   ref.invalidate(myGroupsProvider);
@@ -36,7 +36,7 @@ class _GroupLoader extends ConsumerWidget {
     required this.builder,
   });
 
-  final int id;
+  final String id;
   final String Function(AppLocalizations) title;
   final Widget Function(BuildContext, WidgetRef, Group) builder;
 
@@ -85,7 +85,7 @@ class _GroupLoader extends ConsumerWidget {
 class GroupDetailScreen extends StatelessWidget {
   const GroupDetailScreen({super.key, required this.groupId});
 
-  final int groupId;
+  final String groupId;
 
   @override
   Widget build(BuildContext context) => _GroupLoader(
@@ -782,7 +782,7 @@ class GroupRequestSentScreen extends ConsumerWidget {
     this.initial,
   });
 
-  final int groupId;
+  final String groupId;
   final Group? initial;
 
   @override
@@ -867,7 +867,7 @@ class GroupRequestSentScreen extends ConsumerWidget {
 class GroupRequestScreen extends StatelessWidget {
   const GroupRequestScreen({super.key, required this.groupId});
 
-  final int groupId;
+  final String groupId;
 
   @override
   Widget build(BuildContext context) => _GroupLoader(
@@ -1109,7 +1109,7 @@ Future<void> showLeaveSheet(
 class GroupMembersScreen extends ConsumerWidget {
   const GroupMembersScreen({super.key, required this.groupId});
 
-  final int groupId;
+  final String groupId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

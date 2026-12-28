@@ -7,9 +7,9 @@ import 'volunteer_shift_screens.dart';
 
 /// Volunteering (design 16). Fixed paths before the `:id` ones.
 String? _badId(GoRouterState state, String fallback) =>
-    int.tryParse(state.pathParameters['id'] ?? '') == null ? fallback : null;
+    (state.pathParameters['id'] ?? '').isEmpty ? fallback : null;
 
-int _id(GoRouterState state) => int.parse(state.pathParameters['id']!);
+String _id(GoRouterState state) => state.pathParameters['id']!;
 
 final volunteerRoutes = <RouteBase>[
   GoRoute(path: '/volunteer', builder: (_, _) => const VolunteerHomeScreen()),

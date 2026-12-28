@@ -447,7 +447,7 @@ class _GuidanceNewScreenState extends ConsumerState<GuidanceNewScreen> {
 class GuidanceSentScreen extends ConsumerWidget {
   const GuidanceSentScreen({super.key, required this.requestId, this.initial});
 
-  final int requestId;
+  final String requestId;
   final GuidanceRequest? initial;
 
   @override

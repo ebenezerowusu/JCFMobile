@@ -148,7 +148,7 @@ class _TestimoniesScreenState extends ConsumerState<TestimoniesScreen> {
 class TestimonyDetailScreen extends ConsumerWidget {
   const TestimonyDetailScreen({super.key, required this.testimonyId});
 
-  final int testimonyId;
+  final String testimonyId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -761,7 +761,7 @@ class _MyRow extends StatelessWidget {
 class MyTestimonyScreen extends ConsumerStatefulWidget {
   const MyTestimonyScreen({super.key, required this.testimonyId});
 
-  final int testimonyId;
+  final String testimonyId;
 
   @override
   ConsumerState<MyTestimonyScreen> createState() => _MyTestimonyScreenState();
@@ -772,7 +772,7 @@ class _MyTestimonyScreenState extends ConsumerState<MyTestimonyScreen> {
   bool _busy = false;
 
   Future<void> _act(
-    Future<Testimony> Function(TestimoniesRepository, int) action,
+    Future<Testimony> Function(TestimoniesRepository, String) action,
     String done,
   ) async {
     final t = AppLocalizations.of(context)!;

@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/jiva_errors.dart';
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import 'guidance_api.dart';
 
 /// Guidance requests (design 12): a private letter to the master for
 /// guidance or prayer; the reply comes back in the app. Only the member
@@ -21,7 +23,9 @@ enum GuidanceKind {
   prayer;
 
   static GuidanceKind parse(Object? raw) =>
-      raw == 'prayer' ? GuidanceKind.prayer : GuidanceKind.guidance;
+      raw is String && raw.toLowerCase() == 'prayer'
+      ? GuidanceKind.prayer
+      : GuidanceKind.guidance;
 }
 
 enum GuidanceStatus {
@@ -31,13 +35,14 @@ enum GuidanceStatus {
   closed,
   withdrawn;
 
-  static GuidanceStatus parse(Object? raw) => switch (raw) {
-    'with_master' => GuidanceStatus.withMaster,
-    'answered' => GuidanceStatus.answered,
-    'closed' => GuidanceStatus.closed,
-    'withdrawn' => GuidanceStatus.withdrawn,
-    _ => GuidanceStatus.sent,
-  };
+  static GuidanceStatus parse(Object? raw) =>
+      switch (raw is String ? raw.toLowerCase() : raw) {
+        'with_master' => GuidanceStatus.withMaster,
+        'answered' => GuidanceStatus.answered,
+        'closed' => GuidanceStatus.closed,
+        'withdrawn' => GuidanceStatus.withdrawn,
+        _ => GuidanceStatus.sent,
+      };
 
   bool get open => this == sent || this == withMaster;
 }
@@ -51,11 +56,6 @@ enum GuidanceFilter {
   String get wire => name;
 }
 
-DateTime? _date(Object? raw) =>
-    DateTime.tryParse(raw as String? ?? '')?.toLocal();
-
-int _int(Object? raw) => raw is int ? raw : (raw is num ? raw.toInt() : 0);
-
 @immutable
 class GuidanceCategory {
   const GuidanceCategory({
@@ -64,7 +64,7 @@ class GuidanceCategory {
     this.description = '',
   });
 
-  final int id;
+  final String id;
   final String name;
   final String description;
 }
@@ -82,24 +82,6 @@ class GuidanceOptions {
   final int replyDays;
   final int titleMaxLength;
   final int bodyMaxLength;
-
-  factory GuidanceOptions.fromJson(Map<String, dynamic> json) =>
-      GuidanceOptions(
-        categories: [
-          for (final row in (json['categories'] as List? ?? const []))
-            if (row is Map)
-              GuidanceCategory(
-                id: _int(row['id']),
-                name: row['name'] as String? ?? '',
-                description: row['description'] as String? ?? '',
-              ),
-        ],
-        replyDays: _int(json['reply_days'] ?? 14),
-        titleMaxLength: _int(
-          json['title_max_length'] ?? guidanceTitleMaxLength,
-        ),
-        bodyMaxLength: _int(json['body_max_length'] ?? guidanceBodyMaxLength),
-      );
 }
 
 @immutable
@@ -126,7 +108,7 @@ class GuidanceMessage {
     this.teaching,
   });
 
-  final int id;
+  final String id;
 
   /// The member's own words; otherwise the master's reply (D-35).
   final bool fromMember;
@@ -145,25 +127,6 @@ class GuidanceMessage {
     read: true,
     teaching: teaching,
   );
-
-  factory GuidanceMessage.fromJson(Map<String, dynamic> json) {
-    final teaching = json['suggested_teaching'] as Map<String, dynamic>?;
-    return GuidanceMessage(
-      id: _int(json['id']),
-      fromMember: json['author'] == 'member',
-      body: json['body'] as String? ?? '',
-      createdAt:
-          _date(json['created_at']) ?? DateTime.fromMillisecondsSinceEpoch(0),
-      read: json['read'] as bool? ?? false,
-      teaching: teaching == null
-          ? null
-          : SuggestedTeaching(
-              slug: teaching['slug'] as String? ?? '',
-              title: teaching['title'] as String? ?? '',
-              durationMinutes: teaching['duration_minutes'] as int?,
-            ),
-    );
-  }
 }
 
 @immutable
@@ -175,20 +138,10 @@ class GuidanceRef {
     required this.status,
   });
 
-  final int id;
+  final String id;
   final String reference;
   final String title;
   final GuidanceStatus status;
-
-  static GuidanceRef? fromJson(Object? json) {
-    if (json is! Map) return null;
-    return GuidanceRef(
-      id: _int(json['id']),
-      reference: json['reference'] as String? ?? '',
-      title: json['title'] as String? ?? '',
-      status: GuidanceStatus.parse(json['status']),
-    );
-  }
 }
 
 @immutable
@@ -219,14 +172,14 @@ class GuidanceRequest {
     this.replyDays = 14,
   });
 
-  final int id;
+  final String id;
   final String reference;
   final GuidanceKind kind;
   final String title;
   final GuidanceStatus status;
   final DateTime createdAt;
   final String category;
-  final int? categoryId;
+  final String? categoryId;
   final DateTime? updatedAt;
   final DateTime? answeredAt;
   final DateTime? withMasterAt;
@@ -283,40 +236,6 @@ class GuidanceRequest {
     canFollowUp: canFollowUp,
     replyDays: replyDays,
   );
-
-  factory GuidanceRequest.fromJson(Map<String, dynamic> json) =>
-      GuidanceRequest(
-        id: _int(json['id']),
-        reference: json['reference'] as String? ?? '',
-        kind: GuidanceKind.parse(json['kind']),
-        title: json['title'] as String? ?? '',
-        status: GuidanceStatus.parse(json['status']),
-        createdAt:
-            _date(json['created_at']) ?? DateTime.fromMillisecondsSinceEpoch(0),
-        category: json['category'] as String? ?? '',
-        categoryId: json['category_id'] as int?,
-        updatedAt: _date(json['updated_at']),
-        answeredAt: _date(json['answered_at']),
-        withMasterAt: _date(json['with_master_at']),
-        closedAt: _date(json['closed_at']),
-        closedBy: json['closed_by'] as String? ?? '',
-        helpful: json['helpful'] as bool?,
-        unreadReplies: _int(json['unread_replies']),
-        followUpOf: GuidanceRef.fromJson(json['follow_up_of']),
-        followUps: [
-          for (final row in (json['follow_ups'] as List? ?? const []))
-            ?GuidanceRef.fromJson(row),
-        ],
-        messages: [
-          for (final row in (json['messages'] as List? ?? const []))
-            if (row is Map<String, dynamic>) GuidanceMessage.fromJson(row),
-        ],
-        canAdd: json['can_add'] as bool? ?? false,
-        canWithdraw: json['can_withdraw'] as bool? ?? false,
-        canClose: json['can_close'] as bool? ?? false,
-        canFollowUp: json['can_follow_up'] as bool? ?? false,
-        replyDays: _int(json['reply_days'] ?? 14),
-      );
 }
 
 @immutable
@@ -339,16 +258,16 @@ class GuidanceDraft {
   });
 
   final GuidanceKind? kind;
-  final int? categoryId;
+  final String? categoryId;
   final String title;
   final String body;
-  final int? followUpOf;
+  final String? followUpOf;
 
   bool get isEmpty => title.trim().isEmpty && body.trim().isEmpty;
 
   GuidanceDraft copyWith({
     GuidanceKind? kind,
-    int? categoryId,
+    String? categoryId,
     String? title,
     String? body,
   }) => GuidanceDraft(
@@ -371,10 +290,15 @@ class GuidanceDraft {
     if (json is! Map) return null;
     return GuidanceDraft(
       kind: json['kind'] == null ? null : GuidanceKind.parse(json['kind']),
-      categoryId: json['category_id'] as int?,
+      // A draft saved before the move may hold an old numeric id: dropped.
+      categoryId: json['category_id'] is String
+          ? json['category_id'] as String
+          : null,
       title: json['title'] as String? ?? '',
       body: json['body'] as String? ?? '',
-      followUpOf: json['follow_up_of'] as int?,
+      followUpOf: json['follow_up_of'] is String
+          ? json['follow_up_of'] as String
+          : null,
     );
   }
 }
@@ -446,33 +370,26 @@ class GuidanceRepository {
   final Dio _dio;
 
   Future<GuidanceOptions> options() async {
-    final res = await _dio.get<Map<String, dynamic>>('guidance/options/');
-    return GuidanceOptions.fromJson(res.data!);
+    final res = await _dio.get<Map<String, dynamic>>('guidance/options');
+    return guidanceOptionsFromJiva(res.data!);
   }
 
   Future<GuidancePage> list({GuidanceFilter? filter}) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'guidance/',
+      'guidance',
       queryParameters: {'status': ?filter?.wire},
     );
-    final counts = res.data?['counts'] as Map<String, dynamic>? ?? const {};
-    return GuidancePage(
-      openCount: _int(counts['open']),
-      requests: [
-        for (final row in (res.data?['results'] as List? ?? const []))
-          GuidanceRequest.fromJson(row as Map<String, dynamic>),
-      ],
-    );
+    return guidancePageFromJiva(res.data ?? const {});
   }
 
-  Future<GuidanceRequest> detail(int id) =>
-      _call(() => _dio.get<Map<String, dynamic>>('guidance/$id/'));
+  Future<GuidanceRequest> detail(String id) =>
+      _call(() => _dio.get<Map<String, dynamic>>('guidance/$id'));
 
   Future<GuidanceRequest> send(GuidanceDraft draft) => _call(
     () => _dio.post<Map<String, dynamic>>(
-      'guidance/',
+      'guidance',
       data: {
-        'kind': (draft.kind ?? GuidanceKind.guidance).name,
+        'kind': (draft.kind ?? GuidanceKind.guidance).name.toUpperCase(),
         'category_id': ?draft.categoryId,
         'title': draft.title.trim(),
         'body': draft.body.trim(),
@@ -481,30 +398,30 @@ class GuidanceRepository {
     ),
   );
 
-  Future<void> markRead(int id) async {
-    await _dio.post<void>('guidance/$id/read/');
+  Future<void> markRead(String id) async {
+    await _dio.post<void>('guidance/$id/read');
   }
 
-  Future<GuidanceRequest> add(int id, String body) => _call(
+  Future<GuidanceRequest> add(String id, String body) => _call(
     () => _dio.post<Map<String, dynamic>>(
-      'guidance/$id/messages/',
+      'guidance/$id/messages',
       data: {'body': body.trim()},
     ),
   );
 
-  Future<GuidanceRequest> withdraw(int id) =>
-      _call(() => _dio.post<Map<String, dynamic>>('guidance/$id/withdraw/'));
+  Future<GuidanceRequest> withdraw(String id) =>
+      _call(() => _dio.post<Map<String, dynamic>>('guidance/$id/withdraw'));
 
-  Future<GuidanceRequest> close(int id, {bool? helpful}) => _call(
+  Future<GuidanceRequest> close(String id, {bool? helpful}) => _call(
     () => _dio.post<Map<String, dynamic>>(
-      'guidance/$id/close/',
+      'guidance/$id/close',
       data: {'helpful': ?helpful},
     ),
   );
 
-  Future<GuidanceRequest> setHelpful(int id, bool helpful) => _call(
+  Future<GuidanceRequest> setHelpful(String id, bool helpful) => _call(
     () => _dio.post<Map<String, dynamic>>(
-      'guidance/$id/helpful/',
+      'guidance/$id/helpful',
       data: {'helpful': helpful},
     ),
   );
@@ -514,16 +431,13 @@ class GuidanceRepository {
   ) async {
     try {
       final res = await send();
-      return GuidanceRequest.fromJson(res.data!);
+      return guidanceRequestFromJiva(res.data!);
     } on DioException catch (error) {
       final code = error.response?.statusCode;
-      final data = error.response?.data;
       if (code == 404) throw const GuidanceNotFound();
-      if (code != null && code >= 400 && code < 500 && data is Map) {
-        throw GuidanceRejected(
-          data['code'] as String? ?? 'rejected',
-          data['detail'] as String? ?? '',
-        );
+      if (code != null && code >= 400 && code < 500) {
+        final (reason, message) = jivaRefusal(error.response?.data);
+        throw GuidanceRejected(reason, message);
       }
       rethrow;
     }
@@ -548,6 +462,6 @@ final guidanceListProvider = FutureProvider.autoDispose
     });
 
 final guidanceDetailProvider = FutureProvider.autoDispose
-    .family<GuidanceRequest, int>(
+    .family<GuidanceRequest, String>(
       (ref, id) => ref.watch(guidanceRepositoryProvider).detail(id),
     );

@@ -7,9 +7,9 @@ import 'guidance_screens.dart';
 
 /// Guidance requests (design 12). Fixed paths before `/guidance/:id`.
 String? _badId(GoRouterState state) =>
-    int.tryParse(state.pathParameters['id'] ?? '') == null ? '/guidance' : null;
+    (state.pathParameters['id'] ?? '').isEmpty ? '/guidance' : null;
 
-int _id(GoRouterState state) => int.parse(state.pathParameters['id']!);
+String _id(GoRouterState state) => state.pathParameters['id']!;
 
 final guidanceRoutes = <RouteBase>[
   GoRoute(path: '/guidance', builder: (_, _) => const GuidanceHomeScreen()),

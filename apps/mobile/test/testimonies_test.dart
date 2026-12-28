@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:jcf_mobile/features/testimonies/testimony_api.dart';
 import 'package:jcf_mobile/features/testimonies/testimony_models.dart';
 import 'package:jcf_mobile/features/testimonies/testimony_widgets.dart';
 
@@ -12,15 +13,15 @@ import 'support/community_fakes.dart';
 void main() {
   setUp(() {
     resetCommunity();
-    tmRepo.published[1] = testimony(healthNote: true);
-    tmRepo.published[2] = testimony(
+    tmRepo.published['1'] = testimony(healthNote: true);
+    tmRepo.published['2'] = testimony(
       id: 2,
       title: 'Farm days taught me patience',
       theme: TestimonyTheme.practice,
       author: 'Kwame O.',
       centre: 'Accra Centre',
     );
-    tmRepo.published[3] = testimony(
+    tmRepo.published['3'] = testimony(
       id: 3,
       title: 'They sat with me',
       theme: TestimonyTheme.gratitude,
@@ -28,7 +29,7 @@ void main() {
       centre: 'Tema Centre',
       nameDisplay: NameDisplay.anonymous,
     );
-    tmRepo.mineById[10] = testimony(
+    tmRepo.mineById['10'] = testimony(
       id: 10,
       title: 'Patience came back to our home',
       body: 'My husband and I argued most evenings. Original words.',
@@ -39,19 +40,19 @@ void main() {
       suggested: 'A shorter version from the editor.',
       editorNote: 'We shortened the middle.',
     );
-    tmRepo.mineById[11] = testimony(
+    tmRepo.mineById['11'] = testimony(
       id: 11,
       title: 'My first silent retreat',
       status: TestimonyStatus.submitted,
     );
-    tmRepo.mineById[12] = testimony(
+    tmRepo.mineById['12'] = testimony(
       id: 12,
       title: 'Morning sittings changed my mornings',
       author: 'Ama O.',
       centre: 'Accra Centre',
       website: true,
     );
-    tmRepo.mineById[13] = testimony(
+    tmRepo.mineById['13'] = testimony(
       id: 13,
       title: 'A story naming others',
       status: TestimonyStatus.declined,
@@ -61,8 +62,8 @@ void main() {
 
   group('models', () {
     test('an anonymous testimony never carries a name', () {
-      final x = Testimony.fromJson({
-        'id': 1,
+      final x = testimonyFromJiva({
+        'id': '019b-1',
         'title': 'T',
         'body': 'B',
         'author_name': 'Ama Owusu',
@@ -271,14 +272,14 @@ void main() {
         findsOneWidget,
       );
       await tapIt(tester, 'tm-approve');
-      expect(tmRepo.approved, [10]);
+      expect(tmRepo.approved, ['10']);
       expect(find.text('Published. Thank you for sharing.'), findsOneWidget);
     });
 
     testWidgets('keep my version', (tester) async {
       await openAt(tester, '/testimonies/mine/10');
       await tapIt(tester, 'tm-keep');
-      expect(tmRepo.kept, [10]);
+      expect(tmRepo.kept, ['10']);
       expect(find.text('Being reviewed'), findsOneWidget);
     });
 
@@ -287,7 +288,7 @@ void main() {
       await tapIt(tester, 'tm-withdraw');
       expect(find.text('Withdraw this testimony?'), findsOneWidget);
       await tapIt(tester, 'tm-withdraw-confirm');
-      expect(tmRepo.withdrawn, [12]);
+      expect(tmRepo.withdrawn, ['12']);
       expect(find.text('Withdrawn'), findsOneWidget);
     });
 

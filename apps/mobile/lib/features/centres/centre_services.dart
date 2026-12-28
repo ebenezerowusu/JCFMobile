@@ -55,15 +55,12 @@ class CentreRepository {
     return centreFromJiva(res.data!);
   }
 
-  /// Follow (true) or unfollow; returns the new state.
+  /// Follow (true) or unfollow (`PUT`/`DELETE centres/<id>/follow`);
+  /// returns the new state.
   Future<bool> setFollowing(String id, bool follow) async {
-    final path = isLegacyCentreId(id)
-        ? 'centres/$id/follow/'
-        : 'centres/$id/follow';
+    final path = 'centres/$id/follow';
     final res = follow
-        ? isLegacyCentreId(id)
-              ? await _dio.post<Map<String, dynamic>>(path)
-              : await _dio.put<Map<String, dynamic>>(path)
+        ? await _dio.put<Map<String, dynamic>>(path)
         : await _dio.delete<Map<String, dynamic>>(path);
     return res.data?['is_following'] as bool? ?? follow;
   }

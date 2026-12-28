@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:jcf_mobile/features/groups/group_api.dart';
 import 'package:jcf_mobile/features/groups/group_models.dart';
 
 import 'support/community_fakes.dart';
@@ -86,25 +87,25 @@ void main() {
 
   group('models', () {
     test('parses the API row with my request', () {
-      final g = Group.fromJson({
-        'id': 1,
+      final g = groupFromJiva({
+        'id': '019b-1',
         'name': 'Circle',
-        'kind': 'study',
-        'centre': {'id': 2, 'name': 'Accra Centre'},
+        'kind': 'STUDY',
+        'centre': {'id': '019b-c2', 'name': 'Accra Centre'},
         'meeting_weekday': 3,
         'next_meeting': '2026-12-09T17:30:00Z',
         'capacity': 20,
         'member_count': 16,
         'places_left': 4,
         'is_full': false,
-        'my_status': 'declined',
+        'my_status': 'DECLINED',
         'my_request': {
-          'status': 'declined',
+          'status': 'DECLINED',
           'decision_note': 'Level 1 first',
           'requested_at': '2026-12-01T10:00:00Z',
         },
         'similar': [
-          {'id': 9, 'name': 'Other'},
+          {'id': '019b-9', 'name': 'Other'},
         ],
       });
       expect(g.kind, GroupKind.study);
@@ -112,7 +113,8 @@ void main() {
       expect(g.status, GroupStatus.declined);
       expect(g.request!.decisionNote, 'Level 1 first');
       expect(g.placesLeft, 4);
-      expect(g.similar.single.id, 9);
+      expect(g.similar.single.id, '019b-9');
+      expect(g.centreId, '019b-c2');
     });
 
     test(
@@ -121,27 +123,27 @@ void main() {
         final all = groupsRepo.groups.values.toList();
         expect(
           const GroupFilters(withPlaces: true).apply(all).map((g) => g.id),
-          isNot(contains(4)),
+          isNot(contains('4')),
         );
         expect(
           const GroupFilters(
             meets: GroupMeets.weekends,
           ).apply(all).map((g) => g.id),
-          unorderedEquals([2, 4]),
+          unorderedEquals(['2', '4']),
         );
         expect(const GroupFilters(online: true).apply(all).map((g) => g.id), [
-          8,
+          '8',
         ]);
         expect(
           const GroupFilters(centre: 'Aburi').apply(all).map((g) => g.id),
-          [2],
+          ['2'],
         );
         expect(
           const GroupFilters(kind: GroupKind.music).apply(all).map((g) => g.id),
-          [4],
+          ['4'],
         );
         expect(const GroupFilters(query: 'choir').apply(all).map((g) => g.id), [
-          4,
+          '4',
         ]);
       },
     );
@@ -243,7 +245,7 @@ void main() {
       );
       await tapIt(tester, 'join-send');
       expect(groupsRepo.joins.single, (
-        1,
+        '1',
         'I come on Sundays. A friend invited me.',
       ));
       expect(find.text('Request sent'), findsOneWidget);
@@ -289,7 +291,7 @@ void main() {
       expect(find.text('Leader is reviewing'), findsOneWidget);
       expect(find.text('“I grew up on a farm in Akim.”'), findsOneWidget);
       await tapIt(tester, 'request-withdraw');
-      expect(groupsRepo.withdrawn, [2]);
+      expect(groupsRepo.withdrawn, ['2']);
       expect(find.text('Request withdrawn.'), findsOneWidget);
     });
 
@@ -309,7 +311,7 @@ void main() {
       expect(find.text('Sunday Prayer Gathering'), findsOneWidget);
       await tapIt(tester, 'request-again');
       await tapIt(tester, 'join-send');
-      expect(groupsRepo.joins.single.$1, 6);
+      expect(groupsRepo.joins.single.$1, '6');
     });
   });
 
@@ -323,13 +325,13 @@ void main() {
       expect(find.byKey(const ValueKey('group-ask')), findsNothing);
       expect(find.text('Sunday Chant Practice'), findsOneWidget);
       await tapIt(tester, 'group-watch');
-      expect(groupsRepo.watched.single, (4, true));
+      expect(groupsRepo.watched.single, ('4', true));
       expect(
         find.text('We’ll tell you once when a place opens.'),
         findsOneWidget,
       );
       await tapIt(tester, 'group-unwatch');
-      expect(groupsRepo.watched.last, (4, false));
+      expect(groupsRepo.watched.last, ('4', false));
     });
   });
 
@@ -396,7 +398,7 @@ void main() {
       expect(groupsRepo.left, isEmpty);
       await tapIt(tester, 'group-options');
       await tapIt(tester, 'leave-confirm');
-      expect(groupsRepo.left, [3]);
+      expect(groupsRepo.left, ['3']);
       expect(find.text('You left Young Adults Circle.'), findsOneWidget);
     });
 

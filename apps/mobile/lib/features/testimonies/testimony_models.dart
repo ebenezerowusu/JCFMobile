@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/jiva_errors.dart';
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import 'testimony_api.dart';
 
 /// Testimonies (design 17): people's own words, shown with care — the
 /// chosen name, the centre and the date; no likes or comments. Anyone may
@@ -27,7 +29,7 @@ enum TestimonyTheme {
   other;
 
   static TestimonyTheme parse(Object? raw) => TestimonyTheme.values.firstWhere(
-    (t) => t.name == raw,
+    (t) => raw is String && t.name == raw.toLowerCase(),
     orElse: () => TestimonyTheme.other,
   );
 }
@@ -40,14 +42,15 @@ enum TestimonyStatus {
   declined,
   withdrawn;
 
-  static TestimonyStatus parse(Object? raw) => switch (raw) {
-    'in_review' => inReview,
-    'changes_suggested' => changesSuggested,
-    'published' => published,
-    'declined' => declined,
-    'withdrawn' => withdrawn,
-    _ => submitted,
-  };
+  static TestimonyStatus parse(Object? raw) =>
+      switch (raw is String ? raw.toLowerCase() : raw) {
+        'in_review' => inReview,
+        'changes_suggested' => changesSuggested,
+        'published' => published,
+        'declined' => declined,
+        'withdrawn' => withdrawn,
+        _ => submitted,
+      };
 }
 
 /// How the writer's name appears (17.4).
@@ -57,17 +60,12 @@ enum NameDisplay {
   anonymous;
 
   static NameDisplay parse(Object? raw) => NameDisplay.values.firstWhere(
-    (n) => n.name == raw,
+    (n) => raw is String && n.name == raw.toLowerCase(),
     orElse: () => NameDisplay.short,
   );
 }
 
-DateTime? _date(Object? raw) =>
-    DateTime.tryParse(raw as String? ?? '')?.toLocal();
-
 String _str(Object? raw) => raw is String ? raw : '';
-
-int _int(Object? raw) => raw is int ? raw : (raw is num ? raw.toInt() : 0);
 
 @immutable
 class Testimony {
@@ -90,7 +88,7 @@ class Testimony {
     this.canWithdraw = false,
   });
 
-  final int id;
+  final String id;
   final String title;
   final String body;
   final TestimonyTheme theme;
@@ -114,31 +112,6 @@ class Testimony {
   final bool canWithdraw;
 
   bool get anonymous => authorName == null || authorName!.isEmpty;
-
-  factory Testimony.fromJson(Map<String, dynamic> json) {
-    final author = json['author_name'];
-    return Testimony(
-      id: _int(json['id']),
-      title: _str(json['title']),
-      body: _str(json['body']),
-      theme: TestimonyTheme.parse(json['theme']),
-      authorName:
-          json['anonymous'] == true || author is! String || author.isEmpty
-          ? null
-          : author,
-      centre: _str(json['centre']),
-      publishedAt: _date(json['published_at']),
-      healthNote: json['health_note'] as bool? ?? false,
-      status: TestimonyStatus.parse(json['status'] ?? 'published'),
-      nameDisplay: NameDisplay.parse(json['name_display']),
-      websiteConsent: json['website_consent'] as bool? ?? false,
-      submittedAt: _date(json['submitted_at']),
-      suggestedBody: _str(json['suggested_body']),
-      editorNote: _str(json['editor_note']),
-      declineReason: _str(json['decline_reason']),
-      canWithdraw: json['can_withdraw'] as bool? ?? false,
-    );
-  }
 }
 
 /// A testimony being written (17.3, 17.4), kept on the device as a draft.
@@ -265,27 +238,23 @@ class TestimoniesRepository {
 
   Future<List<Testimony>> feed({TestimonyTheme? theme}) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'testimonies/',
-      queryParameters: {'theme': ?theme?.name},
+      'testimonies',
+      queryParameters: {'theme': ?theme?.name.toUpperCase()},
     );
-    return [
-      for (final row in (res.data?['results'] as List? ?? const []))
-        Testimony.fromJson(row as Map<String, dynamic>),
-    ];
+    return testimoniesFromJiva(res.data?['results']);
   }
 
-  Future<Testimony> detail(int id) =>
-      _call(() => _dio.get<Map<String, dynamic>>('testimonies/$id/'));
+  Future<Testimony> detail(String id) =>
+      _call(() => _dio.get<Map<String, dynamic>>('testimonies/$id'));
 
-  /// Sending is the writer's consent to publication as chosen (D-284).
   Future<Testimony> submit(TestimonyDraft draft) => _call(
     () => _dio.post<Map<String, dynamic>>(
-      'testimonies/',
+      'testimonies',
       data: {
         'title': draft.title.trim(),
         'body': draft.body.trim(),
-        'theme': (draft.theme ?? TestimonyTheme.other).name,
-        'name_display': draft.nameDisplay.name,
+        'theme': (draft.theme ?? TestimonyTheme.other).name.toUpperCase(),
+        'name_display': draft.nameDisplay.name.toUpperCase(),
         'website_consent': draft.websiteConsent,
         'consent': true,
       },
@@ -293,27 +262,23 @@ class TestimoniesRepository {
   );
 
   Future<List<Testimony>> mine() async {
-    final res = await _dio.get<Map<String, dynamic>>('testimonies/mine/');
-    return [
-      for (final row in (res.data?['results'] as List? ?? const []))
-        Testimony.fromJson(row as Map<String, dynamic>),
-    ];
+    final res = await _dio.get<List<dynamic>>('testimonies/mine');
+    return testimoniesFromJiva(res.data);
   }
 
-  Future<Testimony> myOne(int id) =>
-      _call(() => _dio.get<Map<String, dynamic>>('testimonies/mine/$id/'));
+  Future<Testimony> myOne(String id) =>
+      _call(() => _dio.get<Map<String, dynamic>>('testimonies/mine/$id'));
 
-  Future<Testimony> approveEdit(int id) => _call(
-    () => _dio.post<Map<String, dynamic>>('testimonies/mine/$id/approve-edit/'),
+  Future<Testimony> approveEdit(String id) => _call(
+    () => _dio.post<Map<String, dynamic>>('testimonies/mine/$id/approve-edit'),
   );
 
-  Future<Testimony> keepOriginal(int id) => _call(
-    () =>
-        _dio.post<Map<String, dynamic>>('testimonies/mine/$id/keep-original/'),
+  Future<Testimony> keepOriginal(String id) => _call(
+    () => _dio.post<Map<String, dynamic>>('testimonies/mine/$id/keep-original'),
   );
 
-  Future<Testimony> withdraw(int id) => _call(
-    () => _dio.post<Map<String, dynamic>>('testimonies/mine/$id/withdraw/'),
+  Future<Testimony> withdraw(String id) => _call(
+    () => _dio.post<Map<String, dynamic>>('testimonies/mine/$id/withdraw'),
   );
 
   Future<Testimony> _call(
@@ -321,16 +286,13 @@ class TestimoniesRepository {
   ) async {
     try {
       final res = await send();
-      return Testimony.fromJson(res.data!);
+      return testimonyFromJiva(res.data!);
     } on DioException catch (error) {
       final code = error.response?.statusCode;
-      final data = error.response?.data;
       if (code == 404) throw const TestimonyNotFound();
-      if (code != null && code >= 400 && code < 500 && data is Map) {
-        throw TestimonyRejected(
-          data['code'] as String? ?? 'rejected',
-          data['detail'] as String? ?? '',
-        );
+      if (code != null && code >= 400 && code < 500) {
+        final (reason, message) = jivaRefusal(error.response?.data);
+        throw TestimonyRejected(reason, message);
       }
       rethrow;
     }
@@ -348,7 +310,7 @@ final testimonyFeedProvider = FutureProvider.autoDispose
           ref.watch(testimoniesRepositoryProvider).feed(theme: theme),
     );
 
-final testimonyProvider = FutureProvider.autoDispose.family<Testimony, int>(
+final testimonyProvider = FutureProvider.autoDispose.family<Testimony, String>(
   (ref, id) => ref.watch(testimoniesRepositoryProvider).detail(id),
 );
 
@@ -359,6 +321,7 @@ final myTestimoniesProvider = FutureProvider.autoDispose<List<Testimony>>((
   return ref.watch(testimoniesRepositoryProvider).mine();
 });
 
-final myTestimonyProvider = FutureProvider.autoDispose.family<Testimony, int>(
-  (ref, id) => ref.watch(testimoniesRepositoryProvider).myOne(id),
-);
+final myTestimonyProvider = FutureProvider.autoDispose
+    .family<Testimony, String>(
+      (ref, id) => ref.watch(testimoniesRepositoryProvider).myOne(id),
+    );

@@ -270,17 +270,17 @@ class FakeConsultationsRepository extends ConsultationsRepository {
 
 const guidanceCategories = [
   GuidanceCategory(
-    id: 1,
+    id: '1',
     name: 'My practice',
     description: 'Meditation, focus, the path',
   ),
   GuidanceCategory(
-    id: 2,
+    id: '2',
     name: 'Daily life & work',
     description: 'Work, money, decisions',
   ),
   GuidanceCategory(
-    id: 3,
+    id: '3',
     name: 'Grief & loss',
     description: 'Someone or something lost',
   ),
@@ -304,13 +304,13 @@ GuidanceRequest guidanceRequest({
       status == GuidanceStatus.answered ||
       status == GuidanceStatus.closed;
   return GuidanceRequest(
-    id: id,
+    id: '$id',
     reference: reference,
     kind: kind,
     title: title,
     status: status,
     category: 'Daily life & work',
-    categoryId: 2,
+    categoryId: '2',
     createdAt: DateTime(2026, 12, 3, 21, 40),
     withMasterAt: DateTime(2026, 12, 4),
     answeredAt: answered ? DateTime(2026, 12, 14) : null,
@@ -322,7 +322,7 @@ GuidanceRequest guidanceRequest({
     followUps: followUps,
     messages: [
       GuidanceMessage(
-        id: 1,
+        id: '1',
         fromMember: true,
         body:
             'Dear Master, since I started the morning sitting, I feel calm at home, but at work I lose that calm within an hour.',
@@ -331,7 +331,7 @@ GuidanceRequest guidanceRequest({
       ),
       if (answered)
         GuidanceMessage(
-          id: 2,
+          id: '2',
           fromMember: false,
           body:
               'The calm you find in the morning is not lost at work; it is only covered.',
@@ -358,21 +358,21 @@ class FakeGuidanceRepository extends GuidanceRepository {
   FakeGuidanceRepository() : super(Dio());
 
   String member = 'kofi';
-  final owners = <int, String>{};
-  final requests = <int, GuidanceRequest>{};
+  final owners = <String, String>{};
+  final requests = <String, GuidanceRequest>{};
   final sent = <GuidanceDraft>[];
-  final reads = <int>[];
-  final additions = <(int, String)>[];
-  final withdrawn = <int>[];
-  final closed = <(int, bool?)>[];
-  final helpful = <(int, bool)>[];
+  final reads = <String>[];
+  final additions = <(String, String)>[];
+  final withdrawn = <String>[];
+  final closed = <(String, bool?)>[];
+  final helpful = <(String, bool)>[];
 
   void put(GuidanceRequest r, {String owner = 'kofi'}) {
     requests[r.id] = r;
     owners[r.id] = owner;
   }
 
-  GuidanceRequest _own(int id) {
+  GuidanceRequest _own(String id) {
     final r = requests[id];
     if (r == null || owners[id] != member) throw const GuidanceNotFound();
     return r;
@@ -406,7 +406,7 @@ class FakeGuidanceRepository extends GuidanceRepository {
   }
 
   @override
-  Future<GuidanceRequest> detail(int id) async => _own(id);
+  Future<GuidanceRequest> detail(String id) async => _own(id);
 
   @override
   Future<GuidanceRequest> send(GuidanceDraft draft) async {
@@ -423,14 +423,14 @@ class FakeGuidanceRepository extends GuidanceRepository {
   }
 
   @override
-  Future<void> markRead(int id) async {
+  Future<void> markRead(String id) async {
     _own(id);
     reads.add(id);
     requests[id] = requests[id]!.asRead();
   }
 
   @override
-  Future<GuidanceRequest> add(int id, String body) async {
+  Future<GuidanceRequest> add(String id, String body) async {
     final r = _own(id);
     additions.add((id, body));
     final updated = GuidanceRequest(
@@ -443,7 +443,7 @@ class FakeGuidanceRepository extends GuidanceRepository {
       messages: [
         ...r.messages,
         GuidanceMessage(
-          id: 9,
+          id: '9',
           fromMember: true,
           body: body,
           createdAt: DateTime(2026, 12, 5),
@@ -457,20 +457,23 @@ class FakeGuidanceRepository extends GuidanceRepository {
   }
 
   @override
-  Future<GuidanceRequest> withdraw(int id) async {
+  Future<GuidanceRequest> withdraw(String id) async {
     _own(id);
     withdrawn.add(id);
-    final r = guidanceRequest(id: id, status: GuidanceStatus.withdrawn);
+    final r = guidanceRequest(
+      id: int.parse(id),
+      status: GuidanceStatus.withdrawn,
+    );
     requests[id] = r;
     return r;
   }
 
   @override
-  Future<GuidanceRequest> close(int id, {bool? helpful}) async {
+  Future<GuidanceRequest> close(String id, {bool? helpful}) async {
     _own(id);
     closed.add((id, helpful));
     final r = guidanceRequest(
-      id: id,
+      id: int.parse(id),
       status: GuidanceStatus.closed,
       replyRead: true,
       helpful: helpful,
@@ -481,11 +484,11 @@ class FakeGuidanceRepository extends GuidanceRepository {
   }
 
   @override
-  Future<GuidanceRequest> setHelpful(int id, bool value) async {
+  Future<GuidanceRequest> setHelpful(String id, bool value) async {
     _own(id);
     helpful.add((id, value));
     final r = guidanceRequest(
-      id: id,
+      id: int.parse(id),
       status: GuidanceStatus.answered,
       replyRead: true,
       helpful: value,
