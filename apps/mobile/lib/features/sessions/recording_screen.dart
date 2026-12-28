@@ -16,7 +16,7 @@ import 'session_widgets.dart';
 class RecordingScreen extends ConsumerWidget {
   const RecordingScreen({super.key, required this.sessionId, this.startAt});
 
-  final int sessionId;
+  final String sessionId;
 
   /// The answer the reader came for (10.6 "Watch the answer").
   final Duration? startAt;

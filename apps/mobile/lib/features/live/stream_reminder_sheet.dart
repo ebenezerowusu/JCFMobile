@@ -22,7 +22,7 @@ class StreamReminderTarget {
     this.link = '',
   });
 
-  final int eventId;
+  final String eventId;
   final String title;
   final DateTime startsAt;
   final DateTime endsAt;
@@ -107,7 +107,7 @@ class _StreamReminderSheetState extends ConsumerState<StreamReminderSheet> {
     final controller = ref.read(eventRemindersProvider.notifier);
     await controller.ensureLoaded();
     if (!mounted) return;
-    if (ref.read(eventRemindersProvider).isOn('${_target.eventId}')) return;
+    if (ref.read(eventRemindersProvider).isOn(_target.eventId)) return;
     final now = ref.read(eventClockProvider)();
     // The default, or the first lead time still ahead.
     final lead = [
@@ -125,7 +125,7 @@ class _StreamReminderSheetState extends ConsumerState<StreamReminderSheet> {
     final outcome = await ref
         .read(eventRemindersProvider.notifier)
         .saveFor(
-          eventId: '${_target.eventId}',
+          eventId: _target.eventId,
           title: _target.title,
           startsAt: _target.startsAt,
           allDay: false,
@@ -178,7 +178,7 @@ class _StreamReminderSheetState extends ConsumerState<StreamReminderSheet> {
     final t = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context).toString();
     final state = ref.watch(eventRemindersProvider);
-    final chosen = state.leadsOf('${_target.eventId}');
+    final chosen = state.leadsOf(_target.eventId);
     final now = ref.watch(eventClockProvider)();
     final time = DateFormat.jm(locale);
     final start = _target.startsAt;

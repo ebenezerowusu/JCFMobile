@@ -16,7 +16,7 @@ import 'session_widgets.dart';
 class AskQuestionScreen extends ConsumerStatefulWidget {
   const AskQuestionScreen({super.key, required this.sessionId, this.editing});
 
-  final int sessionId;
+  final String sessionId;
 
   /// The reader's own question in review, when editing.
   final SessionQuestion? editing;

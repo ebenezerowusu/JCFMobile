@@ -236,9 +236,8 @@ GoRouter createRouter() {
       // A centre's events (design 8.6, 14.10).
       GoRoute(
         path: '/centres/:id/events',
-        builder: (_, state) => CentreEventsScreen(
-          centreId: state.pathParameters['id']!,
-        ),
+        builder: (_, state) =>
+            CentreEventsScreen(centreId: state.pathParameters['id']!),
       ),
       // Observances & special days (design 8.7).
       GoRoute(
@@ -282,22 +281,18 @@ GoRouter createRouter() {
       GoRoute(
         path: '/live/replays/:id',
         redirect: (_, state) =>
-            int.tryParse(state.pathParameters['id'] ?? '') == null
-            ? '/live/replays'
-            : null,
+            (state.pathParameters['id'] ?? '').isEmpty ? '/live/replays' : null,
         builder: (_, state) =>
-            ReplayDetailScreen(eventId: int.parse(state.pathParameters['id']!)),
+            ReplayDetailScreen(eventId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/live/replays/:id/play',
         redirect: (_, state) =>
-            int.tryParse(state.pathParameters['id'] ?? '') == null
-            ? '/live/replays'
-            : null,
+            (state.pathParameters['id'] ?? '').isEmpty ? '/live/replays' : null,
         builder: (_, state) {
           final t = int.tryParse(state.uri.queryParameters['t'] ?? '');
           return ReplayPlayerScreen(
-            eventId: int.parse(state.pathParameters['id']!),
+            eventId: state.pathParameters['id']!,
             startAt: t == null || t < 0 ? null : Duration(seconds: t),
           );
         },
@@ -307,7 +302,7 @@ GoRouter createRouter() {
       GoRoute(
         path: '/live/:eventId',
         builder: (_, state) => LivePlayerScreen(
-          eventId: int.tryParse(state.pathParameters['eventId'] ?? '') ?? 0,
+          eventId: state.pathParameters['eventId'] ?? '',
           openQuestions: state.uri.queryParameters['tab'] == 'questions',
         ),
       ),

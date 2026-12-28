@@ -10,7 +10,7 @@ import 'package:jcf_mobile/features/sessions/session_models.dart';
 const zoomUrl = 'https://us02web.zoom.us/j/81244710932?pwd=abc';
 
 OnlineSession session({
-  int id = 7,
+  Object id = 7,
   String title = 'Members’ monthly meeting',
   SessionType type = SessionType.meeting,
   required DateTime startsAt,
@@ -29,7 +29,7 @@ OnlineSession session({
 }) {
   final ends = startsAt.add(Duration(minutes: minutes));
   return OnlineSession(
-    id: id,
+    id: '$id',
     title: title,
     type: type,
     startsAt: startsAt,
@@ -56,8 +56,8 @@ OnlineSession session({
 }
 
 SessionQuestion aQuestion({
-  int id = 1,
-  int sessionId = 7,
+  Object id = 1,
+  Object sessionId = 7,
   String text = 'How do I keep my practice steady when work gets heavy?',
   String author = 'Kwame O.',
   bool anonymous = false,
@@ -72,8 +72,8 @@ SessionQuestion aQuestion({
   int? queuePosition,
   DateTime? createdAt,
 }) => SessionQuestion(
-  id: id,
-  sessionId: sessionId,
+  id: '$id',
+  sessionId: '$sessionId',
   text: text,
   createdAt: createdAt ?? DateTime(2026, 12, 3, 20, 14),
   approvedAt: status == QuestionStatus.pending ? null : DateTime(2026, 12, 4),
@@ -92,7 +92,7 @@ SessionQuestion aQuestion({
   mergedInto: mergedInto,
   queuePosition: queuePosition,
   session: QuestionSessionRef(
-    id: sessionId,
+    id: '$sessionId',
     title: 'Open Q&A with Dr. Jan',
     startsAt: DateTime(2026, 12, 10, 19),
   ),
@@ -103,6 +103,8 @@ class FakeSessionsRepository extends SessionsRepository {
 
   List<OnlineSession> upcoming = [];
   List<OnlineSession> past = [];
+
+  /// Keyed by the numbers the tests use; the app asks by its string id.
   final details = <int, OnlineSession>{};
   QuestionsPage page = const QuestionsPage(questions: [], open: true);
   List<SessionQuestion> myQuestions = [];
@@ -117,12 +119,13 @@ class FakeSessionsRepository extends SessionsRepository {
   );
   bool voteFails = false;
 
-  final rsvps = <(int, RsvpStatus?)>[];
-  final asked = <({int session, String text, String topic, bool anonymous})>[];
-  final edited = <int>[];
-  final withdrawn = <int>[];
-  final votes = <int>[];
-  final joins = <({int id, bool opening})>[];
+  final rsvps = <(String, RsvpStatus?)>[];
+  final asked =
+      <({String session, String text, String topic, bool anonymous})>[];
+  final edited = <String>[];
+  final withdrawn = <String>[];
+  final votes = <String>[];
+  final joins = <({String id, bool opening})>[];
   final attendance = <({bool? attended, String? feedback})>[];
 
   @override
@@ -130,26 +133,27 @@ class FakeSessionsRepository extends SessionsRepository {
       past ? this.past : upcoming;
 
   @override
-  Future<OnlineSession> detail(int id) async {
-    final s = details[id];
+  Future<OnlineSession> detail(String id) async {
+    final s = details[int.tryParse(id)];
     if (s == null) throw const SessionNotFound();
     return s;
   }
 
   @override
-  Future<OnlineSession> setRsvp(int id, RsvpStatus? status) async {
+  Future<OnlineSession> setRsvp(String id, RsvpStatus? status) async {
     rsvps.add((id, status));
-    final s = details[id]!.copyWith(rsvp: status, clearRsvp: status == null);
-    details[id] = s;
+    final key = int.parse(id);
+    final s = details[key]!.copyWith(rsvp: status, clearRsvp: status == null);
+    details[key] = s;
     return s;
   }
 
   @override
-  Future<QuestionsPage> questions(int id, QuestionSort sort) async => page;
+  Future<QuestionsPage> questions(String id, QuestionSort sort) async => page;
 
   @override
   Future<SessionQuestion> ask(
-    int sessionId, {
+    String sessionId, {
     required String text,
     String topic = '',
     bool anonymous = false,
@@ -171,7 +175,7 @@ class FakeSessionsRepository extends SessionsRepository {
 
   @override
   Future<SessionQuestion> edit(
-    int questionId, {
+    String questionId, {
     required String text,
     String topic = '',
     bool anonymous = false,
@@ -181,7 +185,7 @@ class FakeSessionsRepository extends SessionsRepository {
   }
 
   @override
-  Future<void> withdraw(int questionId) async {
+  Future<void> withdraw(String questionId) async {
     withdrawn.add(questionId);
     myQuestions = [
       for (final q in myQuestions)
@@ -190,14 +194,17 @@ class FakeSessionsRepository extends SessionsRepository {
   }
 
   @override
-  Future<SessionQuestion> question(int questionId) async {
-    final q = questionsById[questionId];
+  Future<SessionQuestion> question(String questionId) async {
+    final q = questionsById[int.tryParse(questionId)];
     if (q == null) throw const SessionNotFound();
     return q;
   }
 
   @override
-  Future<({bool upvoted, int upvotes})> vote(int questionId) async {
+  Future<({bool upvoted, int upvotes})> vote(
+    String questionId, {
+    required bool up,
+  }) async {
     votes.add(questionId);
     if (voteFails) throw Exception('offline');
     final q = [
@@ -214,7 +221,7 @@ class FakeSessionsRepository extends SessionsRepository {
   Future<List<SessionQuestion>> upvoted() async => upvotedQuestions;
 
   @override
-  Future<JoinTicket> join(int id, {bool opening = false}) async {
+  Future<JoinTicket> join(String id, {bool opening = false}) async {
     joins.add((id: id, opening: opening));
     if (refuse != null) throw JoinRefused(refuse!);
     return ticket!;
@@ -222,7 +229,7 @@ class FakeSessionsRepository extends SessionsRepository {
 
   @override
   Future<SessionAttendance> confirmAttendance(
-    int id, {
+    String id, {
     bool? attended,
     String? feedback,
     DateTime? openedAt,
@@ -236,7 +243,7 @@ class FakeSessionsRepository extends SessionsRepository {
   }
 
   @override
-  Future<SessionRecording> recording(int id) async {
+  Future<SessionRecording> recording(String id) async {
     final r = recordingValue;
     if (r == null) throw const SessionNotFound();
     return r;

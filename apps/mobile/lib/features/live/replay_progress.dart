@@ -63,26 +63,26 @@ bool isReplayComplete(Duration position, Duration duration) {
 }
 
 abstract class ReplayProgressStore {
-  Future<Map<int, ReplayPosition>> read();
-  Future<void> write(Map<int, ReplayPosition> positions);
+  Future<Map<String, ReplayPosition>> read();
+  Future<void> write(Map<String, ReplayPosition> positions);
 }
 
 class PrefsReplayProgressStore implements ReplayProgressStore {
-  static const _key = 'live_replay_progress.v1';
+  // v2: keyed by JIVA event ids (v1 held the old API's numbers).
+  static const _key = 'live_replay_progress.v2';
 
   /// Only the most recent replays are kept.
   static const _max = 200;
 
   @override
-  Future<Map<int, ReplayPosition>> read() async {
+  Future<Map<String, ReplayPosition>> read() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_key);
     if (raw == null) return const {};
     try {
       final json = jsonDecode(raw) as Map<String, dynamic>;
       return {
-        for (final e in json.entries)
-          ?int.tryParse(e.key): ?ReplayPosition.fromJson(e.value),
+        for (final e in json.entries) e.key: ?ReplayPosition.fromJson(e.value),
       };
     } catch (_) {
       return const {};
@@ -90,7 +90,7 @@ class PrefsReplayProgressStore implements ReplayProgressStore {
   }
 
   @override
-  Future<void> write(Map<int, ReplayPosition> positions) async {
+  Future<void> write(Map<String, ReplayPosition> positions) async {
     final prefs = await SharedPreferences.getInstance();
     final entries = positions.entries.toList();
     final kept = entries.length > _max
@@ -98,7 +98,7 @@ class PrefsReplayProgressStore implements ReplayProgressStore {
         : entries;
     await prefs.setString(
       _key,
-      jsonEncode({for (final e in kept) '${e.key}': e.value.toJson()}),
+      jsonEncode({for (final e in kept) e.key: e.value.toJson()}),
     );
   }
 }
@@ -107,11 +107,11 @@ final replayProgressStoreProvider = Provider<ReplayProgressStore>(
   (_) => PrefsReplayProgressStore(),
 );
 
-class ReplayProgressController extends Notifier<Map<int, ReplayPosition>> {
+class ReplayProgressController extends Notifier<Map<String, ReplayPosition>> {
   Future<void>? _loading;
 
   @override
-  Map<int, ReplayPosition> build() {
+  Map<String, ReplayPosition> build() {
     Future.microtask(ensureLoaded);
     return const {};
   }
@@ -119,7 +119,7 @@ class ReplayProgressController extends Notifier<Map<int, ReplayPosition>> {
   Future<void> ensureLoaded() => _loading ??= _load();
 
   Future<void> _load() async {
-    var stored = const <int, ReplayPosition>{};
+    var stored = const <String, ReplayPosition>{};
     try {
       stored = await ref.read(replayProgressStoreProvider).read();
     } catch (_) {}
@@ -130,7 +130,7 @@ class ReplayProgressController extends Notifier<Map<int, ReplayPosition>> {
 
   /// Where to start [eventId]: the furthest of this phone's position and
   /// the server's, from the start again once it was watched to the end.
-  int resumeAt(int eventId, {int serverSeconds = 0}) {
+  int resumeAt(String eventId, {int serverSeconds = 0}) {
     final local = state[eventId];
     if (local != null && local.completed) return 0;
     final seconds = local?.seconds ?? 0;
@@ -140,7 +140,7 @@ class ReplayProgressController extends Notifier<Map<int, ReplayPosition>> {
   /// Records [position]; [sync] also tells the server (a signed-in member
   /// only; failures are ignored — the phone keeps it).
   Future<void> record(
-    int eventId,
+    String eventId,
     Duration position,
     Duration duration, {
     bool sync = false,
@@ -177,6 +177,6 @@ class ReplayProgressController extends Notifier<Map<int, ReplayPosition>> {
 }
 
 final replayProgressProvider =
-    NotifierProvider<ReplayProgressController, Map<int, ReplayPosition>>(
+    NotifierProvider<ReplayProgressController, Map<String, ReplayPosition>>(
       ReplayProgressController.new,
     );

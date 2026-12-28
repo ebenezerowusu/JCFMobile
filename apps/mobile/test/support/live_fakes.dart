@@ -10,7 +10,7 @@ import 'package:jcf_mobile/features/payments/payment_services.dart';
 /// Fakes for the Live screens (design 9): no network, no plugin.
 
 LiveStreamCard liveCard({
-  int id = 11,
+  Object id = 11,
   String title = 'Community Circle Live',
   LiveStatus status = LiveStatus.scheduled,
   DateTime? startsAt,
@@ -25,7 +25,7 @@ LiveStreamCard liveCard({
 }) {
   final start = startsAt ?? DateTime.now().add(const Duration(hours: 3));
   return LiveStreamCard(
-    id: id,
+    id: '$id',
     title: title,
     status: status,
     startsAt: start,
@@ -62,8 +62,8 @@ class FakeLiveCatalogRepository extends LiveCatalogRepository {
 
   final upcomingAsked = <String>[];
   final replaysAsked = <(String, int)>[];
-  final gifts = <(int, LiveGiftRequest, PaymentChannel)>[];
-  final progress = <(int, int, bool)>[];
+  final gifts = <(String, LiveGiftRequest, PaymentChannel)>[];
+  final progress = <(String, int, bool)>[];
   int statusChecks = 0;
   bool givingClosed = false;
 
@@ -91,14 +91,14 @@ class FakeLiveCatalogRepository extends LiveCatalogRepository {
 
   @override
   Future<void> saveReplayProgress(
-    int eventId, {
+    String eventId, {
     required int seconds,
     bool completed = false,
   }) async => progress.add((eventId, seconds, completed));
 
   @override
   Future<PaymentCheckout> startGift(
-    int eventId,
+    String eventId,
     LiveGiftRequest gift,
     PaymentChannel channel,
   ) async {
@@ -112,20 +112,20 @@ class FakeLiveCatalogRepository extends LiveCatalogRepository {
   }
 
   @override
-  Future<PaymentStatus> giftStatus(int eventId, String reference) async {
+  Future<PaymentStatus> giftStatus(String eventId, String reference) async {
     final i = statusChecks++;
     return statuses[i < statuses.length ? i : statuses.length - 1];
   }
 }
 
 class MemoryReplayProgressStore implements ReplayProgressStore {
-  Map<int, ReplayPosition> saved = {};
+  Map<String, ReplayPosition> saved = {};
 
   @override
-  Future<Map<int, ReplayPosition>> read() async => saved;
+  Future<Map<String, ReplayPosition>> read() async => saved;
 
   @override
-  Future<void> write(Map<int, ReplayPosition> positions) async =>
+  Future<void> write(Map<String, ReplayPosition> positions) async =>
       saved = {...positions};
 }
 

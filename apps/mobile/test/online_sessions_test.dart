@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:jcf_mobile/features/auth/auth_controller.dart';
 import 'package:jcf_mobile/features/events/event_reminders.dart';
+import 'package:jcf_mobile/features/sessions/session_api.dart';
 import 'package:jcf_mobile/features/sessions/session_models.dart';
 import 'package:jcf_mobile/features/sessions/session_routes.dart';
 import 'package:jcf_mobile/features/sessions/session_widgets.dart';
@@ -102,7 +103,7 @@ void main() {
     repo.details[7] = meeting;
     repo.ticket = const JoinTicket(
       inApp: false,
-      eventId: 7,
+      eventId: '7',
       url: zoomUrl,
       platform: MeetingPlatform(key: 'zoom', label: 'Zoom'),
       meetingId: '812 4471 0932',
@@ -164,33 +165,57 @@ void main() {
       );
     });
 
-    test('parses a session and an anonymous question', () {
-      final s = OnlineSession.fromJson({
-        'id': 3,
+    test('parses a JIVA session and an anonymous question', () {
+      final s = onlineSessionFromJiva({
+        'id': '019b6b20-0000-7000-8000-000000000003',
         'title': 'Open Q&A',
-        'session_type': 'qa',
+        'kind': 'QA',
         'starts_at': '2026-12-10T19:00:00Z',
         'ends_at': '2026-12-10T20:30:00Z',
-        'venue': 'in_app',
+        'in_app': true,
         'platform': {'key': 'jcf_live', 'label': 'JCF Live'},
         'questions_open': true,
-        'rsvp': {'status': 'maybe', 'going_count': 4, 'maybe_count': 1},
-        'join': {'allowed': false, 'reason': 'not_open_yet'},
-        'attendance': {'attended': null, 'can_confirm': true},
+        'rsvp': {
+          'status': 'INTERESTED',
+          'going_count': 4,
+          'interested_count': 1,
+        },
+        'access': {
+          'allowed': true,
+          'visibility': 'PROGRAM_MEMBERS',
+          'program': 'FOUNDATION',
+          'sign_in_required': false,
+        },
+        'join': {'allowed': false, 'reason': 'RSVP'},
+        'attendance': {'attended': null, 'source': 'HOST', 'can_confirm': true},
+        'recording': {'available': true, 'kind': 'REPLAY', 'duration_sec': 60},
       });
+      expect(s.id, '019b6b20-0000-7000-8000-000000000003');
       expect(s.type, SessionType.qa);
       expect(s.inApp, isTrue);
       expect(s.rsvp, RsvpStatus.maybe);
+      expect(s.maybeCount, 1);
+      expect(s.audience, 'members');
+      expect(s.join.reason, 'register');
       expect(s.join.opensAt, DateTime.utc(2026, 12, 10, 18, 45).toLocal());
-      final q = SessionQuestion.fromJson({
-        'id': 1,
+      expect(s.attendance.source, 'host');
+      expect(s.recording.kind, 'replay');
+      expect(RsvpStatus.maybe.jiva, 'INTERESTED');
+      final q = questionFromJiva({
+        'id': 'q1',
+        'session_id': 's1',
         'text': 'Why?',
+        'topic': 'DAILY_LIFE',
         'is_anonymous': true,
         'author_name': '',
-        'status': 'approved',
+        'status': 'APPROVED',
+        'hidden_reason': '',
+        'answer_at_sec': 300,
         'created_at': '2026-12-03T20:00:00Z',
       });
       expect(q.authorName, isEmpty);
+      expect(q.topic, 'daily_life');
+      expect(q.answerAtSeconds, 300);
       expect(q.votable, isTrue);
     });
   });
@@ -287,7 +312,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('rsvp-save')));
       await tester.pumpAndSettle();
-      expect(repo.rsvps.single, (7, RsvpStatus.maybe));
+      expect(repo.rsvps.single, ('7', RsvpStatus.maybe));
       expect(device.notifications.scheduled, hasLength(1));
       final id = device.notifications.scheduled.keys.single;
       expect(id, inInclusiveRange(7400, 7799));
@@ -405,7 +430,7 @@ void main() {
       );
       await tester.tap(find.bySemanticsLabel('Upvote, 24 upvotes'));
       await tester.pumpAndSettle();
-      expect(repo.votes, [2]);
+      expect(repo.votes, ['2']);
       expect(
         find.bySemanticsLabel('Remove upvote, 25 upvotes'),
         findsOneWidget,
@@ -473,7 +498,7 @@ void main() {
           status: QuestionStatus.hidden,
           hiddenReason: 'merged',
           mergedInto: const MergedInto(
-            id: 9,
+            id: '9',
             text: 'Beginners',
             answerAtSeconds: 1110,
             answered: true,
@@ -487,7 +512,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('withdraw-confirm')));
       await tester.pumpAndSettle();
-      expect(repo.withdrawn, [3]);
+      expect(repo.withdrawn, ['3']);
       await tester.tap(find.text('Not shown'));
       await tester.pumpAndSettle();
       expect(find.text('Merged'), findsOneWidget);
@@ -594,7 +619,7 @@ void main() {
       phone(tester);
       repo.ticket = const JoinTicket(
         inApp: false,
-        eventId: 7,
+        eventId: '7',
         url: 'https://meet.google.com/abc-defg-hij',
         platform: MeetingPlatform(key: 'meet', label: 'Google Meet'),
       );
@@ -681,17 +706,17 @@ void main() {
       repo.recordingValue = SessionRecording(
         session: session(startsAt: start, type: SessionType.qa),
         kind: 'replay',
-        eventId: 7,
+        eventId: '7',
         duration: const Duration(seconds: 5380),
         answeredCount: 12,
         chapters: const [
           RecordingChapter(
-            questionId: 1,
+            questionId: '1',
             at: Duration(seconds: 260),
             text: 'Welcome',
           ),
           RecordingChapter(
-            questionId: 2,
+            questionId: '2',
             at: Duration(seconds: 2530),
             text: 'Steady practice',
             upvoted: true,
@@ -718,7 +743,7 @@ void main() {
       repo.recordingValue = SessionRecording(
         session: session(startsAt: start),
         kind: 'external',
-        eventId: 7,
+        eventId: '7',
         url: 'https://video.example.com/rec.mp4',
       );
       await open(tester, '/sessions/7/recording');

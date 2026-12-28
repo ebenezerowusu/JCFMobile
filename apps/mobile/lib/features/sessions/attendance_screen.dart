@@ -27,7 +27,7 @@ enum _Stage { asking, saving, attended, notAttended, failed }
 class AttendanceScreen extends ConsumerStatefulWidget {
   const AttendanceScreen({super.key, required this.sessionId, this.args});
 
-  final int sessionId;
+  final String sessionId;
 
   /// Present when the reader has just come back from the meeting.
   final AttendanceArgs? args;

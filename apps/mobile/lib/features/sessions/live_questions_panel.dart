@@ -22,7 +22,7 @@ class LiveQuestionsPanel extends ConsumerStatefulWidget {
     this.pollInterval = const Duration(seconds: 15),
   });
 
-  final int sessionId;
+  final String sessionId;
 
   /// Whether the session takes questions at all.
   final bool enabled;
@@ -39,7 +39,7 @@ class _LiveQuestionsPanelState extends ConsumerState<LiveQuestionsPanel>
   Timer? _poll;
   bool _sending = false;
 
-  (int, QuestionSort) get _key => (widget.sessionId, QuestionSort.top);
+  (String, QuestionSort) get _key => (widget.sessionId, QuestionSort.top);
 
   @override
   void initState() {

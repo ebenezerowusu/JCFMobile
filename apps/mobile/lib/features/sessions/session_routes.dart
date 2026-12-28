@@ -13,11 +13,12 @@ import 'sessions_screen.dart';
 
 /// Online Q&A & meetings (design 10). The fixed `/sessions/questions/…`
 /// paths come before `/sessions/:id` so they are not read as an id.
+/// Ids are JIVA's event and question ids (sessions also open by slug).
 String? _badId(GoRouterState state, String key) =>
-    int.tryParse(state.pathParameters[key] ?? '') == null ? '/sessions' : null;
+    (state.pathParameters[key] ?? '').isEmpty ? '/sessions' : null;
 
-int _id(GoRouterState state, [String key = 'id']) =>
-    int.parse(state.pathParameters[key]!);
+String _id(GoRouterState state, [String key = 'id']) =>
+    state.pathParameters[key]!;
 
 final sessionRoutes = <RouteBase>[
   GoRoute(path: '/sessions', builder: (_, _) => const SessionsScreen()),

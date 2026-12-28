@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:jcf_mobile/features/activities/home_feed.dart';
 import 'package:jcf_mobile/features/auth/auth_controller.dart';
 import 'package:jcf_mobile/features/events/event_reminders.dart';
+import 'package:jcf_mobile/features/live/live_api.dart';
 import 'package:jcf_mobile/features/live/live_catalog.dart';
 import 'package:jcf_mobile/features/live/live_hub_screen.dart';
 import 'package:jcf_mobile/features/live/live_models.dart';
@@ -44,7 +45,7 @@ const _stream = LiveStream(
 const _cause = LiveGiving(
   enabled: true,
   cause: LiveCause(
-    id: 3,
+    id: 'aburi-retreat-house',
     title: 'Aburi Retreat House',
     goalAmount: 100000,
     raisedAmount: 64200,
@@ -81,7 +82,7 @@ LiveEventDetail detail({
 }) {
   final start = startsAt ?? DateTime.now().subtract(const Duration(minutes: 5));
   return LiveEventDetail(
-    id: id,
+    id: '$id',
     title: title,
     shortDescription: 'Awareness in everyday life.',
     fullDescription: 'Real conversations on bringing awareness into work.',
@@ -129,25 +130,25 @@ class QuietLiveRepository extends LiveRepository {
   QuietLiveRepository({this.history = const []}) : super(Dio());
 
   final List<LiveChatMessage> history;
-  final chatCursors = <int?>[];
+  final chatCursors = <String?>[];
 
   @override
-  Future<LiveChatPage> chat(int eventId, {int? after}) async {
+  Future<LiveChatPage> chat(String eventId, {String? after}) async {
     chatCursors.add(after);
     return LiveChatPage(
       enabled: true,
-      messages: after == 0 || after == null ? history : const [],
+      messages: after == null ? history : const [],
     );
   }
 
   @override
-  Future<int> heartbeat(int eventId, String key) async => 1;
+  Future<int> heartbeat(String eventId, String key) async => 1;
 
   @override
-  Future<void> endViewerSession(int eventId, String key) async {}
+  Future<void> endViewerSession(String eventId, String key) async {}
 
   @override
-  Future<bool> setSaved(int eventId, {required bool saved}) async => saved;
+  Future<bool> setSaved(String eventId, {required bool saved}) async => saved;
 }
 
 class LiveWorld {
@@ -181,23 +182,22 @@ class LiveWorld {
         GoRoute(
           path: '/live/replays/:id',
           builder: (_, s) =>
-              ReplayDetailScreen(eventId: int.parse(s.pathParameters['id']!)),
+              ReplayDetailScreen(eventId: s.pathParameters['id']!),
         ),
         GoRoute(
           path: '/live/replays/:id/play',
           builder: (_, s) {
             final t = int.tryParse(s.uri.queryParameters['t'] ?? '');
             return ReplayPlayerScreen(
-              eventId: int.parse(s.pathParameters['id']!),
+              eventId: s.pathParameters['id']!,
               startAt: t == null ? null : Duration(seconds: t),
             );
           },
         ),
         GoRoute(
           path: '/live/:eventId',
-          builder: (_, s) => LivePlayerScreen(
-            eventId: int.parse(s.pathParameters['eventId']!),
-          ),
+          builder: (_, s) =>
+              LivePlayerScreen(eventId: s.pathParameters['eventId']!),
         ),
         for (final path in ['/home', '/login', '/give', '/path'])
           GoRoute(path: path, builder: (_, _) => Text('route:$path')),
@@ -222,7 +222,7 @@ class LiveWorld {
           ),
         ),
         liveEventProvider.overrideWith((ref, id) async {
-          final e = events[id];
+          final e = events[int.tryParse(id)];
           if (e == null) throw const LiveEventNotFound();
           return e;
         }),
@@ -306,47 +306,66 @@ LiveHub sampleHub() => LiveHub(
 
 void main() {
   group('models', () {
-    test('the player payload carries giving, joined count and chapters', () {
-      final e = LiveEventDetail.fromJson({
-        'id': 7,
+    test('the JIVA player payload maps states, chapters and progress', () {
+      final e = liveDetailFromJiva({
+        'id': '019b6a10-1c2d-7e3f-8a9b-0c1d2e3f4a5b',
         'title': 'Sunday Satsang',
-        'status': 'replay_available',
+        'status': 'REPLAY_AVAILABLE',
         'starts_at': '2026-11-23T10:00:00Z',
         'ends_at': '2026-11-23T11:30:00Z',
         'joined_count': 1431,
-        'giving': {
-          'enabled': true,
-          'currency': 'GHS',
-          'suggested_amounts': [20, 50, 100],
-          'cause': {
-            'id': 3,
-            'title': 'Aburi Retreat House',
-            'goal_amount': '100000.00',
-            'raised_amount': '64200.00',
-            'progress_percent': 64,
-          },
-          'session_gift_count': 38,
-          'session_total': '4200.00',
+        'access': {
+          'allowed': true,
+          'visibility': 'PROGRAM_MEMBERS',
+          'program': 'INNER_SPACE',
+          'sign_in_required': false,
         },
-        'replay': {
-          'playback_url': 'https://cdn.example.com/r.m3u8',
-          'processing_status': 'available',
-          'duration_seconds': 4360,
-          'progress_seconds': 2230,
+        'host': {'name': 'Dr. Baffour Jan', 'role': 'Founder'},
+        'chat': {'enabled': true, 'muted': true},
+        'giving': {'enabled': true, 'campaign': null},
+        'share_url': 'https://www.jancosmicfoundation.org/live/sunday',
+        'replay_detail': {
+          'url': 'https://files.example.com/r.mp4',
+          'status': 'AVAILABLE',
+          'duration_sec': 4360,
+          'position_sec': 2230,
           'chapters': [
-            {'at_seconds': 965, 'title': 'Teaching'},
-            {'at_seconds': 0, 'title': 'Opening'},
+            {'at_sec': 965, 'title': 'Teaching'},
+            {'at_sec': 0, 'title': 'Opening'},
             {'title': 'No time'},
           ],
         },
       });
+      expect(e.id, '019b6a10-1c2d-7e3f-8a9b-0c1d2e3f4a5b');
+      expect(e.status, LiveStatus.replayAvailable);
       expect(e.joinedCount, 1431);
-      expect(e.canGiveHere, isTrue);
-      expect(e.giving!.cause!.title, 'Aburi Retreat House');
-      expect(e.giving!.cause!.raisedAmount, 64200);
-      expect(e.giving!.sessionTotal, 4200);
+      expect(e.access.requiredTier, 'students');
+      expect(e.facilitator!.displayName, 'Dr. Baffour Jan');
+      expect(e.chat.readOnly, isTrue);
+      expect(e.canonicalUrl, endsWith('/live/sunday'));
+      expect(e.replay!.ready, isTrue);
+      expect(e.playableUrl, 'https://files.example.com/r.mp4');
       expect(e.replay!.chapters.map((c) => c.title), ['Opening', 'Teaching']);
       expect(e.replay!.progressSeconds, 2230);
+      // Giving during a stream is not on JIVA yet (D-421).
+      expect(e.canGiveHere, isFalse);
+    });
+
+    test('a JIVA chat message hides its author key on my own', () {
+      final mine = chatMessageFromJiva({
+        'id': 'm1',
+        'display_name': 'Ama',
+        'role': 'MODERATOR',
+        'text': '',
+        'hidden': true,
+        'mine': true,
+        'author_key': 'abc',
+        'created_at': '2026-11-23T10:00:00Z',
+      });
+      expect(
+        (mine.role, mine.deleted, mine.contactId),
+        ('moderator', true, null),
+      );
     });
 
     test('an older payload without giving falls back to the causes list', () {
@@ -371,23 +390,28 @@ void main() {
     });
 
     test('a hub card parses access, viewers and replay progress', () {
-      final card = LiveStreamCard.fromJson({
-        'id': 4,
+      final card = liveCardFromJiva({
+        'id': '019b5f02-0000-7000-8000-000000000004',
         'title': 'Level 2 class',
-        'status': 'replay_available',
+        'status': 'REPLAY_AVAILABLE',
         'starts_at': '2026-11-10T18:00:00Z',
         'ends_at': '2026-11-10T19:00:00Z',
+        'host_name': 'Dr. Baffour Jan',
         'access': {
           'allowed': false,
-          'required_tier': 'students',
+          'visibility': 'SIGNED_IN',
+          'program': null,
           'sign_in_required': true,
         },
-        'replay': {'duration_seconds': 2720, 'progress_seconds': 100},
+        'replay': {'duration_sec': 2720, 'position_sec': 100},
       });
-      expect(card.access.requiredTier, 'students');
+      expect(card.access.requiredTier, 'public');
       expect(card.access.allowed, isFalse);
+      expect(card.access.signInRequired, isTrue);
+      expect(card.durationMinutes, 60);
       expect(card.replayDurationSeconds, 2720);
       expect(card.progressSeconds, 100);
+      expect(card.facilitatorName, 'Dr. Baffour Jan');
     });
 
     test('completion, chapters and clock', () {
@@ -598,14 +622,14 @@ void main() {
       world.live = QuietLiveRepository(
         history: [
           LiveChatMessage(
-            id: 1,
+            id: '1',
             displayName: 'Yaw',
             role: 'participant',
             text: 'Is there a recording later?',
             deleted: false,
             pinned: false,
             createdAt: DateTime.now(),
-            contactId: 44,
+            contactId: 'a1b2c3',
           ),
         ],
       );
@@ -682,7 +706,7 @@ void main() {
       await settle(tester);
 
       final (eventId, gift, channel) = world.catalog.gifts.single;
-      expect(eventId, 7);
+      expect(eventId, '7');
       expect(gift.amount, 100);
       expect(gift.anonymous, isTrue);
       expect(gift.email, isEmpty);
@@ -1031,8 +1055,8 @@ void main() {
       // A pause records the place on the phone and on the server.
       await tester.tap(find.byTooltip('Pause'));
       await settle(tester);
-      expect(world.progressStore.saved[21]!.seconds, 2230);
-      expect(world.catalog.progress.last, (21, 2230, false));
+      expect(world.progressStore.saved['21']!.seconds, 2230);
+      expect(world.catalog.progress.last, ('21', 2230, false));
 
       // Next chapter jumps to the questions; previous goes back.
       await tester.tap(find.byKey(const ValueKey('replay-next-chapter')));
@@ -1049,7 +1073,7 @@ void main() {
       expect(find.text('1.25×'), findsOneWidget);
       await unmount(tester);
       // Leaving saves too.
-      expect(world.progressStore.saved[21]!.seconds, 965);
+      expect(world.progressStore.saved['21']!.seconds, 965);
     });
 
     testWidgets('a guest resumes from this phone; nothing is sent', (
@@ -1058,7 +1082,7 @@ void main() {
       usePhone(tester);
       final world = LiveWorld()..loggedIn = false;
       world.progressStore.saved = {
-        21: const ReplayPosition(seconds: 600, durationSeconds: 4360),
+        '21': const ReplayPosition(seconds: 600, durationSeconds: 4360),
       };
       world.events[21] = detail(
         id: 21,
@@ -1083,7 +1107,7 @@ void main() {
       final world = LiveWorld();
       LiveChatMessage msg(int id, String name, String text, int at) =>
           LiveChatMessage(
-            id: id,
+            id: '$id',
             displayName: name,
             role: 'participant',
             text: text,
@@ -1111,7 +1135,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Merci, from Lyon.'), findsNothing);
-      expect(world.live.chatCursors.first, 0);
+      expect(world.live.chatCursors.first, isNull);
 
       await tester.tap(find.byKey(const ValueKey('replay-chat-toggle')));
       await settle(tester);
@@ -1121,7 +1145,7 @@ void main() {
   });
 
   test('home cards open a live stream in its player', () {
-    ActivityItem item({int? live, String? slug}) => ActivityItem(
+    ActivityItem item({String? live, String? slug}) => ActivityItem(
       kind: 'live',
       title: 'Sunday Satsang',
       description: '',
@@ -1134,7 +1158,7 @@ void main() {
       liveEventId: live,
       programSlug: slug,
     );
-    expect(homeItemRoute(item(live: 7)), '/live/7');
+    expect(homeItemRoute(item(live: '7')), '/live/7');
     expect(homeItemRoute(item(slug: 'retreat')), '/programs/retreat');
     expect(homeItemRoute(item()), '/activities');
   });
@@ -1273,7 +1297,7 @@ void main() {
   test('a pending poll subject answers pending before it starts', () async {
     final subject = LiveGiftSubject(
       FakeLiveCatalogRepository(),
-      7,
+      '7',
       const LiveGiftRequest(amount: 20),
     );
     expect((await subject.status()).state, PaymentState.pending);
@@ -1287,7 +1311,7 @@ void main() {
       overrides: [
         replayProgressStoreProvider.overrideWithValue(
           MemoryReplayProgressStore()
-            ..saved = {5: const ReplayPosition(seconds: 300)},
+            ..saved = {'5': const ReplayPosition(seconds: 300)},
         ),
         isLoggedInProvider.overrideWith((ref) => false),
       ],
@@ -1295,13 +1319,13 @@ void main() {
     addTearDown(container.dispose);
     final c = container.read(replayProgressProvider.notifier);
     await c.ensureLoaded();
-    expect(c.resumeAt(5, serverSeconds: 120), 300);
-    expect(c.resumeAt(5, serverSeconds: 900), 900);
+    expect(c.resumeAt('5', serverSeconds: 120), 300);
+    expect(c.resumeAt('5', serverSeconds: 900), 900);
     await c.record(
-      5,
+      '5',
       const Duration(minutes: 59, seconds: 50),
       const Duration(hours: 1),
     );
-    expect(c.resumeAt(5, serverSeconds: 900), 0); // watched: from the start
+    expect(c.resumeAt('5', serverSeconds: 900), 0); // watched: from the start
   });
 }

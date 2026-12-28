@@ -119,7 +119,7 @@ class StreamDetailBody extends ConsumerWidget {
     final t = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context).toString();
     final now = ref.watch(eventClockProvider)();
-    final reminderOn = ref.watch(eventRemindersProvider).isOn('${event.id}');
+    final reminderOn = ref.watch(eventRemindersProvider).isOn(event.id);
     final time = DateFormat.jm(locale);
     final when = [
       liveDayHeader(t, locale, event.startsAt, now),

@@ -46,7 +46,7 @@ class LivePlayerScreen extends ConsumerStatefulWidget {
     this.openQuestions = false,
   });
 
-  final int eventId;
+  final String eventId;
 
   /// Opens on the Questions tab (joining a live Q&A, design 10.9).
   final bool openQuestions;

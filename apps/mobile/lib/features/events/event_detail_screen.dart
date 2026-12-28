@@ -415,11 +415,9 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                         ),
                       ],
                       // The session page: RSVP, questions, attendance and
-                      // the recording (design 10.2). Still the old API,
-                      // keyed by its own ids: hidden for JIVA's events
-                      // until sessions move (D-347).
-                      if (activity.isOnline &&
-                          int.tryParse(activity.id) != null) ...[
+                      // the recording (design 10.2). A JIVA session is the
+                      // online event itself, opened by the same id.
+                      if (activity.isOnline) ...[
                         const SizedBox(height: 8),
                         JcfButton(
                           key: const ValueKey('event-detail-session'),
