@@ -525,7 +525,7 @@ class _PickupCentreScreenState extends ConsumerState<PickupCentreScreen> {
     super.dispose();
   }
 
-  void _continue(int? centreId) {
+  void _continue(String? centreId) {
     final t = AppLocalizations.of(context)!;
     final errors = {
       ..._contactErrors(

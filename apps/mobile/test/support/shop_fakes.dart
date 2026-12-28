@@ -38,7 +38,7 @@ ShopProduct product(
   String slug,
   String title,
   double price, {
-  int variant = 1,
+  String variant = '1',
   String size = '',
   bool inStock = true,
   bool fresh = false,
@@ -69,7 +69,7 @@ final honey = product(
   'wildflower-honey',
   'Wildflower honey',
   85,
-  variant: 11,
+  variant: '11',
   size: '500 g',
   popularity: 90,
   category: 'honey',
@@ -80,7 +80,7 @@ final moringa = product(
   'moringa-leaf-powder',
   'Moringa leaf powder',
   45,
-  variant: 21,
+  variant: '21',
   size: '200 g',
   popularity: 70,
   created: DateTime(2026, 10, 1),
@@ -89,7 +89,7 @@ final lemongrass = product(
   'lemongrass-tea',
   'Lemongrass tea',
   30,
-  variant: 22,
+  variant: '22',
   size: '25 bags',
   popularity: 50,
   created: DateTime(2026, 11, 20),
@@ -98,7 +98,7 @@ final hibiscus = product(
   'hibiscus-leaves',
   'Hibiscus (sobolo) leaves',
   25,
-  variant: 23,
+  variant: '23',
   size: '250 g',
   popularity: 40,
   tone: ShopTone.rose,
@@ -108,7 +108,7 @@ final ginger = product(
   'ginger-turmeric-tea',
   'Ginger & turmeric tea',
   35,
-  variant: 24,
+  variant: '24',
   size: '25 bags',
   inStock: false,
   popularity: 80,
@@ -118,7 +118,7 @@ final basket = product(
   'weekly-vegetable-basket',
   'Weekly vegetable basket',
   120,
-  variant: 31,
+  variant: '31',
   fresh: true,
   popularity: 60,
   category: 'fresh-produce',
@@ -128,20 +128,20 @@ final basket = product(
 
 const zones = [
   DeliveryZone(
-    id: 1,
+    id: '1',
     name: 'Accra and Tema',
     region: 'Greater Accra',
     fee: 25,
     minDays: 2,
     maxDays: 3,
   ),
-  DeliveryZone(id: 2, name: 'Kumasi', region: 'Ashanti', fee: 40),
+  DeliveryZone(id: '2', name: 'Kumasi', region: 'Ashanti', fee: 40),
 ];
 
 final centres = [
   PickupCentre(
-    id: 1,
-    centreId: 4,
+    id: '1',
+    centreId: '4',
     name: 'Accra Centre',
     area: 'East Legon',
     location: 'Accra',
@@ -152,8 +152,8 @@ final centres = [
     isMine: true,
   ),
   PickupCentre(
-    id: 2,
-    centreId: 5,
+    id: '2',
+    centreId: '5',
     name: 'Kumasi Centre',
     area: 'Adum',
     location: 'Kumasi',
@@ -298,9 +298,23 @@ class FakeShopRepository extends ShopRepository {
   FakeShopRepository() : super(Dio());
 
   /// The server's prices and stock by variant id.
-  final prices = <int, double>{11: 85, 21: 45, 22: 30, 23: 25, 24: 35, 31: 120};
-  final stock = <int, int>{11: 5, 21: 9, 22: 9, 23: 9, 24: 0, 31: 2};
-  final fresh = <int>{31};
+  final prices = <String, double>{
+    '11': 85,
+    '21': 45,
+    '22': 30,
+    '23': 25,
+    '24': 35,
+    '31': 120,
+  };
+  final stock = <String, int>{
+    '11': 5,
+    '21': 9,
+    '22': 9,
+    '23': 9,
+    '24': 0,
+    '31': 2,
+  };
+  final fresh = <String>{'31'};
   List<ShopProduct> popular = [honey, moringa, basket, lemongrass];
   List<ShopProduct> teas = [moringa, lemongrass, hibiscus, ginger];
   List<ShopProduct> buyAgain = const [];
@@ -332,7 +346,7 @@ class FakeShopRepository extends ShopRepository {
   String? refuseCreate;
   bool failQuote = false;
   int statusChecks = 0;
-  final quotes = <(List<int>, Fulfilment?, String, int?)>[];
+  final quotes = <(List<String>, Fulfilment?, String, String?)>[];
   final created = <OrderRequest>[];
   final paid = <(String, PaymentChannel)>[];
   final cancelled = <String>[];
@@ -397,9 +411,9 @@ class FakeShopRepository extends ShopRepository {
         description: 'Raw, unfiltered honey from hives on the farm.',
         originNote: 'Aburi farm · harvested November 2026',
         variants: const [
-          ShopVariant(id: 10, label: '250 g', price: 45, stock: 4),
-          ShopVariant(id: 11, label: '500 g', price: 85, stock: 5),
-          ShopVariant(id: 12, label: '1 kg', price: 160, stock: 0),
+          ShopVariant(id: '10', label: '250 g', price: 45, stock: 4),
+          ShopVariant(id: '11', label: '500 g', price: 85, stock: 5),
+          ShopVariant(id: '12', label: '1 kg', price: 160, stock: 0),
         ],
         images: const [
           ShopImage(url: '', caption: 'The hives sit at the top of the farm.'),
@@ -415,7 +429,7 @@ class FakeShopRepository extends ShopRepository {
     List<CartLine> lines, {
     Fulfilment? fulfilment,
     String region = '',
-    int? pickupCentreId,
+    String? pickupCentreId,
   }) {
     final out = <QuoteLine>[];
     var subtotal = 0.0;
@@ -471,7 +485,7 @@ class FakeShopRepository extends ShopRepository {
     List<CartLine> lines, {
     Fulfilment? fulfilment,
     String region = '',
-    int? pickupCentreId,
+    String? pickupCentreId,
   }) async {
     quotes.add((
       [for (final l in lines) l.variantId],
@@ -581,6 +595,9 @@ class FakeShopRepository extends ShopRepository {
     if (cancelRefusal != null) throw ShopRefused(cancelRefusal!);
     return order(reference);
   }
+
+  @override
+  bool get canDownloadPdf => true;
 
   @override
   Future<Uint8List> receiptPdf(String reference) async {

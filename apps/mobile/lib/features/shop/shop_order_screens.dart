@@ -481,7 +481,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 label: t.shGetHelp,
                 variant: JcfButtonVariant.soft,
                 onPressed: () => context.push(
-                  centre != null && centre.centreId > 0
+                  centre != null && centre.centreId.isNotEmpty
                       ? '/centres/${centre.centreId}'
                       : '/centres',
                 ),
@@ -840,16 +840,18 @@ class _ShopReceiptScreenState extends ConsumerState<ShopReceiptScreen> {
                         onPressed: () => _share(o),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: JcfButton(
-                        key: const ValueKey('receipt-pdf'),
-                        label: t.shSavePdf,
-                        icon: Icons.picture_as_pdf_rounded,
-                        loading: _saving,
-                        onPressed: _saving ? null : () => _save(o),
+                    if (ref.watch(shopRepositoryProvider).canDownloadPdf) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: JcfButton(
+                          key: const ValueKey('receipt-pdf'),
+                          label: t.shSavePdf,
+                          icon: Icons.picture_as_pdf_rounded,
+                          loading: _saving,
+                          onPressed: _saving ? null : () => _save(o),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ],

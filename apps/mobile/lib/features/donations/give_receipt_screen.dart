@@ -21,7 +21,7 @@ class GiveReceiptScreen extends ConsumerStatefulWidget {
   const GiveReceiptScreen({super.key, this.giftId, this.reference})
     : assert(giftId != null || reference != null);
 
-  final int? giftId;
+  final String? giftId;
   final String? reference;
 
   @override
@@ -97,16 +97,18 @@ class _GiveReceiptScreenState extends ConsumerState<GiveReceiptScreen> {
                       onPressed: () => _share(g),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: JcfButton(
-                      key: const ValueKey('give-receipt-pdf'),
-                      label: t.gvSavePdf,
-                      icon: Icons.picture_as_pdf_rounded,
-                      loading: _saving,
-                      onPressed: _saving ? null : () => _save(g),
+                  if (ref.watch(giveRepositoryProvider).canDownloadPdf) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: JcfButton(
+                        key: const ValueKey('give-receipt-pdf'),
+                        label: t.gvSavePdf,
+                        icon: Icons.picture_as_pdf_rounded,
+                        loading: _saving,
+                        onPressed: _saving ? null : () => _save(g),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

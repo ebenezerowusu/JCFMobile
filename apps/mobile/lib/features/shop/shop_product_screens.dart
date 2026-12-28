@@ -22,7 +22,7 @@ class ProductDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
-  int? _variantId;
+  String? _variantId;
   int _quantity = 1;
   int _photo = 0;
 

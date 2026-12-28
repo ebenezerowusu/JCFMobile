@@ -7,6 +7,7 @@ import 'package:jcf_ui/jcf_ui.dart';
 import 'package:jcf_mobile/features/engagement/notification_routes.dart';
 import 'package:jcf_mobile/features/payments/payment_models.dart';
 import 'package:jcf_mobile/features/payments/payment_services.dart';
+import 'package:jcf_mobile/features/shop/shop_api.dart';
 import 'package:jcf_mobile/features/shop/shop_cart.dart';
 import 'package:jcf_mobile/features/shop/shop_models.dart';
 import 'package:jcf_mobile/features/shop/shop_repository.dart';
@@ -91,17 +92,18 @@ void main() {
     });
 
     test('an order and a quote read the server’s JSON', () {
-      final o = ShopOrder.fromJson({
-        'reference': 'JCF-SHOP-2026-0038',
-        'status': 'ready_for_pickup',
-        'fulfilment': 'pickup',
-        'total': '195.00',
+      final o = orderFromJiva({
+        'reference': 'SHOP-AB12CD34EF',
+        'status': 'READY_FOR_PICKUP',
+        'fulfilment': 'PICKUP',
+        'total_minor': 19500,
         'items': [
           {
             'title': 'Eggs',
             'variant_label': 'tray of 30',
             'quantity': 1,
-            'line_total': '75.00',
+            'line_total_minor': 7500,
+            'variant_id': '0190a1b2-0000-7000-8000-000000000031',
           },
         ],
         'pickup_code': '4729',
@@ -111,29 +113,35 @@ void main() {
           {'key': 'placed', 'state': 'done', 'at': '2026-12-02T10:00:00Z'},
           {'key': 'collected', 'state': 'todo', 'at': null},
         ],
+        'access_key': 'secret-key',
       });
       expect(o.isPickup, isTrue);
+      expect(o.status, OrderStatus.readyForPickup);
       expect(o.total, 195);
       expect(o.pickupCode, '4729');
+      expect(o.accessToken, 'secret-key');
       expect(o.heldUntil, DateTime(2026, 12, 10));
       expect(o.items.single.fullTitle, 'Eggs, tray of 30');
+      expect(o.items.single.variantId, '0190a1b2-0000-7000-8000-000000000031');
       expect(o.steps.last.state, TrackState.todo);
-      final q = ShopQuote.fromJson({
+      final q = quoteFromJiva({
         'lines': [
           {
-            'variant_id': 11,
-            'unit_price': '90.00',
+            'variant_id': '11',
+            'unit_price_minor': 9000,
             'quantity': 2,
-            'line_total': '180.00',
-            'state': 'ok',
+            'line_total_minor': 18000,
+            'state': 'OK',
           },
         ],
-        'subtotal': '180.00',
-        'delivery_fee': '25.00',
-        'total': '205.00',
-        'problems': ['fresh_pickup_only'],
+        'subtotal_minor': 18000,
+        'delivery_fee_minor': 2500,
+        'total_minor': 20500,
+        'problems': ['FRESH_PICKUP_ONLY', 'NO_PICKUP_POINT'],
       });
-      expect(q.lineFor(11)!.unitPrice, 90);
+      expect(q.lineFor('11')!.unitPrice, 90);
+      expect(q.total, 205);
+      expect(q.problems, ['fresh_pickup_only', 'no_pickup_centre']);
       expect(q.ok, isFalse);
     });
 
@@ -145,14 +153,15 @@ void main() {
         email: 'k@example.com',
         phone: '0244',
         address: const DeliveryAddress(region: 'Greater Accra'),
-        pickupCentreId: 1,
+        pickupCentreId: 'c1',
         expectedTotal: 170,
       ).toJson();
-      expect(r['pickup_centre_id'], 1);
+      expect(r['pickup_centre_id'], 'c1');
+      expect(r['fulfilment'], 'PICKUP');
       expect(r.containsKey('region'), isFalse);
-      expect(r['expected_total'], '170.00');
+      expect(r['expected_total_minor'], 17000);
       expect(r['lines'], [
-        {'variant_id': 11, 'quantity': 2},
+        {'variant_id': '11', 'quantity': 2},
       ]);
     });
   });
@@ -178,11 +187,11 @@ void main() {
       final again = c2.read(cartProvider.notifier);
       await again.ready;
       expect(c2.read(cartProvider).map((l) => (l.variantId, l.quantity)), [
-        (11, 2),
-        (21, 1),
+        ('11', 2),
+        ('21', 1),
       ]);
-      again.setQuantity(11, 0);
-      expect(c2.read(cartProvider).single.variantId, 21);
+      again.setQuantity('11', 0);
+      expect(c2.read(cartProvider).single.variantId, '21');
       c2.dispose();
     });
 
@@ -196,7 +205,12 @@ void main() {
       cart.applyQuote(
         const ShopQuote(
           lines: [
-            QuoteLine(variantId: 11, unitPrice: 85, quantity: 1, lineTotal: 85),
+            QuoteLine(
+              variantId: '11',
+              unitPrice: 85,
+              quantity: 1,
+              lineTotal: 85,
+            ),
           ],
         ),
       );
@@ -227,7 +241,7 @@ void main() {
       expect(find.text('Wildflower honey is in your cart'), findsOneWidget);
       expect(find.byKey(const ValueKey('shop-cart-count')), findsOneWidget);
       expect(find.bySemanticsLabel('Cart, 1 item'), findsOneWidget);
-      expect(shopStore.values['cart'], contains('"variant_id":11'));
+      expect(shopStore.values['cart'], contains('"variant_id":"11"'));
     });
 
     testWidgets('categories say which are pickup only', (tester) async {
@@ -322,7 +336,7 @@ void main() {
       shopRepo.details['weekly-vegetable-basket'] = ShopProductDetail(
         product: basket,
         variants: const [
-          ShopVariant(id: 31, label: 'Basket', price: 120, stock: 2),
+          ShopVariant(id: '31', label: 'Basket', price: 120, stock: 2),
         ],
       );
       await openShop(tester, '/shop/products/weekly-vegetable-basket');
@@ -400,11 +414,11 @@ void main() {
     testWidgets('empty cart, with buy again for a member', (tester) async {
       shopRepo.buyAgain = [
         ShopProduct(
-          id: 22,
+          id: '22',
           slug: 'lemongrass-tea',
           title: 'Lemongrass tea',
           price: 30,
-          defaultVariantId: 22,
+          defaultVariantId: '22',
           boughtAt: DateTime(2026, 11, 14),
         ),
       ];
@@ -566,7 +580,7 @@ void main() {
       expect(find.text('Pickup'), findsOneWidget);
       expect(find.text('Free'), findsOneWidget);
       expect(shopRepo.quotes.last.$2, Fulfilment.pickup);
-      expect(shopRepo.quotes.last.$4, 2);
+      expect(shopRepo.quotes.last.$4, '2');
     });
 
     testWidgets('a guest picking up must give their details', (tester) async {

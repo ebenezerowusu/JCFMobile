@@ -42,7 +42,7 @@ class CartController extends Notifier<List<CartLine>> {
           final saved = [
             for (final l in decoded)
               if (l is Map<String, dynamic>) CartLine.fromJson(l),
-          ].where((l) => l.variantId > 0 && l.quantity > 0).toList();
+          ].where((l) => l.variantId.isNotEmpty && l.quantity > 0).toList();
           // Anything added before the saved cart was read is kept on top.
           final merged = [...saved];
           for (final line in state) {
@@ -79,7 +79,7 @@ class CartController extends Notifier<List<CartLine>> {
 
   int get count => state.fold(0, (sum, l) => sum + l.quantity);
 
-  int quantityOf(int variantId) {
+  int quantityOf(String variantId) {
     for (final l in state) {
       if (l.variantId == variantId) return l.quantity;
     }
@@ -102,7 +102,7 @@ class CartController extends Notifier<List<CartLine>> {
     }
   }
 
-  void setQuantity(int variantId, int quantity) {
+  void setQuantity(String variantId, int quantity) {
     if (quantity <= 0) return remove(variantId);
     _set([
       for (final l in state)
@@ -113,7 +113,7 @@ class CartController extends Notifier<List<CartLine>> {
     ]);
   }
 
-  void remove(int variantId) => _set([
+  void remove(String variantId) => _set([
     for (final l in state)
       if (l.variantId != variantId) l,
   ]);
@@ -171,7 +171,7 @@ class CheckoutDraft {
 
   final Fulfilment? fulfilment;
   final DeliveryAddress address;
-  final int? pickupCentreId;
+  final String? pickupCentreId;
   final String name;
   final String email;
   final String phone;
@@ -181,7 +181,7 @@ class CheckoutDraft {
   CheckoutDraft copyWith({
     Fulfilment? fulfilment,
     DeliveryAddress? address,
-    int? Function()? pickupCentreId,
+    String? Function()? pickupCentreId,
     String? name,
     String? email,
     String? phone,
@@ -240,7 +240,7 @@ class CheckoutController extends Notifier<CheckoutDraft> {
 
   void setFulfilment(Fulfilment f) => state = state.copyWith(fulfilment: f);
 
-  void setPickupCentre(int id) =>
+  void setPickupCentre(String id) =>
       state = state.copyWith(pickupCentreId: () => id);
 
   void setChannel(PaymentChannel c) => state = state.copyWith(channel: c);

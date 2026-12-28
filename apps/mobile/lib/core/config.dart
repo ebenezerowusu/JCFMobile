@@ -18,10 +18,10 @@ const String appVersion = String.fromEnvironment('FLUTTER_BUILD_NAME');
 
 /// 'ios' or 'android', for the store link and version check.
 String get appPlatform => switch (defaultTargetPlatform) {
-      TargetPlatform.iOS => 'ios',
-      TargetPlatform.android => 'android',
-      _ => defaultTargetPlatform.name,
-    };
+  TargetPlatform.iOS => 'ios',
+  TargetPlatform.android => 'android',
+  _ => defaultTargetPlatform.name,
+};
 
 /// The foundation's website for centres: since design 14, "Find a centre"
 /// opens the in-app finder (D-95), and this is only its fallback when the
@@ -35,3 +35,12 @@ const String findCentreUrl = String.fromEnvironment(
 /// The build number (pubspec `version`, after the `+`), passed to every
 /// build as FLUTTER_BUILD_NUMBER. Empty in tests.
 const String appBuildNumber = String.fromEnvironment('FLUTTER_BUILD_NUMBER');
+
+/// Where a payment's checkout page sends the person back to: the app's own
+/// link, which the in-app checkout recognises and closes on. JIVA accepts
+/// only return addresses it lists (PAYMENT_RETURN_ORIGINS). Override with
+/// --dart-define=PAYMENT_RETURN_URL=...
+const String paymentReturnUrl = String.fromEnvironment(
+  'PAYMENT_RETURN_URL',
+  defaultValue: 'jiva://payments/return',
+);
