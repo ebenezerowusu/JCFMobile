@@ -180,36 +180,43 @@ void main() {
       );
     });
 
-    test(
-      'expired downloads are re-checked: kept ones renew, lost ones go',
-      () async {
-        final old = testNow.subtract(const Duration(days: 30));
-        final h = Phase5Harness(
-          records: [
-            doneRecord(kind: 'teaching', id: 1, title: 'Gone', at: old),
-            doneRecord(kind: 'track', id: 2, title: 'Kept', at: old),
-            doneRecord(kind: 'track', id: 3, title: 'Fresh'),
-          ],
-        );
-        h.repo.access = const DownloadAccess(tracks: {2});
-        final c = await h.containerFor();
-        final downloads = c.read(downloadControllerProvider.notifier);
-        await downloads.ensureLoaded();
-        // Expired files do not play until checked.
-        expect(downloads.localPathFor('track:2'), isNull);
-        await downloads.refreshExpired();
+    test('expired downloads are re-checked: kept ones renew, lost ones go, '
+        'kinds the server did not check stay as they are', () async {
+      final old = testNow.subtract(const Duration(days: 30));
+      final h = Phase5Harness(
+        records: [
+          doneRecord(kind: 'teaching', id: 1, title: 'Gone', at: old),
+          doneRecord(kind: 'teaching', id: 4, title: 'Kept', at: old),
+          doneRecord(kind: 'track', id: 2, title: 'Unchecked', at: old),
+          doneRecord(kind: 'track', id: 3, title: 'Fresh'),
+        ],
+      );
+      h.repo.access = const DownloadAccess(
+        teachings: {'4'},
+        checked: {'teachings'},
+      );
+      final c = await h.containerFor();
+      final downloads = c.read(downloadControllerProvider.notifier);
+      await downloads.ensureLoaded();
+      // Expired files do not play until checked.
+      expect(downloads.localPathFor('teaching:4'), isNull);
+      await downloads.refreshExpired();
 
-        expect(h.repo.checks, hasLength(1));
-      expect(h.repo.checks.single.$1, [1]);
-      expect(h.repo.checks.single.$2, [2]);
-        final state = c.read(downloadControllerProvider);
-        expect(state.records.keys, unorderedEquals(['track:2', 'track:3']));
-        expect(h.transfers.deleted, ['teaching_1_standard.mp4']);
-        expect(state.records['track:2']!.checkedAt, testNow);
-        expect(state.records['track:2']!.daysLeft(testNow), 28);
-        expect(downloads.localPathFor('track:2'), isNotNull);
-      },
-    );
+      expect(h.repo.checks, hasLength(1));
+      expect(h.repo.checks.single, unorderedEquals([1, 4]));
+      final state = c.read(downloadControllerProvider);
+      expect(
+        state.records.keys,
+        unorderedEquals(['teaching:4', 'track:2', 'track:3']),
+      );
+      expect(h.transfers.deleted, ['teaching_1_standard.mp4']);
+      expect(state.records['teaching:4']!.checkedAt, testNow);
+      expect(state.records['teaching:4']!.daysLeft(testNow), 28);
+      expect(downloads.localPathFor('teaching:4'), isNotNull);
+      // Tracks are not answered by the JIVA API yet (D-371).
+      expect(state.records['track:2']!.checkedAt, old);
+      expect(downloads.localPathFor('track:2'), isNull);
+    });
 
     test('offline, an expired download stays but does not play', () async {
       final old = testNow.subtract(const Duration(days: 29));

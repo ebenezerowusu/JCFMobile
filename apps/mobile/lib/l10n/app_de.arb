@@ -3547,6 +3547,8 @@
   "pfErrInvalidEmail": "Gib eine E-Mail-Adresse wie name@beispiel.de ein.",
   "pfEmailConfirmed": "E-Mail bestätigt. Prüfe deine Änderungen, um sie zu senden.",
   "pfEmailChangeIntro": "Du meldest dich mit deiner E-Mail an. Wir schicken einen Code an die neue Adresse, um zu prüfen, dass sie dir gehört; danach stimmt das Büro der Änderung zu.",
+  "pfEmailChangeIntroNow": "Sie melden sich mit Ihrer E-Mail an. Wir senden einen Code an die neue Adresse, um zu prüfen, dass sie Ihnen gehört; sie ändert sich, sobald Sie den Code eingeben.",
+  "pfEmailChanged": "Sie melden sich jetzt mit {email} an. Ihre anderen Geräte wurden abgemeldet.",
   "pfNewEmail": "Neue E-Mail",
   "pfCodeSentTo": "Wir haben einen 6-stelligen Code an {destination} geschickt. Er läuft in 10 Minuten ab.",
   "pfCode": "Code",

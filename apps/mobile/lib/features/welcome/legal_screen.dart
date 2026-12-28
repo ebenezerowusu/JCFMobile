@@ -53,7 +53,7 @@ final legalDocumentProvider = FutureProvider.autoDispose
     .family<LegalDocument, String>((ref, kind) async {
       final dio = ref.watch(dioProvider);
       try {
-        final response = await dio.get<Map<String, dynamic>>('legal/$kind/');
+        final response = await dio.get<Map<String, dynamic>>('app/legal/$kind');
         return LegalDocument.fromJson(response.data ?? const {});
       } on DioException catch (error) {
         if (error.response?.statusCode == 404) {

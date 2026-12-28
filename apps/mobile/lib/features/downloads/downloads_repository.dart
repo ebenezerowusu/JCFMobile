@@ -3,16 +3,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 
-/// What `downloads/check/` still allows (D-123): an id left out must be
-/// removed from the device.
+/// What `me/downloads/check` still allows (D-123). Only the kinds the
+/// server [checked] are answered: an id of a checked kind left out must be
+/// removed from the device; a kind it did not check (music tracks, until
+/// music moves to JIVA, D-371) is neither renewed nor removed.
 class DownloadAccess {
-  const DownloadAccess({this.teachings = const {}, this.tracks = const {}});
+  const DownloadAccess({this.teachings = const {}, this.checked = const {}});
 
-  final Set<int> teachings;
-  final Set<int> tracks;
+  final Set<String> teachings;
 
-  bool allows(String kind, int id) =>
-      kind == 'track' ? tracks.contains(id) : teachings.contains(id);
+  /// `teachings`, `tracks`: the kinds the server answered.
+  final Set<String> checked;
+
+  /// true: keep and renew; false: remove; null: not checked, leave it.
+  bool? allows(String kind, int id) {
+    final group = kind == 'track' ? 'tracks' : 'teachings';
+    if (!checked.contains(group)) return null;
+    return group == 'teachings' && teachings.contains('$id');
+  }
 }
 
 class DownloadsRepository {
@@ -21,21 +29,20 @@ class DownloadsRepository {
   final Dio _dio;
 
   /// Re-checks expired downloads; signed-in only.
-  Future<DownloadAccess> check({
-    List<int> teachings = const [],
-    List<int> tracks = const [],
-  }) async {
+  Future<DownloadAccess> check({List<int> teachings = const []}) async {
     final res = await _dio.post<Map<String, dynamic>>(
-      'downloads/check/',
-      data: {'teachings': teachings, 'tracks': tracks},
+      'me/downloads/check',
+      data: {
+        'teachings': [for (final id in teachings) '$id'],
+      },
     );
-    Set<int> ids(Object? raw) => {
+    Set<String> strings(Object? raw) => {
       for (final v in (raw as List? ?? const []))
-        if (v is int) v,
+        if (v is String) v,
     };
     return DownloadAccess(
-      teachings: ids(res.data?['teachings']),
-      tracks: ids(res.data?['tracks']),
+      teachings: strings(res.data?['teachings']),
+      checked: strings(res.data?['checked']),
     );
   }
 }

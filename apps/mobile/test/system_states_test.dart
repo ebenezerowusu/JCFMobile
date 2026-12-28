@@ -412,9 +412,9 @@ void main() {
       await tester.tap(find.text('Is my payment safe?'));
       await tester.pumpAndSettle();
       expect(find.text('Payments are handled by Paystack.'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('faq-yes-2')));
+      await tester.tap(find.byKey(const ValueKey('faq-yes-f2')));
       await tester.pumpAndSettle();
-      expect(supportRepo.votes, [(2, true)]);
+      expect(supportRepo.votes, [('f2', true)]);
       expect(find.text('Thanks for telling us.'), findsOneWidget);
     });
 
@@ -548,7 +548,7 @@ void main() {
       phone(tester);
       supportRepo.mine = [
         ProblemReport(
-          id: 3,
+          id: 'p3',
           reference: 'JCF-PR-000003',
           category: 'content',
           details: 'Audio cuts out',

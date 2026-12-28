@@ -58,12 +58,14 @@ final profileRoutes = <RouteBase>[
       final source = state.pathParameters['source'] ?? '';
       final ok =
           RegExp(r'^[a-z]{3,16}$').hasMatch(source) &&
-          int.tryParse(state.pathParameters['id'] ?? '') != null;
+          RegExp(
+            r'^[A-Za-z0-9-]{1,40}$',
+          ).hasMatch(state.pathParameters['id'] ?? '');
       return ok ? null : '/profile/activity';
     },
     builder: (_, state) => ActivityDetailScreen(
       source: state.pathParameters['source']!,
-      id: int.parse(state.pathParameters['id']!),
+      id: state.pathParameters['id']!,
       initial: state.extra is ActivityItem ? state.extra as ActivityItem : null,
     ),
   ),

@@ -15,8 +15,13 @@ import 'splash_state.dart';
 /// that can wait until after navigation — analytics, preloading, content
 /// sync, notification registration — is deliberately not here.
 class AppBootstrapService {
-  AppBootstrapService(this._dio, this._onboarding, this._welcome,
-      this._language, this._session);
+  AppBootstrapService(
+    this._dio,
+    this._onboarding,
+    this._welcome,
+    this._language,
+    this._session,
+  );
 
   final Dio _dio;
   final OnboardingPrefs _onboarding;
@@ -34,22 +39,23 @@ class AppBootstrapService {
     Map<String, dynamic>? config;
     Object? networkError;
     try {
-      final response =
-          await _dio.get<Map<String, dynamic>>('bootstrap/');
+      final response = await _dio.get<Map<String, dynamic>>('app/bootstrap');
       config = response.data;
     } on DioException catch (error) {
-      // The server answered but has no bootstrap endpoint (the JIVA API
-      // does not have one yet): it is reachable, there is just no version
-      // or maintenance notice to apply. Anything else is a failure.
+      // The server answered without a bootstrap (an older server): it is
+      // reachable, there is just no version or maintenance notice to
+      // apply. Anything else is a failure.
       if (error.response?.statusCode != 404) networkError = error;
     } catch (error) {
       networkError = error;
     }
 
-    final maintenance =
-        MaintenanceInfo.fromJson(config?['maintenance'] as Map<String, dynamic>?);
-    final version =
-        VersionInfo.fromJson(config?['version'] as Map<String, dynamic>?);
+    final maintenance = MaintenanceInfo.fromJson(
+      config?['maintenance'] as Map<String, dynamic>?,
+    );
+    final version = VersionInfo.fromJson(
+      config?['version'] as Map<String, dynamic>?,
+    );
 
     // A build the API will not speak to cannot be routed anywhere useful,
     // so this outranks every other outcome including maintenance.
@@ -102,7 +108,12 @@ class AppBootstrapService {
       return BootstrapResult(
         stage: SplashStage.recoverableError,
         destination: _destinationFor(
-            member, chosenLanguage, seenOnboarding, guestChosen, config),
+          member,
+          chosenLanguage,
+          seenOnboarding,
+          guestChosen,
+          config,
+        ),
         maintenance: maintenance,
         version: version,
         offlineEligible: true,
@@ -113,7 +124,12 @@ class AppBootstrapService {
     return BootstrapResult(
       stage: SplashStage.ready,
       destination: _destinationFor(
-          member, chosenLanguage, seenOnboarding, guestChosen, config),
+        member,
+        chosenLanguage,
+        seenOnboarding,
+        guestChosen,
+        config,
+      ),
       maintenance: maintenance,
       version: version,
       offlineEligible: seenOnboarding,
@@ -133,8 +149,13 @@ class AppBootstrapService {
   ///
   /// Members and guests both land on /home: it is one role-adaptive home
   /// rather than three routes.
-  String _destinationFor(Member? member, bool chosenLanguage,
-      bool seenOnboarding, bool guestChosen, Map<String, dynamic>? config) {
+  String _destinationFor(
+    Member? member,
+    bool chosenLanguage,
+    bool seenOnboarding,
+    bool guestChosen,
+    Map<String, dynamic>? config,
+  ) {
     if (!chosenLanguage) return '/language-selection';
     if (member == null && !guestChosen) {
       return seenOnboarding ? '/access-choice' : '/welcome';

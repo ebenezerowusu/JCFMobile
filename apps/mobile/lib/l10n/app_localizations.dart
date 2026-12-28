@@ -21396,6 +21396,18 @@ abstract class AppLocalizations {
   /// **'You sign in with your email. We’ll send a code to the new address to check it’s yours; the office then approves the change.'**
   String get pfEmailChangeIntro;
 
+  /// Profile & membership (design 20): the email-change screen's introduction (the change is immediate, D-370).
+  ///
+  /// In en, this message translates to:
+  /// **'You sign in with your email. We’ll send a code to the new address to check it’s yours; it changes as soon as you enter the code.'**
+  String get pfEmailChangeIntroNow;
+
+  /// Profile & membership (design 20): after the new email's code is confirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'You now sign in with {email}. Your other devices were signed out.'**
+  String pfEmailChanged(String email);
+
   /// Profile & membership (design 20): pfNewEmail.
   ///
   /// In en, this message translates to:

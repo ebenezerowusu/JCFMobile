@@ -14814,6 +14814,19 @@
   "@pfEmailChangeIntro": {
     "description": "Profile & membership (design 20): pfEmailChangeIntro."
   },
+  "pfEmailChangeIntroNow": "You sign in with your email. We’ll send a code to the new address to check it’s yours; it changes as soon as you enter the code.",
+  "@pfEmailChangeIntroNow": {
+    "description": "Profile & membership (design 20): the email-change screen's introduction (the change is immediate, D-370)."
+  },
+  "pfEmailChanged": "You now sign in with {email}. Your other devices were signed out.",
+  "@pfEmailChanged": {
+    "description": "Profile & membership (design 20): after the new email's code is confirmed.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "pfNewEmail": "New email",
   "@pfNewEmail": {
     "description": "Profile & membership (design 20): pfNewEmail."

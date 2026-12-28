@@ -190,8 +190,8 @@ class _FaqScreenState extends ConsumerState<FaqScreen> {
   late final _search = TextEditingController(text: widget.initialQuery);
   late String _query = widget.initialQuery;
   String? _category;
-  int? _open;
-  final _answered = <int>{};
+  String? _open;
+  final _answered = <String>{};
 
   @override
   void dispose() {

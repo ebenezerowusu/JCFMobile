@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:jcf_api_client/jcf_api_client.dart';
 
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
@@ -13,13 +14,13 @@ import '../downloads/download_controller.dart';
 import '../downloads/download_models.dart';
 import 'profile_api.dart';
 
-/// Profile & membership (design 20), as JCFAdmin's profiles/api.py sends
-/// it under `profile/`.
+/// Profile & membership (design 20), from the JIVA API's `me/…`
+/// endpoints (mapped in profile_api.dart).
 ///
 /// The app never changes the record: every edit is a change request the
-/// office approves (D-80). Sign-in is by email only (S-09), so changing
-/// the email needs a code sent to the new address first; the phone is a
-/// contact detail. Parents' names, religion and referral are office-only
+/// office approves (D-80). Sign-in is by email only (S-09), so the email
+/// is not part of a request: a code sent to the new address changes it at
+/// once (D-370). The phone is a contact detail. Parents' names, religion and referral are office-only
 /// and never reach the app (D-79).
 
 /// Fields a member may change, in the order the review screen lists them.
@@ -365,7 +366,6 @@ class ProfileDraft {
     this.labels = const {},
     this.photo,
     this.note = '',
-    this.emailToken,
   });
 
   /// field → new value (centre: its id, or empty for "no centre yet").
@@ -375,9 +375,6 @@ class ProfileDraft {
   final Map<String, String> labels;
   final Uint8List? photo;
   final String note;
-
-  /// The proof that the new email's code was confirmed.
-  final String? emailToken;
 
   int get count => changes.length + (photo == null ? 0 : 1);
   bool get isEmpty => count == 0;
@@ -393,14 +390,11 @@ class ProfileDraft {
     Uint8List? photo,
     bool clearPhoto = false,
     String? note,
-    String? emailToken,
-    bool clearEmailToken = false,
   }) => ProfileDraft(
     changes: changes ?? this.changes,
     labels: labels ?? this.labels,
     photo: clearPhoto ? null : (photo ?? this.photo),
     note: note ?? this.note,
-    emailToken: clearEmailToken ? null : (emailToken ?? this.emailToken),
   );
 }
 
@@ -423,16 +417,7 @@ class ProfileDraftController extends Notifier<ProfileDraft> {
       changes[field] = normalized;
       if (label != null) labels[field] = label;
     }
-    state = state._copy(
-      changes: changes,
-      labels: labels,
-      clearEmailToken: field == 'email' && !changes.containsKey('email'),
-    );
-  }
-
-  void setVerifiedEmail(String email, String token, String current) {
-    set('email', email, current);
-    state = state._copy(emailToken: token);
+    state = state._copy(changes: changes, labels: labels);
   }
 
   void setPhoto(Uint8List bytes) => state = state._copy(photo: bytes);
@@ -444,11 +429,7 @@ class ProfileDraftController extends Notifier<ProfileDraft> {
     }
     final changes = Map<String, String>.from(state.changes)..remove(field);
     final labels = Map<String, String>.from(state.labels)..remove(field);
-    state = state._copy(
-      changes: changes,
-      labels: labels,
-      clearEmailToken: field == 'email',
-    );
+    state = state._copy(changes: changes, labels: labels);
   }
 
   void setNote(String note) => state = state._copy(note: note);
@@ -637,7 +618,8 @@ class ActivityItem {
   final String mediaKind;
   final int? sizeBytes;
 
-  int get pk => int.tryParse(id.split(':').last) ?? 0;
+  /// The record's id on the server (a UUID).
+  String get pk => id.split(':').last;
 
   factory ActivityItem.fromJson(Map<String, dynamic> json) => ActivityItem(
     id: _str(json['id']),
@@ -678,7 +660,10 @@ class ActivityItem {
 /// data, never an instruction — like notification routes, D-271).
 final _activityRoute = RegExp(
   r'^/(programs/registrations/[A-Za-z0-9-]{3,40}'
-  r'|activities/\d{1,10}'
+  r'|activities/[A-Za-z0-9-]{1,40}'
+  r'|programs'
+  r'|give/mine'
+  r'|lessons/series/[a-z0-9]+(?:-[a-z0-9]+)*'
   r'|shop/orders/JCF-SHOP-\d{4}-\d{4,6}'
   r'|give/mine/gifts/\d{1,10}'
   r'|practice/history'
@@ -732,9 +717,8 @@ class ProfileRepository {
 
   final Dio _dio;
 
-  /// Not on the JIVA API yet (D-349): the screens hide these.
-  bool get canChangeEmail => false;
-  bool get hasSecondPhone => false;
+  bool get canChangeEmail => true;
+  bool get hasSecondPhone => true;
 
   Future<ProfileData> profile() =>
       _call(() => _dio.get('me/profile'), profileFromJiva);
@@ -751,44 +735,71 @@ class ProfileRepository {
     }
   }
 
-  /// Sends the draft's fields that JIVA takes (D-349: not the email,
-  /// second phone or photo, which the screens do not offer).
-  Future<ChangeRequest> submit(ProfileDraft draft) => _call(
-    () => _dio.post(
-      'me/changes',
-      data: {
-        'changes': {
-          for (final MapEntry(:key, :value) in draft.changes.entries)
-            ?jivaProfileFields[key]: jivaProfileValue(key, value),
+  /// Sends the draft. A new photo goes straight to private storage first
+  /// and travels as its key.
+  Future<ChangeRequest> submit(ProfileDraft draft) async {
+    final photo = draft.photo;
+    final photoKey = photo == null ? null : await _uploadPhoto(photo);
+    return _call(
+      () => _dio.post(
+        'me/changes',
+        data: {
+          'changes': {
+            for (final MapEntry(:key, :value) in draft.changes.entries)
+              ?jivaProfileFields[key]: jivaProfileValue(key, value),
+            'PHOTO': ?photoKey,
+          },
+          'note': draft.note.trim(),
         },
-        'note': draft.note.trim(),
-      },
-    ),
-    changeRequestFromJiva,
-  );
+      ),
+      changeRequestFromJiva,
+    );
+  }
+
+  Future<String> _uploadPhoto(Uint8List bytes) async {
+    final link = await _call(
+      () => _dio.post(
+        'me/photo/upload',
+        data: {'content_type': 'image/jpeg', 'size_bytes': bytes.length},
+      ),
+      (json) => json,
+    );
+    try {
+      // A signed link: no Authorization header (AuthInterceptor skips it).
+      await _dio.put<void>(
+        _str(link['upload_url']),
+        data: bytes,
+        options: Options(
+          contentType: 'image/jpeg',
+          headers: {Headers.contentLengthHeader: bytes.length},
+          extra: {AuthInterceptor.signInStep: true},
+        ),
+      );
+    } on DioException {
+      throw const ProfileRejected('invalid_photo', field: photoField);
+    }
+    return _str(link['key']);
+  }
 
   Future<ChangeRequest> withdraw(String id) =>
       _call(() => _dio.post('me/changes/$id/withdraw'), changeRequestFromJiva);
 
   Future<EmailCodeSent> requestEmailCode(String email) => _call(
-    () => _dio.post('profile/email/request-code/', data: {'email': email}),
+    () => _dio.post('me/email/code', data: {'email': email}),
     (json) => EmailCodeSent(
       maskedDestination: _str(json['masked_destination']),
       retryAfter: _int(json['retry_after']),
     ),
   );
 
-  /// -> the token the change request carries.
-  Future<String> confirmEmailCode(String email, String code) => _call(
-    () => _dio.post(
-      'profile/email/confirm/',
-      data: {'email': email, 'code': code},
-    ),
-    (json) => _str(json['email_verification']),
+  /// The sign-in email changes at once; other devices are signed out.
+  Future<ProfileData> confirmEmailCode(String email, String code) => _call(
+    () => _dio.post('me/email/confirm', data: {'email': email, 'code': code}),
+    profileFromJiva,
   );
 
   Future<ProfileData> removePhoto() =>
-      _call(() => _dio.delete('profile/photo/'), ProfileData.fromJson);
+      _call(() => _dio.delete('me/photo'), profileFromJiva);
 
   /// "What others see" switches (21.9, D-329); each changes at once.
   Future<ProfileData> setPreferences({
@@ -811,17 +822,21 @@ class ProfileRepository {
   );
 
   Future<MembershipCard> card() =>
-      _call(() => _dio.get('profile/card/'), MembershipCard.fromJson);
+      _call(() => _dio.get('me/card'), cardFromJiva);
 
   Future<MembershipCard> reissueCard() =>
-      _call(() => _dio.post('profile/card/reissue/'), MembershipCard.fromJson);
+      _call(() => _dio.post('me/card/new-code'), cardFromJiva);
 
   /// The bytes behind a signed photo link, or null.
   Future<Uint8List?> photoBytes(String url) async {
     try {
       final res = await _dio.get<List<int>>(
         url,
-        options: Options(responseType: ResponseType.bytes),
+        options: Options(
+          responseType: ResponseType.bytes,
+          // A signed storage link takes no Authorization header.
+          extra: {AuthInterceptor.signInStep: true},
+        ),
       );
       final data = res.data;
       return data == null ? null : Uint8List.fromList(data);
@@ -832,25 +847,23 @@ class ProfileRepository {
 
   Future<ActivityPage> activity({ActivityKind? kind, String? before}) => _call(
     () => _dio.get(
-      'profile/activity/',
+      'me/activity',
       queryParameters: {'kind': ?kind?.name, 'before': ?before},
     ),
     (json) => ActivityPage([
       for (final r in (json['results'] as List? ?? const []))
-        if (r is Map<String, dynamic>) ActivityItem.fromJson(r),
+        if (r is Map<String, dynamic>) activityFromJiva(r),
     ], nextBefore: json['next_before'] as String?),
   );
 
-  Future<ActivityItem> activityDetail(String source, int id) => _call(
-    () => _dio.get('profile/activity/$source/$id/'),
-    ActivityItem.fromJson,
-  );
+  Future<ActivityItem> activityDetail(String source, String id) =>
+      _call(() => _dio.get('me/activity/$source/$id'), activityFromJiva);
 
-  Future<void> hideActivity(String source, int id) =>
-      _call(() => _dio.post('profile/activity/$source/$id/hide/'), (_) {});
+  Future<void> hideActivity(String source, String id) =>
+      _call(() => _dio.post('me/activity/$source/$id/hide'), (_) {});
 
-  Future<void> unhideActivity(String source, int id) =>
-      _call(() => _dio.delete('profile/activity/$source/$id/hide/'), (_) {});
+  Future<void> unhideActivity(String source, String id) =>
+      _call(() => _dio.delete('me/activity/$source/$id/hide'), (_) {});
 
   Future<T> _call<T>(
     Future<Response<dynamic>> Function() send,
@@ -871,8 +884,8 @@ class ProfileRepository {
     }
   }
 
-  /// A refusal in the app's words: JIVA's 422 list, or the old API's
-  /// `{code, field}` (email codes, card and activity still use it).
+  /// A refusal in the app's words: JIVA's 422 list (or a 429 on email
+  /// codes).
   static Object _refusal(DioException error) {
     final code = error.response?.statusCode;
     final data = error.response?.data;
@@ -880,6 +893,7 @@ class ProfileRepository {
     if (code == null || code < 400 || code >= 500 || data is! Map) {
       return error;
     }
+    if (code == 429) return const ProfileRejected('too_many_attempts');
     if (code == 409 && data['detail'] is String) {
       return const ProfileRejected('not_pending');
     }
@@ -1035,7 +1049,7 @@ final activityPageProvider = FutureProvider.autoDispose
     });
 
 final activityDetailProvider = FutureProvider.autoDispose
-    .family<ActivityItem, (String, int)>(
+    .family<ActivityItem, (String, String)>(
       (ref, key) =>
           ref.watch(profileRepositoryProvider).activityDetail(key.$1, key.$2),
     );

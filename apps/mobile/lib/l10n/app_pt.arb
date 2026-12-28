@@ -3547,6 +3547,8 @@
   "pfErrInvalidEmail": "Escreva um e-mail como nome@exemplo.com.",
   "pfEmailConfirmed": "E-mail confirmado. Reveja as alterações para o enviar.",
   "pfEmailChangeIntro": "Inicia sessão com o seu e-mail. Enviamos um código para o novo endereço para confirmar que é seu; depois a secretaria aprova a alteração.",
+  "pfEmailChangeIntroNow": "Inicia sessão com o seu e-mail. Enviamos um código para o novo endereço para confirmar que é seu; muda assim que introduzir o código.",
+  "pfEmailChanged": "Agora inicia sessão com {email}. A sessão foi terminada nos seus outros dispositivos.",
   "pfNewEmail": "Novo e-mail",
   "pfCodeSentTo": "Enviámos um código de 6 dígitos para {destination}. Expira em 10 minutos.",
   "pfCode": "Código",
