@@ -40,7 +40,7 @@ class WizardParticipant {
   final bool sameAnswersAsMe;
 
   /// Add-on cost line ids this person chose (D-204).
-  final Set<int> options;
+  final Set<String> options;
 
   bool get hasName => fullName.trim().isNotEmpty;
 
@@ -52,7 +52,7 @@ class WizardParticipant {
     String? email,
     Map<String, Object>? answers,
     bool? sameAnswersAsMe,
-    Set<int>? options,
+    Set<String>? options,
   }) => WizardParticipant(
     key: key,
     fullName: fullName ?? this.fullName,
@@ -120,10 +120,10 @@ class WizardState {
   /// "Me and others" (7.9).
   final bool withOthers;
   final List<WizardParticipant> participants;
-  final int? tierId;
+  final String? tierId;
 
   /// Waitlist changes made in this wizard, by tier id (7.14).
-  final Map<int, bool> waitlist;
+  final Map<String, bool> waitlist;
   final bool agreedGuidelines;
   final bool agreedPolicy;
 
@@ -159,7 +159,7 @@ class WizardState {
     bool? withOthers,
     List<WizardParticipant>? participants,
     Object? tierId = _unset,
-    Map<int, bool>? waitlist,
+    Map<String, bool>? waitlist,
     bool? agreedGuidelines,
     bool? agreedPolicy,
     Set<WizardStep>? showErrors,
@@ -176,7 +176,7 @@ class WizardState {
     answers: answers ?? this.answers,
     withOthers: withOthers ?? this.withOthers,
     participants: participants ?? this.participants,
-    tierId: identical(tierId, _unset) ? this.tierId : tierId as int?,
+    tierId: identical(tierId, _unset) ? this.tierId : tierId as String?,
     waitlist: waitlist ?? this.waitlist,
     agreedGuidelines: agreedGuidelines ?? this.agreedGuidelines,
     agreedPolicy: agreedPolicy ?? this.agreedPolicy,
@@ -206,8 +206,8 @@ class QuoteRequest {
   final String slug;
 
   /// (age group, sorted option ids) per participant.
-  final List<(String, List<int>)> people;
-  final int? tierId;
+  final List<(String, List<String>)> people;
+  final String? tierId;
 
   factory QuoteRequest.of(String slug, WizardState state) => QuoteRequest(
     slug: slug,
@@ -263,7 +263,7 @@ class QuoteLine {
   });
 
   /// The cost line or tier id.
-  final int? id;
+  final String? id;
   final String kind;
   final String label;
   final num unitAmount;
@@ -272,7 +272,7 @@ class QuoteLine {
   final int rooms;
 
   factory QuoteLine.fromJson(Map<String, dynamic> json) => QuoteLine(
-    id: json['id'] as int?,
+    id: json['id'] == null ? null : '${json['id']}',
     kind: json['kind'] as String? ?? 'fee',
     label: json['label'] as String? ?? '',
     unitAmount: _num(json['unit_amount']),

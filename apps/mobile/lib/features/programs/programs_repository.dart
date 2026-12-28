@@ -8,6 +8,7 @@ import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
 import '../payments/payment_models.dart';
 import 'program_discover_models.dart';
+import 'programs_api.dart';
 import 'registration_models.dart';
 import 'registration_services.dart';
 import 'registration_wizard_models.dart';
@@ -27,16 +28,16 @@ class ProgramsRepository {
   ProgramsRepository(this._dio);
   final Dio _dio;
 
-  /// `programs/` with the filters of [query] (7.1–7.5), soonest first.
+  /// `programmes` with the filters of [query] (7.1–7.5), soonest first.
   Future<Paginated<Program>> list([
     ProgramQuery query = const ProgramQuery(),
     int page = 1,
   ]) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'programs/',
+      'programmes',
       queryParameters: {...query.toParams(), if (page > 1) 'page': '$page'},
     );
-    return Paginated.fromJson(res.data!, Program.fromJson);
+    return Paginated.fromJson(programPageFromJiva(res.data!), Program.fromJson);
   }
 
   /// How many programmes [query] finds: "Show n programmes" (7.2, 7.4).
@@ -44,13 +45,13 @@ class ProgramsRepository {
 
   /// The types and cities the finder and filter sheet offer.
   Future<ProgramFacets> facets() async {
-    final res = await _dio.get<Map<String, dynamic>>('programs/facets/');
-    return ProgramFacets.fromJson(res.data!);
+    final res = await _dio.get<Map<String, dynamic>>('programmes/facets');
+    return ProgramFacets.fromJson(programFacetsFromJiva(res.data!));
   }
 
   Future<Program> detail(String slug) async {
-    final res = await _dio.get<Map<String, dynamic>>('programs/$slug/');
-    return Program.fromJson(res.data!);
+    final res = await _dio.get<Map<String, dynamic>>('programmes/$slug');
+    return Program.fromJson(programJsonFromJiva(res.data!));
   }
 
   /// The wizard's payload (7.8–7.16): answers, participants (with their
@@ -63,13 +64,15 @@ class ProgramsRepository {
   ) async {
     try {
       final res = await _dio.post<Map<String, dynamic>>(
-        'programs/$slug/register/',
-        data: payload,
+        'programmes/$slug/register',
+        data: registerBodyToJiva(payload),
       );
       return (
         requiresPayment: res.data!['requires_payment'] as bool? ?? false,
         registration: Registration.fromJson(
-          res.data!['registration'] as Map<String, dynamic>,
+          registrationJsonFromJiva(
+            res.data!['registration'] as Map<String, dynamic>,
+          ),
         ),
       );
     } on DioException catch (e) {
@@ -86,16 +89,16 @@ class ProgramsRepository {
   /// The live cost summary (7.15): the server's own computation.
   Future<Quote> quote(QuoteRequest request) async {
     final res = await _dio.post<Map<String, dynamic>>(
-      'programs/${request.slug}/quote/',
+      'programmes/${request.slug}/quote',
       data: request.toJson(),
     );
-    return Quote.fromJson(res.data!);
+    return Quote.fromJson(quoteJsonFromJiva(res.data!));
   }
 
   /// The schedule by day (7.7).
   Future<List<ScheduleDay>> schedule(String slug) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'programs/$slug/schedule/',
+      'programmes/$slug/schedule',
     );
     return scheduleFromJson(res.data!);
   }
@@ -103,34 +106,35 @@ class ProgramsRepository {
   /// Join ([join] true) or leave a sold-out room type's waitlist (7.14).
   Future<void> setWaitlist(
     String slug,
-    int tierId, {
+    String tierId, {
     required bool join,
     int people = 1,
   }) async {
-    final path = 'programs/$slug/tiers/$tierId/waitlist/';
+    final path = 'programmes/$slug/tiers/$tierId/waitlist';
     if (join) {
-      await _dio.post<Map<String, dynamic>>(path, data: {'people': people});
+      await _dio.put<Map<String, dynamic>>(path, data: {'people': people});
     } else {
       await _dio.delete<Map<String, dynamic>>(path);
     }
   }
 
-  /// Start a Paystack attempt (7.17, 7.18): [channel] opens the hosted
-  /// page on that method. Throws [RegistrationRefused] (`expired`,
-  /// `cancelled`, `confirmed`) or a network error.
+  /// Start a payment attempt (7.17, 7.18). JIVA's checkout offers every
+  /// method; [channel] is what the member picked. Throws
+  /// [RegistrationRefused] (`expired`, `cancelled`, `confirmed`) or a
+  /// network error.
   Future<PaymentCheckout> initializePayment(
     String reference, {
     PaymentChannel? channel,
   }) async {
     try {
       final res = await _dio.post<Map<String, dynamic>>(
-        'registrations/$reference/initialize/',
+        'registrations/$reference/pay',
         data: {'channel': ?channel?.wire},
       );
       return PaymentCheckout(
-        authorizationUrl: res.data!['authorization_url'] as String,
-        reference: res.data!['reference'] as String,
-        callbackUrl: res.data!['callback_url'] as String? ?? '',
+        authorizationUrl: res.data!['checkout_url'] as String,
+        reference: res.data!['order_reference'] as String,
+        callbackUrl: res.data!['return_url'] as String? ?? '',
       );
     } on DioException catch (e) {
       final code = refusalCode(e);
@@ -142,19 +146,17 @@ class ProgramsRepository {
   /// The payment as the server sees it (7.19); it may ask Paystack.
   Future<PaymentStatus> paymentStatus(String reference) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'registrations/$reference/status/',
+      'registrations/$reference/payment',
     );
-    return PaymentStatus.fromJson(res.data!);
+    return PaymentStatus.fromJson(paymentStatusFromJiva(res.data!));
   }
 
   Future<Registration> verify(String reference) async {
     try {
       final res = await _dio.post<Map<String, dynamic>>(
-        'registrations/$reference/verify/',
+        'registrations/$reference/verify',
       );
-      return Registration.fromJson(
-        res.data!['registration'] as Map<String, dynamic>,
-      );
+      return Registration.fromJson(registrationJsonFromJiva(res.data!));
     } on DioException catch (e) {
       final code = refusalCode(e);
       if (code != null) throw RegistrationRefused(code);
@@ -165,18 +167,18 @@ class ProgramsRepository {
   /// 7.26 / 7.27: `when` is `upcoming` or `past`.
   Future<MyRegistrationsPage> mine(String when) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'registrations/mine/',
+      'registrations',
       queryParameters: {'when': when},
     );
-    return MyRegistrationsPage.fromJson(res.data!);
+    return MyRegistrationsPage.fromJson(myRegistrationsFromJiva(res.data!));
   }
 
   /// 7.28.
   Future<RegistrationDetail> registration(String reference) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'registrations/$reference/',
+      'registrations/$reference',
     );
-    return RegistrationDetail.fromJson(res.data!);
+    return RegistrationDetail.fromJson(registrationJsonFromJiva(res.data!));
   }
 
   /// Throws [RegistrationRefused] `contact_centre` once free cancellation
@@ -184,9 +186,9 @@ class ProgramsRepository {
   Future<RegistrationDetail> cancel(String reference) async {
     try {
       final res = await _dio.post<Map<String, dynamic>>(
-        'registrations/$reference/cancel/',
+        'registrations/$reference/cancel',
       );
-      return RegistrationDetail.fromJson(res.data!);
+      return RegistrationDetail.fromJson(registrationJsonFromJiva(res.data!));
     } on DioException catch (e) {
       final code = refusalCode(e);
       if (code != null) throw RegistrationRefused(code);

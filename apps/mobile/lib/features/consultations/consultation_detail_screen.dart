@@ -16,7 +16,7 @@ import 'consultation_widgets.dart';
 import 'my_consultations_screen.dart' show consultStepDate;
 
 /// Reloads a consultation everywhere it is shown, after a change.
-void refreshConsultation(WidgetRef ref, int id) {
+void refreshConsultation(WidgetRef ref, String id) {
   ref.invalidate(consultationDetailProvider(id));
   ref.invalidate(consultationListProvider);
 }
@@ -35,7 +35,7 @@ Future<bool> callOffice(WidgetRef ref, String phone) async {
 class ConsultationDetailScreen extends ConsumerStatefulWidget {
   const ConsultationDetailScreen({super.key, required this.consultationId});
 
-  final int consultationId;
+  final String consultationId;
 
   @override
   ConsumerState<ConsultationDetailScreen> createState() =>
@@ -46,7 +46,7 @@ class _ConsultationDetailScreenState
     extends ConsumerState<ConsultationDetailScreen> {
   bool _accepting = false;
 
-  int get _id => widget.consultationId;
+  String get _id => widget.consultationId;
 
   Future<void> _accept(Consultation c) async {
     final t = AppLocalizations.of(context)!;
@@ -639,7 +639,7 @@ class _Prepare extends StatelessWidget {
 class ConsultationCancelScreen extends ConsumerStatefulWidget {
   const ConsultationCancelScreen({super.key, required this.consultationId});
 
-  final int consultationId;
+  final String consultationId;
 
   @override
   ConsumerState<ConsultationCancelScreen> createState() =>

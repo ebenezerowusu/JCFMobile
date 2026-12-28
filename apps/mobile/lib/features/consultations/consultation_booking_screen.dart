@@ -32,7 +32,7 @@ class _ConsultationBookingScreenState
   int _step = _type;
   ConsultationMode? _mode;
   ConsultationCentre? _centre;
-  int? _centreId;
+  String? _centreId;
   DateTime? _month;
   DateTime? _dayPicked;
   DateTime? _slot;

@@ -1,3 +1,4 @@
+/// Ids are JIVA's UUIDs (older payloads sent numbers; both read as text).
 /// DRF sends decimals as strings ("600.00"); older payloads sent numbers.
 num _num(Object? value) => switch (value) {
   num n => n,
@@ -20,7 +21,7 @@ class ProgramTier {
     this.onWaitlist = false,
   });
 
-  final int id;
+  final String id;
   final String name;
   final num pricePerPerson;
   final int roomsAvailable;
@@ -47,7 +48,7 @@ class ProgramTier {
       !isSoldOut && (totalRooms == 0 || roomsAvailable >= roomsNeeded(people));
 
   factory ProgramTier.fromJson(Map<String, dynamic> json) => ProgramTier(
-    id: json['id'] as int,
+    id: '${json['id']}',
     name: json['name'] as String,
     pricePerPerson: _num(json['price_per_person']),
     roomsAvailable: json['rooms_available'] as int? ?? 0,
@@ -72,7 +73,7 @@ class CostLineItem {
     this.ageGroups = const [],
   });
 
-  final int id;
+  final String id;
   final String label;
   final num amount;
   final String unit; // 'flat' | 'per_person'
@@ -87,7 +88,7 @@ class CostLineItem {
   bool get perPerson => unit == 'per_person';
 
   factory CostLineItem.fromJson(Map<String, dynamic> json) => CostLineItem(
-    id: json['id'] as int,
+    id: '${json['id']}',
     label: json['label'] as String,
     amount: _num(json['amount']),
     unit: json['unit'] as String? ?? 'flat',
@@ -147,13 +148,13 @@ class ProgramCentre {
     this.city = '',
   });
 
-  final int id;
+  final String id;
   final String name;
   final String slug;
   final String city;
 
   factory ProgramCentre.fromJson(Map<String, dynamic> json) => ProgramCentre(
-    id: json['id'] as int? ?? 0,
+    id: '${json['id'] ?? ''}',
     name: json['name'] as String? ?? '',
     slug: json['slug'] as String? ?? '',
     city: json['city'] as String? ?? '',
@@ -216,7 +217,7 @@ class Program {
     this.prefill = const {},
   });
 
-  final int id;
+  final String id;
   final String slug;
   final String title;
   final int year;
@@ -297,7 +298,7 @@ class Program {
   }
 
   factory Program.fromJson(Map<String, dynamic> json) => Program(
-    id: json['id'] as int,
+    id: '${json['id']}',
     slug: json['slug'] as String,
     title: json['title'] as String,
     year: json['year'] as int? ?? 0,
@@ -368,7 +369,7 @@ class Registration {
     this.qrUrl = '',
   });
 
-  final int id;
+  final String id;
   final String reference;
   final String programTitle;
   final int quantity;
@@ -380,7 +381,7 @@ class Registration {
   bool get isConfirmed => status == 'confirmed';
 
   factory Registration.fromJson(Map<String, dynamic> json) => Registration(
-    id: json['id'] as int,
+    id: '${json['id']}',
     reference: json['reference'] as String? ?? '',
     programTitle: json['program_title'] as String? ?? '',
     quantity: json['quantity'] as int? ?? 1,

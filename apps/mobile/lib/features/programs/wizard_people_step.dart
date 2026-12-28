@@ -258,7 +258,7 @@ class _PersonRow extends StatelessWidget {
 
   final WizardParticipant person;
   final int index;
-  final Map<int, String> optionLabels;
+  final Map<String, String> optionLabels;
   final bool needsDetails;
   final VoidCallback onEdit;
   final VoidCallback? onRemove;

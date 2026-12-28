@@ -17,7 +17,7 @@ const consultationReminderLeads = {
 };
 
 /// A consultation's reminder key, apart from events' own ids.
-String consultationReminderKey(int consultationId) =>
+String consultationReminderKey(String consultationId) =>
     'consultation:$consultationId';
 
 /// The reminder's title: "Consultation · Accra Centre" or "· video call".

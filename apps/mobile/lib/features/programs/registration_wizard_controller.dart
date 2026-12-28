@@ -123,8 +123,7 @@ class RegistrationWizardController extends Notifier<WizardState> {
     }
   }
 
-  void goTo(WizardStep step) =>
-      state = state.copyWith(step: step, error: null);
+  void goTo(WizardStep step) => state = state.copyWith(step: step, error: null);
 
   /// Forward, when the step is done; otherwise its problems are shown.
   bool next() {
@@ -199,7 +198,7 @@ class RegistrationWizardController extends Notifier<WizardState> {
     );
   }
 
-  void toggleOption(int participantKey, int optionId) {
+  void toggleOption(int participantKey, String optionId) {
     state = state.copyWith(
       participants: [
         for (final p in state.participants)
@@ -217,7 +216,7 @@ class RegistrationWizardController extends Notifier<WizardState> {
 
   // --- stay ----------------------------------------------------------------
 
-  void selectTier(int id) => state = state.copyWith(tierId: id, error: null);
+  void selectTier(String id) => state = state.copyWith(tierId: id, error: null);
 
   /// Whether the reader waits for [tier] (this wizard's change, else the
   /// server's).

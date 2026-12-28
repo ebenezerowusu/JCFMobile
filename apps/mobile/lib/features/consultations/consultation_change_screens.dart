@@ -25,7 +25,7 @@ import 'consultation_widgets.dart';
 class ConsultationRescheduleScreen extends ConsumerStatefulWidget {
   const ConsultationRescheduleScreen({super.key, required this.consultationId});
 
-  final int consultationId;
+  final String consultationId;
 
   @override
   ConsumerState<ConsultationRescheduleScreen> createState() =>
@@ -38,7 +38,7 @@ class _ConsultationRescheduleScreenState
   DateTime? _slot;
   bool _sending = false;
 
-  int get _id => widget.consultationId;
+  String get _id => widget.consultationId;
 
   Future<void> _send() async {
     final t = AppLocalizations.of(context)!;
@@ -306,7 +306,7 @@ class _DayChip extends StatelessWidget {
 class ConsultationJoinScreen extends ConsumerStatefulWidget {
   const ConsultationJoinScreen({super.key, required this.consultationId});
 
-  final int consultationId;
+  final String consultationId;
 
   @override
   ConsumerState<ConsultationJoinScreen> createState() =>

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:jcf_mobile/features/consultations/consultation_api.dart';
 import 'package:jcf_mobile/features/consultations/consultation_models.dart';
 import 'package:jcf_mobile/features/consultations/consultation_reminders.dart';
 import 'package:jcf_mobile/features/events/event_reminders.dart';
@@ -17,15 +18,15 @@ void main() {
     device = EventDevice(now: now);
     final confirmed = consultation();
     repo.upcoming = [confirmed];
-    repo.details[41] = confirmed;
+    repo.details['41'] = confirmed;
   });
 
   group('rules', () {
-    test('parses a consultation with a proposal and history', () {
-      final c = Consultation.fromJson({
-        'id': 5,
-        'mode': 'remote',
-        'status': 'proposed',
+    test('reads a JIVA consultation with a proposal and history', () {
+      final c = consultationFromJiva({
+        'id': '019b4e2a-6c1d-7a43-9f0e-2d5b8c7a1e31',
+        'mode': 'REMOTE',
+        'status': 'PROPOSED',
         'date': '2026-12-17',
         'starts_at': '2026-12-17T14:00:00Z',
         'confirmed': false,
@@ -34,24 +35,56 @@ void main() {
           'note': 'The consultant has a programme until 3 PM.',
           'answer_by': '2026-12-15T00:00:00Z',
         },
+        'topic': 'PRACTICE',
         'can_change': true,
         'join': {'allowed': false, 'reason': 'not_confirmed'},
         'history': [
           {
-            'kind': 'requested',
-            'actor': 'member',
+            'kind': 'REQUESTED',
+            'actor': 'MEMBER',
             'at': '2026-12-03T09:12:00Z',
           },
         ],
       });
+      expect(c.id, '019b4e2a-6c1d-7a43-9f0e-2d5b8c7a1e31');
       expect(c.remote, isTrue);
       expect(c.state, ConsultationState.answerNeeded);
+      expect(c.topic, 'practice');
       expect(
         c.proposal!.startsAt,
         DateTime.utc(2026, 12, 17, 15, 30).toLocal(),
       );
       expect(c.history.single.kind, 'requested');
+      expect(c.history.single.actor, 'member');
       expect(c.join!.reason, 'not_confirmed');
+      expect(
+        consultationFromJiva({'status': 'SCHEDULED'}).status,
+        ConsultationStatus.confirmed,
+      );
+      expect(
+        consultationFromJiva({'status': 'DONE'}).status,
+        ConsultationStatus.completed,
+      );
+    });
+
+    test('reads JIVA options: weekdays from 1 Monday to 0 Monday', () {
+      final o = consultationOptionsFromJiva({
+        'remote_available': true,
+        'remote_weekdays': [1, 7],
+        'centres': [
+          {
+            'id': 'c-1',
+            'name': 'Accra',
+            'city': 'Accra',
+            'weekdays': [6],
+          },
+        ],
+        'preferred_centre_id': 'c-1',
+      });
+      expect(o.remoteWeekdays, [0, 6]);
+      expect(o.centres.single.weekdays, [5]);
+      expect(o.centres.single.area, 'Accra');
+      expect(o.preferredCentreId, 'c-1');
     });
 
     test('one plain status per consultation', () {
@@ -90,8 +123,11 @@ void main() {
     });
 
     test('reminder keys never meet an activity id', () {
-      expect(consultationReminderKey(41), 'consultation:41');
-      expect(consultationReminderKey(41), isNot(consultationReminderKey(42)));
+      expect(consultationReminderKey('41'), 'consultation:41');
+      expect(
+        consultationReminderKey('41'),
+        isNot(consultationReminderKey('42')),
+      );
     });
   });
 
@@ -181,7 +217,7 @@ void main() {
 
       final draft = repo.booked.single;
       expect(draft.mode, ConsultationMode.onsite);
-      expect(draft.centre!.id, 1);
+      expect(draft.centre!.id, '1');
       expect(draft.slot, DateTime(2026, 12, 15, 10, 30));
       expect(draft.topic, 'practice');
       expect(draft.firstTime, isTrue);
@@ -222,7 +258,7 @@ void main() {
     ) async {
       repo.past = [
         consultation(
-          id: 30,
+          id: '30',
           status: ConsultationStatus.completed,
           startsAt: DateTime(2026, 10, 20, 11),
           upcoming: false,
@@ -242,7 +278,7 @@ void main() {
       repo.upcoming = [
         consultation(),
         consultation(
-          id: 42,
+          id: '42',
           mode: ConsultationMode.remote,
           status: ConsultationStatus.proposed,
           startsAt: DateTime(2026, 12, 17, 14),
@@ -253,7 +289,7 @@ void main() {
       ];
       repo.past = [
         consultation(
-          id: 31,
+          id: '31',
           status: ConsultationStatus.cancelled,
           cancelledBy: 'member',
           startsAt: DateTime(2026, 9, 8, 9, 30),
@@ -292,7 +328,7 @@ void main() {
       expect(device.permissions.requests, 0);
       final saved = device.store.saved.single;
       expect(saved.title, 'Consultation · Accra Centre');
-      expect(saved.eventId, consultationReminderKey(41));
+      expect(saved.eventId, consultationReminderKey('41'));
 
       await tapKey(tester, 'consult-calendar');
       final entry = device.calendar.added.single;
@@ -316,7 +352,7 @@ void main() {
       expect(find.text('Cancel this consultation?'), findsWidgets);
       await tapKey(tester, 'reason-cant_make');
       await tapKey(tester, 'cancel-confirm');
-      expect(repo.cancelled.single, (41, 'cant_make'));
+      expect(repo.cancelled.single, ('41', 'cant_make'));
       expect(device.notifications.scheduled, isEmpty);
       expect(device.store.saved, isEmpty);
     });
@@ -324,8 +360,8 @@ void main() {
     testWidgets('the office’s new time must be accepted (11.12)', (
       tester,
     ) async {
-      repo.details[42] = consultation(
-        id: 42,
+      repo.details['42'] = consultation(
+        id: '42',
         mode: ConsultationMode.remote,
         status: ConsultationStatus.proposed,
         startsAt: DateTime(2026, 12, 17, 14),
@@ -350,7 +386,7 @@ void main() {
       // No reminder for a time not yet agreed.
       expect(device.notifications.scheduled, isEmpty);
       await tapKey(tester, 'consult-accept');
-      expect(repo.accepted, [42]);
+      expect(repo.accepted, ['42']);
       expect(find.text('New time accepted.'), findsOneWidget);
       expect(
         device.notifications.scheduled.values,
@@ -361,7 +397,7 @@ void main() {
     testWidgets('inside 24 hours there is no move or cancel, only a call', (
       tester,
     ) async {
-      repo.details[41] = consultation(
+      repo.details['41'] = consultation(
         startsAt: DateTime(2026, 12, 3, 20),
         canChange: false,
       );
@@ -383,7 +419,7 @@ void main() {
     testWidgets('a waiting request explains the office confirms it', (
       tester,
     ) async {
-      repo.details[41] = consultation(status: ConsultationStatus.requested);
+      repo.details['41'] = consultation(status: ConsultationStatus.requested);
       await open(tester, '/consultations/41');
       expect(find.text('Waiting for confirmation'), findsOneWidget);
       expect(find.text('After the office confirms'), findsOneWidget);
@@ -410,7 +446,7 @@ void main() {
         findsOneWidget,
       );
       await tapKey(tester, 'reschedule-send');
-      expect(repo.rescheduled.single, (41, DateTime(2026, 12, 19, 9, 30)));
+      expect(repo.rescheduled.single, ('41', DateTime(2026, 12, 19, 9, 30)));
       // Reminders stay on the confirmed time.
       expect(
         device.notifications.scheduled.values,
@@ -419,7 +455,7 @@ void main() {
     });
 
     testWidgets('is refused inside the 24 hours', (tester) async {
-      repo.details[41] = consultation(startsAt: DateTime(2026, 12, 3, 20));
+      repo.details['41'] = consultation(startsAt: DateTime(2026, 12, 3, 20));
       await open(tester, '/consultations/41/reschedule');
       expect(
         find.text(
@@ -433,8 +469,8 @@ void main() {
   group('11.15 join', () {
     testWidgets('the link opens only inside its window', (tester) async {
       final start = now.add(const Duration(minutes: 10));
-      repo.details[43] = consultation(
-        id: 43,
+      repo.details['43'] = consultation(
+        id: '43',
         mode: ConsultationMode.remote,
         startsAt: start,
       );
@@ -442,7 +478,7 @@ void main() {
       expect(find.text('Your consultation starts in'), findsOneWidget);
       expect(find.text('10:00'), findsOneWidget);
       await tapKey(tester, 'join-open');
-      expect(repo.joins, [43]);
+      expect(repo.joins, ['43']);
       expect(
         device.links.opened.single,
         'https://meet.google.com/abc-defg-hij',
@@ -450,8 +486,8 @@ void main() {
     });
 
     testWidgets('too early: disabled and explained', (tester) async {
-      repo.details[43] = consultation(
-        id: 43,
+      repo.details['43'] = consultation(
+        id: '43',
         mode: ConsultationMode.remote,
         startsAt: now.add(const Duration(hours: 3)),
       );
@@ -487,8 +523,8 @@ void main() {
           'no overflow at 320×568, text ×1.6${rtl ? ', RTL' : ''}: $location',
           (tester) async {
             phone(tester, width: 320, height: 568);
-            repo.details[42] = consultation(
-              id: 42,
+            repo.details['42'] = consultation(
+              id: '42',
               status: ConsultationStatus.proposed,
               proposal: ConsultationProposal(
                 startsAt: DateTime(2026, 12, 17, 15, 30),
@@ -496,8 +532,8 @@ void main() {
                 answerBy: DateTime(2026, 12, 15),
               ),
             );
-            repo.details[43] = consultation(
-              id: 43,
+            repo.details['43'] = consultation(
+              id: '43',
               mode: ConsultationMode.remote,
               startsAt: now.add(const Duration(minutes: 10)),
             );
