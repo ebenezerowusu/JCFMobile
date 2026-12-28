@@ -277,7 +277,8 @@ class LiveClass {
     this.imageUrl = '',
   });
 
-  final int sessionId;
+  /// The event's JIVA id.
+  final String sessionId;
   final String title;
   final String moduleTitle;
   final String facilitator;
@@ -318,7 +319,7 @@ class LiveClass {
   bool canJoin(DateTime now) => joinAllowed && status(now) == 'live';
 
   factory LiveClass.fromJson(Map<String, dynamic> json) => LiveClass(
-    sessionId: json['session_id'] as int? ?? 0,
+    sessionId: '${json['session_id'] ?? ''}',
     title: json['title'] as String? ?? '',
     moduleTitle: json['module_title'] as String? ?? '',
     facilitator: json['facilitator'] as String? ?? '',

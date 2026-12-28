@@ -22,15 +22,17 @@ class SearchResult {
     this.isFree = false,
   });
 
-  /// video | audio | written | practice | programme | event | centre |
-  /// announcement
+  /// video | audio | written | course | practice | programme | event |
+  /// centre | announcement
   final String kind;
   final String title;
   final String subtitle;
   final String description;
   final String audience;
   final String? slug;
-  final int? id;
+
+  /// A JIVA id (a UUID).
+  final String? id;
   final String thumbnailUrl;
   final int? durationSeconds;
   final int? minutes;
@@ -42,7 +44,7 @@ class SearchResult {
 
   /// The filter chip this result counts towards (design 4.13).
   String get category => switch (kind) {
-    'video' || 'audio' || 'written' => 'teachings',
+    'video' || 'audio' || 'written' || 'course' => 'teachings',
     'practice' => 'practices',
     'programme' => 'programmes',
     'event' => 'events',
@@ -57,7 +59,7 @@ class SearchResult {
     description: json['description'] as String? ?? '',
     audience: json['audience'] as String? ?? 'public',
     slug: json['slug'] as String?,
-    id: json['id'] as int?,
+    id: json['id'] == null ? null : '${json['id']}',
     thumbnailUrl: json['thumbnail_url'] as String? ?? '',
     durationSeconds: json['duration_seconds'] as int?,
     minutes: json['minutes'] as int?,
@@ -73,23 +75,39 @@ class SearchRepository {
   final Dio _dio;
 
   /// Searches every domain, or one with [kind] (teachings, practices,
-  /// programmes, events, centres, announcements). A [kind] with an empty
-  /// [query] lists that category.
+  /// events, centres, announcements; JIVA has no programmes, D-364). A
+  /// [kind] with an empty [query] lists that category.
   Future<List<SearchResult>> search(String query, {String? kind}) async {
+    if (kind == 'programmes') return const [];
     final res = await _dio.get<Map<String, dynamic>>(
-      'search/',
+      'search',
       queryParameters: {if (query.isNotEmpty) 'q': query, 'kind': ?kind},
     );
     return [
       for (final row in (res.data?['results'] as List? ?? []))
-        SearchResult.fromJson(row as Map<String, dynamic>),
+        searchResultFromJiva(row as Map<String, dynamic>),
     ];
   }
 
   Future<List<String>> popular() async {
-    final res = await _dio.get<Map<String, dynamic>>('search/popular/');
+    final res = await _dio.get<Map<String, dynamic>>('search/popular');
     return [for (final t in (res.data?['results'] as List? ?? [])) t as String];
   }
+}
+
+/// One JIVA result (`SearchResultOut`) as the app's [SearchResult]. JIVA
+/// sends `thumbnail` and `duration_sec`; a practice's minutes come from its
+/// audio's length.
+SearchResult searchResultFromJiva(Map<String, dynamic> json) {
+  final seconds = json['duration_sec'] as int?;
+  return SearchResult.fromJson({
+    ...json,
+    'thumbnail_url': json['thumbnail'] ?? '',
+    'duration_seconds': seconds,
+    'minutes': json['kind'] == 'practice' && seconds != null
+        ? (seconds / 60).ceil()
+        : null,
+  });
 }
 
 final searchRepositoryProvider = Provider<SearchRepository>(

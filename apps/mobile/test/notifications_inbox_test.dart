@@ -52,7 +52,7 @@ const _ama = Member(
 
 List<AppNotification> _inbox() => [
   AppNotification(
-    id: 1,
+    id: '0190a000-0000-7000-8000-000000000001',
     title: 'The master has replied',
     body: 'Your guidance request has an answer.',
     isRead: false,
@@ -60,7 +60,7 @@ List<AppNotification> _inbox() => [
     data: const {'type': 'guidance', 'id': 6, 'route': '/guidance/6'},
   ),
   AppNotification(
-    id: 2,
+    id: '0190a000-0000-7000-8000-000000000002',
     title: 'Consultation confirmed',
     body: 'Tue 15 Dec at 10:30 AM',
     isRead: false,
@@ -68,7 +68,7 @@ List<AppNotification> _inbox() => [
     data: const {'type': 'consultation', 'id': '5'},
   ),
   AppNotification(
-    id: 3,
+    id: '0190a000-0000-7000-8000-000000000003',
     title: 'Level 2 is open',
     body: 'Breath is ready for you.',
     isRead: false,
@@ -76,7 +76,7 @@ List<AppNotification> _inbox() => [
     data: const {'type': 'level_open', 'module_id': 9},
   ),
   AppNotification(
-    id: 4,
+    id: '0190a000-0000-7000-8000-000000000004',
     title: 'A word from the office',
     body: 'The Accra office is closed on Friday.',
     isRead: true,
@@ -98,9 +98,9 @@ class FakeEngagementRepository extends EngagementRepository {
   NotificationPreferences prefs;
   final bool failPrefsSave;
   final List<Announcement> pinned;
-  final List<int> readIds = [];
-  final List<List<int>> unreadCalls = [];
-  final List<int> deleted = [];
+  final List<String> readIds = [];
+  final List<List<String>> unreadCalls = [];
+  final List<String> deleted = [];
   final List<Map<String, Object>> prefChanges = [];
   int markAllCalls = 0;
 
@@ -109,17 +109,17 @@ class FakeEngagementRepository extends EngagementRepository {
       Paginated(count: inbox.length, results: inbox);
 
   @override
-  Future<AppNotification> notification(int id) async =>
+  Future<AppNotification> notification(String id) async =>
       inbox.firstWhere((n) => n.id == id);
 
   @override
   Future<int> unreadCount() async => inbox.where((n) => !n.isRead).length;
 
   @override
-  Future<void> markRead(int id) async => readIds.add(id);
+  Future<void> markRead(String id) async => readIds.add(id);
 
   @override
-  Future<List<int>> markAllNotificationsRead() async {
+  Future<List<String>> markAllNotificationsRead() async {
     markAllCalls++;
     return [
       for (final n in inbox)
@@ -128,11 +128,11 @@ class FakeEngagementRepository extends EngagementRepository {
   }
 
   @override
-  Future<void> markNotificationsUnread(List<int> ids) async =>
+  Future<void> markNotificationsUnread(List<String> ids) async =>
       unreadCalls.add(ids);
 
   @override
-  Future<void> deleteNotification(int id) async => deleted.add(id);
+  Future<void> deleteNotification(String id) async => deleted.add(id);
 
   @override
   Future<NotificationPreferences> notificationPreferences() async => prefs;
@@ -157,7 +157,7 @@ class FakeEngagementRepository extends EngagementRepository {
   }) async => Paginated(count: pinned.length, results: pinned);
 
   @override
-  Future<void> markAnnouncementRead(int id) async {}
+  Future<void> markAnnouncementRead(String id) async {}
 }
 
 class _FakePermission implements NotificationPermissionService {
@@ -203,7 +203,7 @@ Widget _harness(
       GoRoute(
         path: '/notifications/:id',
         builder: (_, state) => NotificationDetailScreen(
-          id: int.parse(state.pathParameters['id']!),
+          id: state.pathParameters['id']!,
           initial: state.extra as AppNotification?,
         ),
       ),
@@ -218,7 +218,7 @@ Widget _harness(
       GoRoute(
         path: '/announcements/:id',
         builder: (_, state) => AnnouncementDetailScreen(
-          id: int.parse(state.pathParameters['id']!),
+          id: state.pathParameters['id']!,
           initial: state.extra as Announcement?,
         ),
       ),
@@ -289,7 +289,12 @@ void main() {
   group('tap routing (D-271)', () {
     test('every type opens its own screen', () {
       final cases = <Map<String, dynamic>, String?>{
-        {'type': 'announcement', 'id': 4}: '/announcements/4',
+        {'type': 'announcement', 'id': '0190a000-0000-7000-8000-000000000004'}:
+            '/announcements/0190a000-0000-7000-8000-000000000004',
+        {
+          'type': 'event_reminder',
+          'event_id': '0190a000-0000-7000-8000-000000000005',
+        }: '/activities/0190a000-0000-7000-8000-000000000005',
         {'type': 'centre_update', 'centre_id': 2}: '/centres/2',
         {'type': 'level_open', 'module_id': 9, 'level': 2}:
             '/practice/journey/levels/9',
@@ -338,6 +343,8 @@ void main() {
         {'type': 'message'}: null,
       };
       expect(cases.length, notificationTypes.length);
+      // Announcement ids are JIVA's UUIDs; an old numeric id opens nothing.
+      expect(routeForNotificationData({'type': 'announcement', 'id': 4}), null);
       for (final MapEntry(key: data, value: route) in cases.entries) {
         expect(routeForNotificationData(data), route, reason: '$data');
       }
@@ -427,12 +434,15 @@ void main() {
       expect(opened, ['/consultations/5']);
       expect(source.initialCalls, 1);
 
-      source.controller.add({'type': 'announcement', 'id': '4'});
+      source.controller.add({
+        'type': 'announcement',
+        'id': '0190a000-0000-7000-8000-000000000004',
+      });
       source.controller.add({'type': 'evil', 'route': 'https://evil'});
       await Future<void>.delayed(Duration.zero);
       expect(opened, [
         '/consultations/5',
-        '/announcements/4',
+        '/announcements/0190a000-0000-7000-8000-000000000004',
         '/notifications',
       ]);
       await router.dispose();
@@ -462,7 +472,10 @@ void main() {
         InboxDay.thisWeek,
         InboxDay.earlier,
       ]);
-      expect(groups.first.$2.map((n) => n.id), [1, 2]);
+      expect(groups.first.$2.map((n) => n.id), [
+        '0190a000-0000-7000-8000-000000000001',
+        '0190a000-0000-7000-8000-000000000002',
+      ]);
     });
 
     test('types map to topics and tiles', () {
@@ -535,7 +548,11 @@ void main() {
 
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
-      expect(repo.unreadCalls.single.toSet(), {1, 2, 3});
+      expect(repo.unreadCalls.single.toSet(), {
+        '0190a000-0000-7000-8000-000000000001',
+        '0190a000-0000-7000-8000-000000000002',
+        '0190a000-0000-7000-8000-000000000003',
+      });
       expect(find.byKey(const ValueKey('inbox-unread-dot')), findsNWidgets(3));
     });
 
@@ -551,7 +568,7 @@ void main() {
       await tester.tap(find.text('The master has replied'));
       await tester.pumpAndSettle();
       expect(visited.last, '/guidance/6');
-      expect(repo.readIds, [1]);
+      expect(repo.readIds, ['0190a000-0000-7000-8000-000000000001']);
       Navigator.of(tester.element(find.text('route:/guidance/6'))).pop();
       await tester.pumpAndSettle();
 
@@ -577,7 +594,7 @@ void main() {
       expect(find.text('Change in preferences'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('notification-delete')));
       await tester.pumpAndSettle();
-      expect(repo.deleted, [4]);
+      expect(repo.deleted, ['0190a000-0000-7000-8000-000000000004']);
       expect(find.text('Notification deleted'), findsOneWidget);
       expect(find.text('TODAY'), findsOneWidget);
     });
@@ -666,7 +683,7 @@ void main() {
   group('pinned announcements (13.5, 13.2)', () {
     List<Announcement> pins() => [
       Announcement(
-        id: 1,
+        id: '0190a000-0000-7000-8000-000000000001',
         title: 'Retreat 2027 registration opens 1 February',
         body:
             'This year, registration happens in the app.\n\nRooms are limited.',
@@ -676,7 +693,7 @@ void main() {
         createdAt: _at(DateTime(2026, 12, 1)),
       ),
       Announcement(
-        id: 2,
+        id: '0190a000-0000-7000-8000-000000000002',
         title: 'World Meditation Day',
         body: 'A shared sitting.',
         audience: 'public',
@@ -713,7 +730,7 @@ void main() {
   group('layout', () {
     for (final route in [
       '/notifications',
-      '/notifications/4',
+      '/notifications/0190a000-0000-7000-8000-000000000004',
       '/notifications/preferences',
       '/announcements/pinned',
     ]) {
@@ -724,7 +741,7 @@ void main() {
             FakeEngagementRepository(
               pinned: [
                 Announcement(
-                  id: 1,
+                  id: '0190a000-0000-7000-8000-000000000001',
                   title: 'A long pinned announcement title that wraps',
                   body: 'b',
                   audience: 'members',

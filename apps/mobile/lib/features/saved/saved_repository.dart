@@ -6,12 +6,16 @@ import 'package:jcf_models/jcf_models.dart';
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
 import '../music/music_models.dart';
+import 'saved_api.dart';
 
 /// The kinds the Saved screen groups by (design 5.22), in chip order.
-/// The server keeps inspirations, activities and replays in their own
-/// tables and lists them here too (D-147).
+/// JIVA saves teachings, inspirations, events (activities), courses and
+/// practices; music and replays are not on JIVA yet (D-363) and show only
+/// if something brings them back.
 const savedKinds = [
   'teaching',
+  'course',
+  'practice',
   'track',
   'playlist',
   'inspiration',
@@ -37,7 +41,9 @@ class SavedEntry {
   });
 
   final String kind;
-  final int objectId;
+
+  /// A JIVA id (a UUID).
+  final String objectId;
   final DateTime savedAt;
   final String title;
   final String imageUrl;
@@ -46,7 +52,7 @@ class SavedEntry {
   final Track? track;
   final Playlist? playlist;
 
-  /// An inspiration's slug.
+  /// The slug of an inspiration, event, course or practice.
   final String slug;
 
   /// An inspiration's reading time.
@@ -61,7 +67,7 @@ class SavedEntry {
     final teachingModel = teaching == null ? null : Teaching.fromJson(teaching);
     return SavedEntry(
       kind: kind,
-      objectId: json['object_id'] as int,
+      objectId: '${json['object_id'] ?? ''}',
       savedAt:
           DateTime.tryParse(json['saved_at'] as String? ?? '') ??
           DateTime.now(),
@@ -112,21 +118,30 @@ class SavedRepository {
 
   final Dio _dio;
 
+  /// Whether [kind] can be saved on JIVA. Music and replays cannot yet
+  /// (D-363): their screens hide Save while this is false.
+  static bool canSave(String kind) => jivaSaveKind(kind) != null;
+
   Future<SavedPage> list() async {
-    final res = await _dio.get<Map<String, dynamic>>('saved/');
-    return SavedPage.fromJson(res.data ?? const {});
+    final res = await _dio.get<Map<String, dynamic>>('saved');
+    return savedPageFromJiva(res.data ?? const {});
   }
 
-  /// Sets the saved state and answers the state the server now holds.
+  /// Sets the saved state (`PUT` saves, `DELETE` unsaves, so a retry
+  /// cannot flip it back) and answers the state the server now holds.
   Future<bool> setSaved(
     String kind,
-    int objectId, {
+    String objectId, {
     required bool saved,
   }) async {
-    final res = await _dio.post<Map<String, dynamic>>(
-      'saved/toggle/',
-      data: {'kind': kind, 'object_id': objectId, 'saved': saved},
-    );
+    final jiva = jivaSaveKind(kind);
+    if (jiva == null) {
+      throw UnsupportedError('$kind cannot be saved yet.');
+    }
+    final path = 'saved/$jiva/$objectId';
+    final res = await (saved
+        ? _dio.put<Map<String, dynamic>>(path)
+        : _dio.delete<Map<String, dynamic>>(path));
     return res.data?['saved'] as bool? ?? saved;
   }
 }

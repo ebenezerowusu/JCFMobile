@@ -252,10 +252,20 @@ void main() {
       expect(http.bodies['PUT events/$_id/rsvp'], {'status': 'NOT_GOING'});
     });
 
-    test('saving an event is not offered yet', () async {
-      final (repo, _) = _repo({});
-      expect(ActivitiesRepository.canSave, isFalse);
-      await expectLater(repo.toggleSave(_id), throwsUnsupportedError);
+    test('an event is saved and reminded on JIVA', () async {
+      final (repo, _) = _repo({
+        'PUT saved/event/$_id': {'kind': 'event', 'id': _id, 'saved': true},
+        'DELETE saved/event/$_id': {'kind': 'event', 'id': _id, 'saved': false},
+        'GET events/$_id/mine': {'saved': true, 'reminder': false},
+        'PUT events/$_id/reminder': {'saved': true, 'reminder': true},
+        'DELETE events/$_id/reminder': {'saved': true, 'reminder': false},
+      });
+      expect(ActivitiesRepository.canSave, isTrue);
+      expect(await repo.setSaved(_id, saved: true), isTrue);
+      expect(await repo.setSaved(_id, saved: false), isFalse);
+      expect(await repo.savedState(_id), isTrue);
+      expect(await repo.setReminder(_id, on: true), isTrue);
+      expect(await repo.setReminder(_id, on: false), isFalse);
     });
   });
 }

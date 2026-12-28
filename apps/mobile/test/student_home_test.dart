@@ -131,7 +131,7 @@ LiveClass liveClass({
   String replayUrl = '',
 }) =>
     LiveClass(
-      sessionId: 7,
+      sessionId: 'event-7',
       title: 'Module 3 Live',
       moduleTitle: 'Module 3',
       facilitator: 'Dr. Baffour Jan',

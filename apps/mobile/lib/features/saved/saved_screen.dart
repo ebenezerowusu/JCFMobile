@@ -94,6 +94,12 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
         );
       case 'activity':
         await context.push('/activities/${entry.objectId}');
+      case 'course':
+        if (entry.slug.isNotEmpty) {
+          await context.push('/lessons/series/${entry.slug}');
+        }
+      case 'practice':
+        await context.push('/practice/library');
       case 'replay':
         await context.push('/live/${entry.objectId}');
     }
@@ -237,6 +243,8 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
 /// The Saved screen's chips.
 String savedKindChip(AppLocalizations t, String kind) => switch (kind) {
   'teaching' => t.learnTabTeachings,
+  'course' => t.learnTabCourses,
+  'practice' => t.categoryPractices,
   'track' => t.savedKindMusic,
   'playlist' => t.playlistsTitle,
   'inspiration' => t.savedKindInspirations,
@@ -252,6 +260,8 @@ String savedEyebrow(AppLocalizations t, SavedEntry entry) =>
       ),
       'track' => trackKindLabel(t, entry.track?.kind ?? 'chant'),
       'playlist' => t.savedEyebrowPlaylist,
+      'course' => t.courseEyebrowPlain,
+      'practice' => t.kindPractice,
       'inspiration' => t.savedEyebrowInspiration,
       'activity' => t.savedEyebrowActivity,
       _ => t.replayTitle,
@@ -262,6 +272,8 @@ String savedEyebrow(AppLocalizations t, SavedEntry entry) =>
   'track' => (JcfColors.purpleInk, Icons.music_note_rounded),
   'playlist' => (JcfColors.purpleInk, Icons.queue_music_rounded),
   'activity' => (JcfColors.greenInk, Icons.event_rounded),
+  'course' => (JcfColors.blue700, Icons.school_outlined),
+  'practice' => (JcfColors.greenInk, Icons.self_improvement_rounded),
   'replay' => (JcfColors.rose, Icons.live_tv_rounded),
   _ => (JcfColors.blue700, Icons.play_arrow_rounded),
 };

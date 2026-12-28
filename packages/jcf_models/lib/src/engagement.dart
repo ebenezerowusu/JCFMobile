@@ -14,7 +14,8 @@ class Announcement {
     this.createdAt,
   });
 
-  final int id;
+  /// A JIVA id (a UUID).
+  final String id;
   final String title;
   final String body;
   final String audience;
@@ -35,7 +36,7 @@ class Announcement {
   final String? createdAt;
 
   factory Announcement.fromJson(Map<String, dynamic> json) => Announcement(
-        id: json['id'] as int,
+        id: '${json['id'] ?? ''}',
         title: json['title'] as String? ?? '',
         body: json['body'] as String? ?? '',
         audience: json['audience'] as String? ?? 'public',
@@ -77,7 +78,8 @@ class AppNotification {
     this.data = const {},
   });
 
-  final int id;
+  /// A JIVA id (a UUID).
+  final String id;
   final String title;
   final String body;
   final bool isRead;
@@ -92,7 +94,7 @@ class AppNotification {
   String get type => data['type'] is String ? data['type'] as String : '';
 
   factory AppNotification.fromJson(Map<String, dynamic> json) => AppNotification(
-        id: json['id'] as int,
+        id: '${json['id'] ?? ''}',
         title: json['title'] as String? ?? '',
         body: json['body'] as String? ?? '',
         isRead: json['is_read'] as bool? ?? false,

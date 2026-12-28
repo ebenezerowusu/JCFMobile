@@ -57,9 +57,14 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
   Future<void> _load() async {
     final on = widget.on ?? widget.initial?.localDay;
     try {
-      final fresh = await ref
-          .read(activitiesRepositoryProvider)
-          .detail(widget.activityId, on: on);
+      final repository = ref.read(activitiesRepositoryProvider);
+      var fresh = await repository.detail(widget.activityId, on: on);
+      // Saved is the reader's own: JIVA keeps it apart from the event.
+      if (ref.read(isLoggedInProvider)) {
+        fresh = fresh.copyWith(
+          saved: await repository.savedState(widget.activityId),
+        );
+      }
       if (!mounted) return;
       setState(() {
         _activity = fresh;
@@ -95,7 +100,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
     try {
       final saved = await ref
           .read(activitiesRepositoryProvider)
-          .toggleSave(activity.id);
+          .setSaved(activity.id, saved: !activity.saved);
       if (!mounted) return;
       _update(_activity!.copyWith(saved: saved));
       _snack(saved ? t.activitiesSavedSnack : t.activitiesUnsavedSnack);

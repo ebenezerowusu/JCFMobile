@@ -37,7 +37,7 @@ String _ago(Duration d) => DateTime.now().subtract(d).toUtc().toIso8601String();
 
 List<Announcement> _items() => [
   Announcement(
-    id: 1,
+    id: '0190a000-0000-7000-8000-000000000001',
     title: '2027 Annual Retreat — registration opens 15 January',
     body: 'Registration will happen in the app for the first time.',
     summary: 'Here is what to prepare.',
@@ -47,7 +47,7 @@ List<Announcement> _items() => [
     createdAt: _ago(const Duration(days: 3)),
   ),
   Announcement(
-    id: 2,
+    id: '0190a000-0000-7000-8000-000000000002',
     title: 'December Gathering — online',
     body: 'Join us on Saturday 20 December.',
     audience: 'members',
@@ -55,7 +55,7 @@ List<Announcement> _items() => [
     createdAt: _ago(const Duration(minutes: 1)),
   ),
   Announcement(
-    id: 3,
+    id: '0190a000-0000-7000-8000-000000000003',
     title: 'Centre closed on 25 December',
     body: 'Sunday sittings resume on 28 December.',
     summary: 'Sunday sittings resume on 28 December at the usual time.',
@@ -76,7 +76,7 @@ class FakeEngagementRepository extends EngagementRepository {
   final List<String?> audiences = [];
   final List<int> pages = [];
   int markAllCalls = 0;
-  final List<int> readIds = [];
+  final List<String> readIds = [];
 
   @override
   Future<Paginated<Announcement>> announcements({
@@ -105,7 +105,7 @@ class FakeEngagementRepository extends EngagementRepository {
   }
 
   @override
-  Future<void> markAnnouncementRead(int id) async {
+  Future<void> markAnnouncementRead(String id) async {
     readIds.add(id);
   }
 }
@@ -126,7 +126,7 @@ Widget _harness(
       GoRoute(
         path: '/announcements/:id',
         builder: (_, state) => AnnouncementDetailScreen(
-          id: int.parse(state.pathParameters['id']!),
+          id: state.pathParameters['id']!,
           initial: state.extra as Announcement?,
         ),
       ),
@@ -342,7 +342,7 @@ void main() {
 
       await tester.tap(find.text('December Gathering — online'));
       await tester.pumpAndSettle();
-      expect(repository.readIds, [2]);
+      expect(repository.readIds, ['0190a000-0000-7000-8000-000000000002']);
       expect(find.text('Join us on Saturday 20 December.'), findsWidgets);
     });
 
@@ -392,7 +392,7 @@ void main() {
   group('Announcement model', () {
     test('reads the summary and centre, falling back to the body', () {
       final a = Announcement.fromJson({
-        'id': 1,
+        'id': '0190a000-0000-7000-8000-000000000001',
         'title': 'T',
         'body': 'Body',
         'summary': 'Short',
@@ -402,7 +402,7 @@ void main() {
       expect(a.centreName, 'Accra Centre');
       expect(
         Announcement.fromJson({
-          'id': 2,
+          'id': '0190a000-0000-7000-8000-000000000002',
           'title': 'T',
           'body': 'Body',
         }).listSummary,

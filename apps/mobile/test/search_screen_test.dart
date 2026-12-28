@@ -44,7 +44,7 @@ final _results = [
     subtitle: 'Accra Centre',
     description: '',
     audience: 'public',
-    id: 7,
+    id: 'event-7',
     date: DateTime(2026, 12, 9, 17, 30).toIso8601String(),
   ),
   const SearchResult(
@@ -160,7 +160,8 @@ void main() {
       expect(find.text('Self-Awareness'), findsNothing);
       expect(find.text('1'), findsOneWidget);
       expect(find.text('2'), findsOneWidget);
-      expect(find.byType(CategoryTile), findsNWidgets(6));
+      // No Programmes: JIVA has none to search yet (D-364).
+      expect(find.byType(CategoryTile), findsNWidgets(5));
     });
 
     testWidgets('a category opens its own filtered results', (tester) async {
@@ -248,7 +249,7 @@ void main() {
       await _type(tester, 'awareness');
       await tester.tap(find.text('Awareness Study Circle'));
       await tester.pumpAndSettle();
-      expect(find.text('route:/activities/7'), findsOneWidget);
+      expect(find.text('route:/activities/event-7'), findsOneWidget);
     });
 
     testWidgets('back returns to browsing', (tester) async {

@@ -11,7 +11,7 @@ import 'engagement_repository.dart';
 import 'notifications_controller.dart';
 
 final _notificationProvider = FutureProvider.autoDispose
-    .family<AppNotification, int>(
+    .family<AppNotification, String>(
       (ref, id) => ref.watch(engagementRepositoryProvider).notification(id),
     );
 
@@ -21,7 +21,7 @@ final _notificationProvider = FutureProvider.autoDispose
 class NotificationDetailScreen extends ConsumerWidget {
   const NotificationDetailScreen({super.key, required this.id, this.initial});
 
-  final int id;
+  final String id;
   final AppNotification? initial;
 
   Future<void> _delete(BuildContext context, WidgetRef ref) async {

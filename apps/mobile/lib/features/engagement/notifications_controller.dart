@@ -29,7 +29,8 @@ String notificationTopic(String type) => switch (type) {
   'certificate_issued' ||
   'program_registration_confirmed' ||
   'program_payment' ||
-  'program_waitlist' => 'reminders',
+  'program_waitlist' ||
+  'event_reminder' => 'reminders',
   'donation_receipt' ||
   'monthly_gift_charged' ||
   'monthly_gift_failed' => 'giving',
@@ -52,6 +53,7 @@ String notificationTopic(String type) => switch (type) {
   'certificate_issued' => (Icons.workspace_premium_outlined, JcfTone.gold),
   'program_waitlist' => (Icons.bed_outlined, JcfTone.teal),
   'centre_update' => (Icons.place_outlined, JcfTone.teal),
+  'event_reminder' => (Icons.event_outlined, JcfTone.teal),
   'announcement' => (Icons.campaign_outlined, JcfTone.orange),
   'group' => (Icons.groups_outlined, JcfTone.purple),
   'volunteer_shift' => (Icons.volunteer_activism_outlined, JcfTone.green),
@@ -188,7 +190,7 @@ class InboxController extends AsyncNotifier<InboxState> {
   }
 
   /// Clears one dot; best effort (the tap still opens its target).
-  Future<void> markRead(int id) async {
+  Future<void> markRead(String id) async {
     final row = _items.where((n) => n.id == id).firstOrNull;
     if (row == null || row.isRead) return;
     try {
@@ -198,7 +200,7 @@ class InboxController extends AsyncNotifier<InboxState> {
   }
 
   /// 13.6: marks everything read at once; returns the ids for Undo.
-  Future<List<int>> markAllRead() async {
+  Future<List<String>> markAllRead() async {
     final ids = await _repo.markAllNotificationsRead();
     final marked = ids.isEmpty
         ? {
@@ -214,7 +216,7 @@ class InboxController extends AsyncNotifier<InboxState> {
   }
 
   /// The Undo of 13.6.
-  Future<void> undoMarkAll(List<int> ids) async {
+  Future<void> undoMarkAll(List<String> ids) async {
     await _repo.markNotificationsUnread(ids);
     final back = ids.toSet();
     _set([
@@ -224,7 +226,7 @@ class InboxController extends AsyncNotifier<InboxState> {
   }
 
   /// 13.4 Delete.
-  Future<void> delete(int id) async {
+  Future<void> delete(String id) async {
     await _repo.deleteNotification(id);
     _set([
       for (final n in _items)

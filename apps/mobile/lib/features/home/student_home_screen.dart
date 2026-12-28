@@ -219,11 +219,7 @@ class StudentHomeBody extends ConsumerWidget {
     try {
       final on = await ref
           .read(activitiesRepositoryProvider)
-          .toggleReminder(
-            // A student's live class is always an Activity — `session_id`
-            // is that activity's id, never a programme slug.
-            activityId: liveClass.sessionId,
-          );
+          .setReminder(liveClass.sessionId, on: !liveClass.reminderEnabled);
       ref.invalidate(studentHomeProvider);
       ref.invalidate(upcomingActivitiesProvider);
       messenger.showSnackBar(

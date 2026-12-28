@@ -95,7 +95,7 @@ const _learning = ContinueLearning(
 );
 
 const _announcement = Announcement(
-  id: 1,
+  id: '0190a000-0000-7000-8000-000000000001',
   title: 'December Gathering',
   body: 'An online gathering to reflect and give thanks',
   audience: 'members',

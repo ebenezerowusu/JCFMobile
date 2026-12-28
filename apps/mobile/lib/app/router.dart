@@ -16,6 +16,7 @@ import '../features/auth/sign_up_screen.dart';
 import '../features/auth/signin_identifier_screen.dart';
 import '../features/donations/give_routes.dart';
 import '../features/shop/shop_routes.dart';
+import '../features/engagement/notification_routes.dart' show isJivaId;
 import '../features/engagement/announcements_screen.dart';
 import '../features/consultations/consultation_routes.dart';
 import '../features/guidance/guidance_routes.dart';
@@ -168,11 +169,9 @@ GoRouter createRouter() {
       GoRoute(
         path: '/notifications/:id',
         redirect: (_, state) =>
-            int.tryParse(state.pathParameters['id'] ?? '') == null
-            ? '/notifications'
-            : null,
+            isJivaId(state.pathParameters['id']) ? null : '/notifications',
         builder: (_, state) => NotificationDetailScreen(
-          id: int.parse(state.pathParameters['id']!),
+          id: state.pathParameters['id']!,
           initial: state.extra is AppNotification
               ? state.extra as AppNotification
               : null,
@@ -236,9 +235,8 @@ GoRouter createRouter() {
       // A centre's events (design 8.6, 14.10).
       GoRoute(
         path: '/centres/:id/events',
-        builder: (_, state) => CentreEventsScreen(
-          centreId: state.pathParameters['id']!,
-        ),
+        builder: (_, state) =>
+            CentreEventsScreen(centreId: state.pathParameters['id']!),
       ),
       // Observances & special days (design 8.7).
       GoRoute(
@@ -257,11 +255,9 @@ GoRouter createRouter() {
       GoRoute(
         path: '/announcements/:id',
         redirect: (_, state) =>
-            int.tryParse(state.pathParameters['id'] ?? '') == null
-            ? '/announcements'
-            : null,
+            isJivaId(state.pathParameters['id']) ? null : '/announcements',
         builder: (_, state) => AnnouncementDetailScreen(
-          id: int.parse(state.pathParameters['id']!),
+          id: state.pathParameters['id']!,
           initial: state.extra is Announcement
               ? state.extra as Announcement
               : null,

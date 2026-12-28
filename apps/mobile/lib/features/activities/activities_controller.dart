@@ -267,7 +267,10 @@ class ActivitiesController extends Notifier<ActivitiesState> {
   Future<bool> toggleSave(Activity activity) async {
     _replace(activity.copyWith(saved: !activity.saved));
     try {
-      final saved = await _repository.toggleSave(activity.id);
+      final saved = await _repository.setSaved(
+        activity.id,
+        saved: !activity.saved,
+      );
       _replace(_find(activity.id)?.copyWith(saved: saved));
       return true;
     } catch (_) {

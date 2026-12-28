@@ -15,11 +15,11 @@ import 'search_repository.dart';
 /// The categories, in the order of the browse grid and the result chips.
 /// The first four are always chips (design 4.13); the rest join them only
 /// when a search finds something of theirs.
+/// No programmes: JIVA has none to search yet (D-364).
 const searchCategories = [
   'teachings',
   'practices',
   'events',
-  'programmes',
   'centres',
   'announcements',
 ];
@@ -692,6 +692,7 @@ class SearchResultCard extends StatelessWidget {
               _ => t.kindVideo,
             },
     ),
+    'course' => t.courseEyebrowPlain,
     'practice' => t.kindPractice,
     'programme' => t.kindProgramme,
     'event' => t.kindEvent,
@@ -734,6 +735,8 @@ class SearchResultCard extends StatelessWidget {
     switch (result.kind) {
       case 'video' || 'audio' || 'written':
         if (result.slug != null) context.push('/lessons/${result.slug}');
+      case 'course':
+        if (result.slug != null) context.push('/lessons/series/${result.slug}');
       case 'practice':
         context.go('/practice');
       case 'programme':
@@ -744,7 +747,9 @@ class SearchResultCard extends StatelessWidget {
           result.id == null ? '/activities' : '/activities/${result.id}',
         );
       case 'announcement':
-        context.push('/announcements');
+        context.push(
+          result.id == null ? '/announcements' : '/announcements/${result.id}',
+        );
       case 'centre':
         showJcfSheet<void>(
           context: context,
