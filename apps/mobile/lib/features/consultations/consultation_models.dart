@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import 'consultation_api.dart';
 
 /// Consultations (design 11): a private one-to-one conversation, in person
 /// at a centre or by video. The member asks for a free slot (D-25,
@@ -30,10 +31,12 @@ enum ConsultationMode {
   remote,
   onsite;
 
-  String get wire => name;
+  /// As the JIVA API names it.
+  String get jiva => name.toUpperCase();
 
-  static ConsultationMode parse(Object? raw) =>
-      raw == 'onsite' ? ConsultationMode.onsite : ConsultationMode.remote;
+  static ConsultationMode parse(Object? raw) => '$raw'.toLowerCase() == 'onsite'
+      ? ConsultationMode.onsite
+      : ConsultationMode.remote;
 }
 
 enum ConsultationStatus {
@@ -69,13 +72,6 @@ enum ConsultationState {
   cancelled,
 }
 
-DateTime? _dateOrNull(Object? raw) =>
-    DateTime.tryParse(raw as String? ?? '')?.toLocal();
-
-int _int(Object? raw) => raw is int ? raw : (raw is num ? raw.toInt() : 0);
-
-double? _double(Object? raw) => raw is num ? raw.toDouble() : null;
-
 @immutable
 class ConsultationCentre {
   const ConsultationCentre({
@@ -89,7 +85,8 @@ class ConsultationCentre {
     this.weekdays = const [],
   });
 
-  final int id;
+  /// JIVA's centre id (a UUID).
+  final String id;
   final String name;
   final String area;
   final String address;
@@ -99,22 +96,6 @@ class ConsultationCentre {
 
   /// 0 = Monday … 6 = Sunday, as the server counts them.
   final List<int> weekdays;
-
-  static ConsultationCentre? fromJson(Object? json) {
-    if (json is! Map) return null;
-    return ConsultationCentre(
-      id: _int(json['id']),
-      name: json['name'] as String? ?? '',
-      area: json['area'] as String? ?? '',
-      address: json['address'] as String? ?? '',
-      phone: json['phone'] as String? ?? '',
-      latitude: _double(json['latitude']),
-      longitude: _double(json['longitude']),
-      weekdays: [
-        for (final d in (json['weekdays'] as List? ?? const [])) _int(d),
-      ],
-    );
-  }
 }
 
 @immutable
@@ -200,7 +181,8 @@ class Consultation {
     this.createdAt,
   });
 
-  final int id;
+  /// JIVA's consultation id (a UUID).
+  final String id;
   final ConsultationMode mode;
   final ConsultationStatus status;
 
@@ -226,7 +208,7 @@ class Consultation {
   final String cancelReason;
   final String officePhone;
   final ConsultationJoinState? join;
-  final int? followUpOf;
+  final String? followUpOf;
   final List<ConsultationHistoryEntry> history;
   final DateTime? createdAt;
 
@@ -263,66 +245,6 @@ class Consultation {
       status == ConsultationStatus.confirmed &&
       startsAt != null &&
       startsAt!.isAfter(now);
-
-  factory Consultation.fromJson(Map<String, dynamic> json) {
-    final proposal = json['proposal'] as Map<String, dynamic>?;
-    final proposalStart = _dateOrNull(proposal?['starts_at']);
-    final join = json['join'] as Map<String, dynamic>?;
-    final date =
-        DateTime.tryParse(json['date'] as String? ?? '') ??
-        DateTime.fromMillisecondsSinceEpoch(0);
-    return Consultation(
-      id: _int(json['id']),
-      mode: ConsultationMode.parse(json['mode']),
-      status: ConsultationStatus.parse(json['status']),
-      date: date,
-      startsAt: _dateOrNull(json['starts_at']),
-      confirmed: json['confirmed'] as bool? ?? false,
-      pendingStart: _dateOrNull(json['pending_start']),
-      proposal: proposalStart == null
-          ? null
-          : ConsultationProposal(
-              startsAt: proposalStart,
-              note: proposal?['note'] as String? ?? '',
-              answerBy: _dateOrNull(proposal?['answer_by']),
-            ),
-      durationMinutes: _int(json['duration_minutes'] ?? 30),
-      centre: ConsultationCentre.fromJson(json['centre']),
-      locationNote: json['location_note'] as String? ?? '',
-      topic: json['topic'] as String? ?? '',
-      note: json['note'] as String? ?? '',
-      firstTime: json['first_time'] as bool?,
-      contactPhone: json['contact_phone'] as String? ?? '',
-      upcoming: json['upcoming'] as bool? ?? true,
-      canChange: json['can_change'] as bool? ?? false,
-      changeDeadline: _dateOrNull(json['change_deadline']),
-      cancelledBy: json['cancelled_by'] as String? ?? '',
-      cancelReason: json['cancel_reason'] as String? ?? '',
-      officePhone: json['office_phone'] as String? ?? '',
-      join: join == null
-          ? null
-          : ConsultationJoinState(
-              opensAt: _dateOrNull(join['opens_at']),
-              closesAt: _dateOrNull(join['closes_at']),
-              allowed: join['allowed'] as bool? ?? false,
-              reason: join['reason'] as String? ?? '',
-            ),
-      followUpOf: json['follow_up_of'] as int?,
-      history: [
-        for (final row in (json['history'] as List? ?? const []))
-          if (row is Map<String, dynamic>)
-            ConsultationHistoryEntry(
-              kind: row['kind'] as String? ?? '',
-              actor: row['actor'] as String? ?? '',
-              at:
-                  _dateOrNull(row['at']) ??
-                  DateTime.fromMillisecondsSinceEpoch(0),
-              startsAt: _dateOrNull(row['starts_at']),
-            ),
-      ],
-      createdAt: _dateOrNull(json['created_at']),
-    );
-  }
 }
 
 @immutable
@@ -345,31 +267,11 @@ class ConsultationOptions {
   final bool remoteAvailable;
   final List<int> remoteWeekdays;
   final List<ConsultationCentre> centres;
-  final int? preferredCentreId;
+  final String? preferredCentreId;
 
   /// The profile phone, masked ("+233 24 ••• 5678").
   final String contactPhone;
   final String officePhone;
-
-  factory ConsultationOptions.fromJson(Map<String, dynamic> json) {
-    final remote = json['remote'] as Map<String, dynamic>? ?? const {};
-    return ConsultationOptions(
-      slotMinutes: _int(json['slot_minutes'] ?? 30),
-      changeCutoffHours: _int(json['change_cutoff_hours'] ?? 24),
-      confirmDays: _int(json['confirm_days'] ?? 2),
-      remoteAvailable: remote['available'] as bool? ?? false,
-      remoteWeekdays: [
-        for (final d in (remote['weekdays'] as List? ?? const [])) _int(d),
-      ],
-      centres: [
-        for (final row in (json['centres'] as List? ?? const []))
-          ?ConsultationCentre.fromJson(row),
-      ],
-      preferredCentreId: json['preferred_centre_id'] as int?,
-      contactPhone: json['contact_phone'] as String? ?? '',
-      officePhone: json['office_phone'] as String? ?? '',
-    );
-  }
 }
 
 enum DayState { free, full, closed }
@@ -436,7 +338,7 @@ class ConsultationDraft {
 
   /// Typed only when the member changes it; empty = the profile phone.
   final String contactPhone;
-  final int? followUpOf;
+  final String? followUpOf;
 }
 
 // ---------------------------------------------------------------------------
@@ -448,29 +350,33 @@ String _ymd(DateTime d) =>
     '${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
 
+/// The member's consultations on the JIVA API (`me/consultations…`); the
+/// JSON is read in consultation_api.dart.
 class ConsultationsRepository {
   ConsultationsRepository(this._dio);
 
   final Dio _dio;
 
+  static const _base = 'me/consultations';
+
   Future<ConsultationOptions> options() async {
-    final res = await _dio.get<Map<String, dynamic>>('consultations/options/');
-    return ConsultationOptions.fromJson(res.data!);
+    final res = await _dio.get<Map<String, dynamic>>('$_base/options');
+    return consultationOptionsFromJiva(res.data!);
   }
 
-  Map<String, dynamic> _pool(ConsultationMode mode, int? centreId) => {
-    'mode': mode.wire,
+  Map<String, dynamic> _pool(ConsultationMode mode, String? centreId) => {
+    'mode': mode.jiva,
     if (mode == ConsultationMode.onsite && centreId != null) 'centre': centreId,
   };
 
   Future<List<DayAvailability>> month(
     ConsultationMode mode,
-    int? centreId,
+    String? centreId,
     DateTime month, {
-    int? excluding,
+    String? excluding,
   }) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'consultations/availability/',
+      '$_base/availability',
       queryParameters: {
         ..._pool(mode, centreId),
         'month':
@@ -479,68 +385,49 @@ class ConsultationsRepository {
         'consultation': ?excluding,
       },
     );
-    return [
-      for (final row in (res.data?['days'] as List? ?? const []))
-        if (row is Map &&
-            DateTime.tryParse(row['date'] as String? ?? '') != null)
-          DayAvailability(
-            DateTime.parse(row['date'] as String),
-            switch (row['state']) {
-              'free' => DayState.free,
-              'full' => DayState.full,
-              _ => DayState.closed,
-            },
-          ),
-    ];
+    return monthFromJiva(res.data ?? const {});
   }
 
   Future<List<ConsultationSlot>> slots(
     ConsultationMode mode,
-    int? centreId,
+    String? centreId,
     DateTime day, {
-    int? excluding,
+    String? excluding,
   }) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'consultations/slots/',
+      '$_base/slots',
       queryParameters: {
         ..._pool(mode, centreId),
         'date': _ymd(day),
         'consultation': ?excluding,
       },
     );
-    return [
-      for (final row in (res.data?['slots'] as List? ?? const []))
-        if (row is Map && _dateOrNull(row['starts_at']) != null)
-          ConsultationSlot(
-            startsAt: _dateOrNull(row['starts_at'])!,
-            taken: row['taken'] as bool? ?? false,
-          ),
-    ];
+    return slotsFromJiva(res.data ?? const {});
   }
 
   Future<List<Consultation>> list({bool past = false}) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'consultations/',
+      _base,
       queryParameters: {'when': past ? 'past' : 'upcoming'},
     );
     return [
       for (final row in (res.data?['results'] as List? ?? const []))
-        Consultation.fromJson(row as Map<String, dynamic>),
+        consultationFromJiva(row as Map<String, dynamic>),
     ];
   }
 
-  Future<Consultation> detail(int id) =>
-      _call(() => _dio.get<Map<String, dynamic>>('consultations/$id/'));
+  Future<Consultation> detail(String id) =>
+      _call(() => _dio.get<Map<String, dynamic>>('$_base/$id'));
 
   Future<Consultation> book(ConsultationDraft draft) => _call(
     () => _dio.post<Map<String, dynamic>>(
-      'consultations/',
+      _base,
       data: {
-        'mode': draft.mode!.wire,
+        'mode': draft.mode!.jiva,
         if (draft.mode == ConsultationMode.onsite)
           'centre_id': draft.centre?.id,
         'starts_at': draft.slot!.toUtc().toIso8601String(),
-        'topic': draft.topic,
+        'topic': draft.topic.toUpperCase(),
         'note': draft.note,
         'first_time': ?draft.firstTime,
         if (draft.contactPhone.isNotEmpty) 'contact_phone': draft.contactPhone,
@@ -549,31 +436,32 @@ class ConsultationsRepository {
     ),
   );
 
-  Future<Consultation> reschedule(int id, DateTime startsAt) => _call(
+  Future<Consultation> reschedule(String id, DateTime startsAt) => _call(
     () => _dio.post<Map<String, dynamic>>(
-      'consultations/$id/reschedule/',
+      '$_base/$id/reschedule',
       data: {'starts_at': startsAt.toUtc().toIso8601String()},
     ),
   );
 
-  Future<Consultation> cancel(int id, {String reason = '', String note = ''}) =>
-      _call(
-        () => _dio.post<Map<String, dynamic>>(
-          'consultations/$id/cancel/',
-          data: {'reason': reason, 'note': note},
-        ),
-      );
+  Future<Consultation> cancel(
+    String id, {
+    String reason = '',
+    String note = '',
+  }) => _call(
+    () => _dio.post<Map<String, dynamic>>(
+      '$_base/$id/cancel',
+      data: {'reason': reason.toUpperCase(), 'note': note},
+    ),
+  );
 
-  Future<Consultation> accept(int id) =>
-      _call(() => _dio.post<Map<String, dynamic>>('consultations/$id/accept/'));
+  Future<Consultation> accept(String id) =>
+      _call(() => _dio.post<Map<String, dynamic>>('$_base/$id/accept'));
 
   /// The video link, only inside its window; otherwise
   /// [ConsultationRejected] with the reason.
-  Future<ConsultationJoinTicket> join(int id) async {
+  Future<ConsultationJoinTicket> join(String id) async {
     try {
-      final res = await _dio.post<Map<String, dynamic>>(
-        'consultations/$id/join/',
-      );
+      final res = await _dio.post<Map<String, dynamic>>('$_base/$id/join');
       return ConsultationJoinTicket(
         url: res.data?['url'] as String? ?? '',
         officePhone: res.data?['office_phone'] as String? ?? '',
@@ -593,15 +481,16 @@ class ConsultationsRepository {
   ) async {
     try {
       final res = await send();
-      return Consultation.fromJson(res.data!);
+      return consultationFromJiva(res.data!);
     } on DioException catch (error) {
       final code = error.response?.statusCode;
       final data = error.response?.data;
       if (code == 404) throw const ConsultationNotFound();
       if (code != null && code >= 400 && code < 500 && data is Map) {
+        final detail = data['detail'];
         throw ConsultationRejected(
           data['code'] as String? ?? 'rejected',
-          data['detail'] as String? ?? '',
+          detail is String ? detail : '',
         );
       }
       rethrow;
@@ -626,15 +515,15 @@ final consultationListProvider = FutureProvider.autoDispose
     });
 
 final consultationDetailProvider = FutureProvider.autoDispose
-    .family<Consultation, int>(
+    .family<Consultation, String>(
       (ref, id) => ref.watch(consultationsRepositoryProvider).detail(id),
     );
 
 typedef MonthKey = ({
   ConsultationMode mode,
-  int? centre,
+  String? centre,
   DateTime month,
-  int? excluding,
+  String? excluding,
 });
 
 final consultationMonthProvider = FutureProvider.autoDispose
@@ -646,9 +535,9 @@ final consultationMonthProvider = FutureProvider.autoDispose
 
 typedef DayKey = ({
   ConsultationMode mode,
-  int? centre,
+  String? centre,
   DateTime day,
-  int? excluding,
+  String? excluding,
 });
 
 final consultationSlotsProvider = FutureProvider.autoDispose

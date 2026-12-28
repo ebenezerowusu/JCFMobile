@@ -76,6 +76,10 @@ final _slug = RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');
 final _reference = RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{2,39}$');
 final _certificate = RegExp(r'^JCF-C-\d{4}-\d{4,8}$');
 final _shopOrder = RegExp(r'^JCF-SHOP-\d{4}-\d{4,6}$');
+// A JIVA record id (UUID), or an old numeric one.
+final _recordId = RegExp(
+  r'^(\d{1,10}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$',
+);
 
 /// A positive id from an int or a numeric string (FCM sends strings).
 int? _id(Object? value) {
@@ -143,7 +147,8 @@ String? routeForNotificationData(Map<String, dynamic>? data) {
       final slug = _match(data['program_slug'], _slug);
       return slug == null ? null : '/programs/$slug';
     case 'consultation':
-      return withId('id', (id) => '/consultations/$id');
+      final id = _match('${data['id'] ?? ''}', _recordId, max: 36);
+      return id == null ? null : '/consultations/$id';
     case 'guidance':
       return withKey('id', (id) => '/guidance/$id');
     case 'session_question':

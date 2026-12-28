@@ -158,7 +158,7 @@ class FakeRepo extends ProgramsRepository {
   Map<String, dynamic> programJson = _programJson();
   final quotes = <QuoteRequest>[];
   final payloads = <Map<String, dynamic>>[];
-  final waitlist = <(int, bool)>[];
+  final waitlist = <(String, bool)>[];
   final initialized = <String>[];
   Object? registerError;
 
@@ -200,13 +200,13 @@ class FakeRepo extends ProgramsRepository {
   Future<Quote> quote(QuoteRequest request) async {
     quotes.add(request);
     final people = request.people.length;
-    final shuttle = request.people.where((p) => p.$2.contains(2)).length;
+    final shuttle = request.people.where((p) => p.$2.contains('2')).length;
     final tier = switch (request.tierId) {
-      10 => 750,
-      11 => 1100,
+      '10' => 750,
+      '11' => 1100,
       _ => 0,
     };
-    final rooms = request.tierId == 10 ? (people + 1) ~/ 2 : people;
+    final rooms = request.tierId == '10' ? (people + 1) ~/ 2 : people;
     return Quote.fromJson({
       'currency': 'GHS',
       'people': people,
@@ -234,7 +234,7 @@ class FakeRepo extends ProgramsRepository {
           {
             'kind': 'room',
             'id': request.tierId,
-            'label': request.tierId == 10 ? 'Twin room' : 'Private room',
+            'label': request.tierId == '10' ? 'Twin room' : 'Private room',
             'unit_amount': '$tier',
             'quantity': people,
             'rooms': rooms,
@@ -247,7 +247,7 @@ class FakeRepo extends ProgramsRepository {
   @override
   Future<void> setWaitlist(
     String slug,
-    int tierId, {
+    String tierId, {
     required bool join,
     int people = 1,
   }) async {
@@ -636,7 +636,7 @@ void main() {
       await _tapKey(tester, 'participant-save');
       expect(_money('GHS 1,000.00'), findsOneWidget); // 2 × 500
       await _tapKey(tester, 'wizard-option-2-person-1');
-      expect(_state(tester).people[1].options, {2});
+      expect(_state(tester).people[1].options, {'2'});
       expect(_state(tester).people[0].options, isEmpty);
       expect(
         [
@@ -675,7 +675,7 @@ void main() {
       await _next(tester);
       expect(find.byKey(const ValueKey('wizard-stay-error')), findsOneWidget);
       await _tapKey(tester, 'wizard-tier-10');
-      expect(_state(tester).tierId, 10);
+      expect(_state(tester).tierId, '10');
       expect(_money('GHS 3,750.00'), findsOneWidget); // 3 × (500 + 750)
       await _next(tester);
       expect(find.text('Step 4 of 4 · Review and pay'), findsOneWidget);
@@ -690,11 +690,11 @@ void main() {
       await _tapKey(tester, 'wizard-tier-11');
       expect(_state(tester).tierId, isNull);
       await _tapKey(tester, 'wizard-waitlist-11');
-      expect(w.repo.waitlist, [(11, true)]);
+      expect(w.repo.waitlist, [('11', true)]);
       expect(find.text('Leave the waitlist'), findsOneWidget);
       expect(find.textContaining('You’re on the waitlist'), findsOneWidget);
       await _tapKey(tester, 'wizard-waitlist-11');
-      expect(w.repo.waitlist, [(11, true), (11, false)]);
+      expect(w.repo.waitlist, [('11', true), ('11', false)]);
       expect(find.text('Notify me if one frees up'), findsOneWidget);
     });
 
@@ -720,8 +720,8 @@ void main() {
       _controller(tester)
         ..setWithOthers(true)
         ..saveParticipant(const WizardParticipant(key: 1, fullName: 'Kofi'))
-        ..selectTier(10)
-        ..toggleOption(0, 2);
+        ..selectTier('10')
+        ..toggleOption(0, '2');
       await tester.pumpAndSettle();
       // 2 × 500 + 120 + 2 × 750
       expect(_money('GHS 2,620.00'), findsOneWidget);
@@ -817,7 +817,7 @@ void main() {
       await _next(tester);
 
       final payload = w.repo.payloads.single;
-      expect(payload['accommodation_tier_id'], 10);
+      expect(payload['accommodation_tier_id'], '10');
       expect(payload['consent'], {
         'guidelines': true,
         'cancellation_policy': true,
@@ -915,8 +915,8 @@ void main() {
           ..saveParticipant(
             const WizardParticipant(key: 1, fullName: 'Kofi Mensah'),
           )
-          ..toggleOption(1, 2)
-          ..selectTier(10)
+          ..toggleOption(1, '2')
+          ..selectTier('10')
           ..goTo(step);
         await tester.pumpAndSettle();
         await _scrollThrough(tester);

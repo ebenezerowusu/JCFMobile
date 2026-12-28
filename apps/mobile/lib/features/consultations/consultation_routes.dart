@@ -11,11 +11,9 @@ import 'my_consultations_screen.dart';
 /// `/consultations/:id` so they are not read as an id. `/appointments`,
 /// the old entry point, lands on the home.
 String? _badId(GoRouterState state) =>
-    int.tryParse(state.pathParameters['id'] ?? '') == null
-    ? '/consultations'
-    : null;
+    (state.pathParameters['id'] ?? '').isEmpty ? '/consultations' : null;
 
-int _id(GoRouterState state) => int.parse(state.pathParameters['id']!);
+String _id(GoRouterState state) => state.pathParameters['id']!;
 
 final consultationRoutes = <RouteBase>[
   GoRoute(path: '/appointments', redirect: (_, _) => '/consultations'),

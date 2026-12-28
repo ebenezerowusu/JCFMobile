@@ -24,7 +24,7 @@ class ConsultationSentScreen extends ConsumerWidget {
     this.initial,
   });
 
-  final int consultationId;
+  final String consultationId;
   final Consultation? initial;
 
   @override

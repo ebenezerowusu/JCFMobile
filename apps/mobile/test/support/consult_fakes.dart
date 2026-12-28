@@ -8,7 +8,7 @@ import 'package:jcf_mobile/features/guidance/guidance_models.dart';
 /// screens: no network, no plugin.
 
 const accra = ConsultationCentre(
-  id: 1,
+  id: '1',
   name: 'Accra Centre',
   area: 'East Legon',
   address: '12 Lagos Avenue',
@@ -19,14 +19,14 @@ const accra = ConsultationCentre(
 );
 
 const kumasi = ConsultationCentre(
-  id: 2,
+  id: '2',
   name: 'Kumasi Centre',
   area: 'Adum',
   weekdays: [5],
 );
 
 Consultation consultation({
-  int id = 41,
+  String id = '41',
   ConsultationMode mode = ConsultationMode.onsite,
   ConsultationStatus status = ConsultationStatus.confirmed,
   DateTime? startsAt,
@@ -102,7 +102,7 @@ class FakeConsultationsRepository extends ConsultationsRepository {
     remoteAvailable: true,
     remoteWeekdays: [3],
     centres: [accra, kumasi],
-    preferredCentreId: 1,
+    preferredCentreId: '1',
     contactPhone: '+233 24 ••• 5678',
     officePhone: '+233302000000',
   );
@@ -114,15 +114,15 @@ class FakeConsultationsRepository extends ConsultationsRepository {
 
   List<Consultation> upcoming = [];
   List<Consultation> past = [];
-  final details = <int, Consultation>{};
+  final details = <String, Consultation>{};
   String? refuseBook;
   String? refuseJoin;
 
   final booked = <ConsultationDraft>[];
-  final rescheduled = <(int, DateTime)>[];
-  final cancelled = <(int, String)>[];
-  final accepted = <int>[];
-  final joins = <int>[];
+  final rescheduled = <(String, DateTime)>[];
+  final cancelled = <(String, String)>[];
+  final accepted = <String>[];
+  final joins = <String>[];
 
   @override
   Future<ConsultationOptions> options() async => optionsValue;
@@ -130,9 +130,9 @@ class FakeConsultationsRepository extends ConsultationsRepository {
   @override
   Future<List<DayAvailability>> month(
     ConsultationMode mode,
-    int? centreId,
+    String? centreId,
     DateTime month, {
-    int? excluding,
+    String? excluding,
   }) async {
     final days = DateTime(month.year, month.month + 1, 0).day;
     return [
@@ -151,9 +151,9 @@ class FakeConsultationsRepository extends ConsultationsRepository {
   @override
   Future<List<ConsultationSlot>> slots(
     ConsultationMode mode,
-    int? centreId,
+    String? centreId,
     DateTime day, {
-    int? excluding,
+    String? excluding,
   }) async => [
     for (final (h, m) in [
       (9, 0),
@@ -180,7 +180,7 @@ class FakeConsultationsRepository extends ConsultationsRepository {
       past ? this.past : upcoming;
 
   @override
-  Future<Consultation> detail(int id) async {
+  Future<Consultation> detail(String id) async {
     final c = details[id];
     if (c == null) throw const ConsultationNotFound();
     return c;
@@ -191,19 +191,19 @@ class FakeConsultationsRepository extends ConsultationsRepository {
     booked.add(draft);
     if (refuseBook != null) throw ConsultationRejected(refuseBook!);
     final c = consultation(
-      id: 77,
+      id: '77',
       mode: draft.mode!,
       status: ConsultationStatus.requested,
       startsAt: draft.slot,
       topic: draft.topic,
       note: draft.note,
     );
-    details[77] = c;
+    details['77'] = c;
     return c;
   }
 
   @override
-  Future<Consultation> reschedule(int id, DateTime startsAt) async {
+  Future<Consultation> reschedule(String id, DateTime startsAt) async {
     rescheduled.add((id, startsAt));
     final old = details[id]!;
     final c = consultation(
@@ -219,7 +219,7 @@ class FakeConsultationsRepository extends ConsultationsRepository {
 
   @override
   Future<Consultation> cancel(
-    int id, {
+    String id, {
     String reason = '',
     String note = '',
   }) async {
@@ -240,7 +240,7 @@ class FakeConsultationsRepository extends ConsultationsRepository {
   }
 
   @override
-  Future<Consultation> accept(int id) async {
+  Future<Consultation> accept(String id) async {
     accepted.add(id);
     final old = details[id]!;
     final c = consultation(
@@ -254,7 +254,7 @@ class FakeConsultationsRepository extends ConsultationsRepository {
   }
 
   @override
-  Future<ConsultationJoinTicket> join(int id) async {
+  Future<ConsultationJoinTicket> join(String id) async {
     joins.add(id);
     if (refuseJoin != null) throw ConsultationRejected(refuseJoin!);
     return const ConsultationJoinTicket(
