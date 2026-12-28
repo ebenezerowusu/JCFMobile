@@ -118,7 +118,7 @@ class SavedRepository {
 
   final Dio _dio;
 
-  /// Whether [kind] can be saved on JIVA. Music and replays cannot yet
+  /// Whether [kind] can be saved on JIVA. Live replays cannot yet
   /// (D-363): their screens hide Save while this is false.
   static bool canSave(String kind) => jivaSaveKind(kind) != null;
 

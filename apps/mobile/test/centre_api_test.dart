@@ -133,17 +133,18 @@ void main() {
     expect(list.cities.single.count, 2);
   });
 
-  test('the repository reads JIVA by id, old ids from the old API', () async {
+  test('the repository reads JIVA by id and slug; nothing goes to the old API', () async {
     final adapter = _FakeAdapter({
       'GET centres': [_centre()],
       'GET centres/$_id': _centre(),
-      'GET centres/7/': {'id': 7, 'name': 'Old Centre'},
+      'GET centres/accra': _centre(),
       'PUT centres/$_id/follow': {'is_following': true},
     });
     final repo = CentreRepository(_dio(adapter));
     expect((await repo.centres()).centres.single.id, _id);
     expect((await repo.centre(_id)).name, 'Accra Centre');
-    expect((await repo.centre('7')).name, 'Old Centre');
+    expect((await repo.centre('accra')).name, 'Accra Centre');
+    expect(adapter.calls.where((c) => c.endsWith('/')), isEmpty);
     await repo.setFollowing(_id, true);
     expect(adapter.calls, contains('PUT centres/$_id/follow'));
   });

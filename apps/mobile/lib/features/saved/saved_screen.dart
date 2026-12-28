@@ -13,6 +13,8 @@ import '../lessons/learn_widgets.dart'
     show LearnAppBar, teachingFallbackAsset, teachingKindLabel;
 import '../music/music_widgets.dart'
     show lengthLabel, playMusic, playlistMeta, trackKindLabel;
+import '../music/music_models.dart' show Track;
+import '../music/music_repository.dart' show musicRepositoryProvider;
 import 'saved_repository.dart';
 
 /// Saved (design 5.22): everything the member keeps — teachings, music,
@@ -84,8 +86,17 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
         final slug = entry.teaching?.slug ?? '';
         if (slug.isNotEmpty) await context.push('/lessons/$slug');
       case 'track':
-        final track = entry.track;
-        if (track != null) await playMusic(context, ref, [track.toPlayable()]);
+        // The saved card carries no audio: ask for the track to play it.
+        Track? track;
+        try {
+          track = await ref.read(musicRepositoryProvider).track(entry.objectId);
+        } catch (_) {
+          track = null;
+        }
+        if (!mounted) return;
+        if (track != null && track.audioUrl.isNotEmpty) {
+          await playMusic(context, ref, [track.toPlayable()]);
+        }
       case 'playlist':
         await context.push('/lessons/playlists/${entry.objectId}');
       case 'inspiration':

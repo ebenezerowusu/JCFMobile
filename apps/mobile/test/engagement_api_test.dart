@@ -266,7 +266,7 @@ void main() {
       expect(page.entries[2].teaching?.slug, 'on-stillness');
     });
 
-    test('PUT saves, DELETE unsaves; music cannot be saved yet', () async {
+    test('PUT saves, DELETE unsaves; music saves, replays cannot', () async {
       final (dio, http) = _dio({
         'PUT saved/event/$_a': {'kind': 'event', 'id': _a, 'saved': true},
         'DELETE saved/course/$_n': {'kind': 'course', 'id': _n, 'saved': false},
@@ -275,10 +275,11 @@ void main() {
       expect(await repo.setSaved('activity', _a, saved: true), isTrue);
       expect(await repo.setSaved('course', _n, saved: false), isFalse);
       expect(http.calls, ['PUT saved/event/$_a', 'DELETE saved/course/$_n']);
-      expect(SavedRepository.canSave('track'), isFalse);
-      expect(SavedRepository.canSave('playlist'), isFalse);
+      expect(SavedRepository.canSave('track'), isTrue);
+      expect(SavedRepository.canSave('playlist'), isTrue);
+      expect(SavedRepository.canSave('replay'), isFalse);
       await expectLater(
-        repo.setSaved('track', '1', saved: true),
+        repo.setSaved('replay', '1', saved: true),
         throwsUnsupportedError,
       );
     });
