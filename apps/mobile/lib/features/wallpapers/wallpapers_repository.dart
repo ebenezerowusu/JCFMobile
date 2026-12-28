@@ -7,8 +7,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import 'wallpapers_api.dart';
 
-/// Wallpapers & media kit (designs 5.25, 5.26; D-126).
+/// Wallpapers & media kit (designs 5.25, 5.26; D-126), from the JIVA API
+/// (wallpapers_api.dart maps its answers).
 
 /// The sizes staff upload, in the preview's order.
 const wallpaperSizes = ['phone', 'tablet', 'desktop'];
@@ -39,7 +41,7 @@ class Wallpaper {
     this.sizes = const {},
   });
 
-  final int id;
+  final String id;
   final String title;
   final String category;
   final String audience;
@@ -57,7 +59,7 @@ class Wallpaper {
   factory Wallpaper.fromJson(Map<String, dynamic> json) {
     final raw = json['sizes'] as Map<String, dynamic>? ?? const {};
     return Wallpaper(
-      id: json['id'] as int,
+      id: '${json['id']}',
       title: json['title'] as String? ?? '',
       category: json['category'] as String? ?? 'cosmic',
       audience: json['audience'] as String? ?? 'public',
@@ -128,7 +130,7 @@ class MediaKitAsset {
     this.sizeBytes,
   });
 
-  final int id;
+  final String id;
   final String title;
   final String description;
 
@@ -139,7 +141,7 @@ class MediaKitAsset {
   final int? sizeBytes;
 
   factory MediaKitAsset.fromJson(Map<String, dynamic> json) => MediaKitAsset(
-    id: json['id'] as int,
+    id: '${json['id']}',
     title: json['title'] as String? ?? '',
     description: json['description'] as String? ?? '',
     kind: json['kind'] as String? ?? 'logo',
@@ -160,18 +162,15 @@ class WallpapersRepository {
   final Dio _dio;
 
   Future<WallpaperPage> wallpapers() async {
-    final res = await _dio.get<Map<String, dynamic>>('wallpapers/');
-    return WallpaperPage.fromJson(res.data ?? const {});
+    final res = await _dio.get<Map<String, dynamic>>('wallpapers');
+    return wallpaperPageFromJiva(res.data ?? const {});
   }
 
   /// Throws [MediaKitDenied] for a reader who may not open it.
   Future<List<MediaKitAsset>> mediaKit() async {
     try {
-      final res = await _dio.get<Map<String, dynamic>>('media-kit/');
-      return [
-        for (final row in (res.data?['results'] as List? ?? const []))
-          MediaKitAsset.fromJson(row as Map<String, dynamic>),
-      ];
+      final res = await _dio.get<List<dynamic>>('media-kit');
+      return mediaKitFromJiva(res.data);
     } on DioException catch (e) {
       final code = e.response?.statusCode;
       if (code == 401 || code == 403) throw const MediaKitDenied();

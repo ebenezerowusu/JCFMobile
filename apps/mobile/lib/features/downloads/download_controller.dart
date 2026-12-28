@@ -192,7 +192,8 @@ class DownloadController extends Notifier<DownloadsState> {
     return _Request(
       key: 'track:${track.id}',
       kind: 'track',
-      objectId: track.id,
+      // JIVA track ids are UUIDs: the key carries it (DownloadRecord.trackId).
+      objectId: 0,
       title: track.title,
       subtitle: track.credit,
       imageUrl: track.coverUrl,
@@ -308,7 +309,8 @@ class DownloadController extends Notifier<DownloadsState> {
         quality: r.asset.quality,
         url: r.asset.url,
         filename:
-            '${r.kind}_${r.objectId}_${r.asset.quality.name}.'
+            '${r.kind}_${r.key.substring(r.key.indexOf(':') + 1)}_'
+            '${r.asset.quality.name}.'
             '${_extension(r.asset.url, r.mediaKind)}',
         totalBytes: r.asset.sizeBytes,
         expiryDays: r.expiryDays,

@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/auth_controller.dart';
 import '../downloads/download_controller.dart';
-import '../learning/learning_repository.dart';
 import '../lessons/learn_home_screen.dart' show learnProgressProvider;
 import '../lessons/lessons_repository.dart';
 import '../lessons/teaching_models.dart';
@@ -414,14 +413,6 @@ class MediaController extends Notifier<MediaSessionState> {
               itemId,
               positionSeconds: seconds,
               completed: percent >= completedAtPercent,
-            );
-      } else {
-        await ref
-            .read(learningRepositoryProvider)
-            .reportProgress(
-              item.teachingId!,
-              percent: percent,
-              positionSeconds: seconds,
             );
       }
     } catch (_) {

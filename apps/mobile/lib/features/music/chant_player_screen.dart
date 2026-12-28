@@ -41,7 +41,7 @@ class _ChantPlayerScreenState extends ConsumerState<ChantPlayerScreen> {
   _Lyrics _lyrics = _Lyrics.words;
 
   /// The member's last save choice per track, ahead of the server.
-  final Map<int, bool> _saved = {};
+  final Map<String, bool> _saved = {};
   bool _saving = false;
 
   static const _ink = JcfColors.ink900;
@@ -67,8 +67,8 @@ class _ChantPlayerScreenState extends ConsumerState<ChantPlayerScreen> {
     });
     try {
       final saved = await ref
-          .read(savedRepositoryProvider)
-          .setSaved('track', '${track.id}', saved: next);
+          .read(musicRepositoryProvider)
+          .setTrackSaved(track.id, saved: next);
       if (!mounted) return;
       setState(() => _saved[track.id] = saved);
       ref.invalidate(savedListProvider);
@@ -247,9 +247,7 @@ class _ChantPlayerScreenState extends ConsumerState<ChantPlayerScreen> {
                           _Controls(
                             state: state,
                             saved: saved,
-                            canSave:
-                                detail != null &&
-                                SavedRepository.canSave('track'),
+                            canSave: detail != null,
                             onSave: detail == null
                                 ? null
                                 : () => _toggleSave(detail),
@@ -612,7 +610,7 @@ class _LyricsSheet extends StatelessWidget {
 class _ChantExtras extends ConsumerStatefulWidget {
   const _ChantExtras({required this.trackId, required this.track});
 
-  final int trackId;
+  final String trackId;
 
   /// The detail, with its download offer; null while it loads.
   final Track? track;

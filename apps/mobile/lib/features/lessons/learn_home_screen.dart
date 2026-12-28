@@ -22,7 +22,7 @@ import 'library_view.dart';
 import 'teaching_models.dart';
 
 /// The signed-in reader's place in their learning: the resume lesson and
-/// course progress. Null for a guest — learning/continue/ is private, so
+/// course progress. Null for a guest — /v1/me/learning is private, so
 /// nothing is fetched without an account.
 final learnProgressProvider =
     FutureProvider.autoDispose<ContinueLearningPayload?>((ref) async {
@@ -354,8 +354,9 @@ class _ContinueCard extends StatelessWidget {
       LessonType.video || LessonType.live => 'video',
       _ => 'written',
     };
+    final route = lesson.destination.route;
     final teaching = Teaching(
-      id: lesson.lessonId,
+      id: 0,
       slug: slug ?? '',
       topic: lesson.title,
       format: '',
@@ -379,7 +380,7 @@ class _ContinueCard extends StatelessWidget {
       excludeSemantics: true,
       child: JcfCard(
         padding: const EdgeInsets.all(10),
-        onTap: slug == null ? null : () => context.push('/lessons/$slug'),
+        onTap: route == null ? null : () => context.push(route),
         child: Row(
           children: [
             TeachingThumb(

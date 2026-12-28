@@ -4,8 +4,9 @@ import 'package:jcf_models/jcf_models.dart';
 import '../downloads/download_models.dart';
 import '../player/media_models.dart';
 
-/// Music & chants (designs 5.15–5.18): what `music/` and `playlists/`
-/// answer.
+/// Music & chants (designs 5.15–5.18). The JIVA API's answers are mapped
+/// into these in music_api.dart; `fromJson` reads the older shape (saved
+/// items, tests).
 
 /// The library's chips, in the design's order.
 const trackKinds = ['chant', 'song', 'instrumental', 'sleep'];
@@ -31,7 +32,7 @@ class Track {
     this.download = const DownloadOffer(),
   });
 
-  final int id;
+  final String id;
   final String slug;
   final String title;
   final String kind;
@@ -52,7 +53,7 @@ class Track {
   final DownloadOffer download;
 
   factory Track.fromJson(Map<String, dynamic> json) => Track(
-    id: json['id'] as int,
+    id: '${json['id']}',
     slug: json['slug'] as String? ?? '',
     title: json['title'] as String? ?? '',
     kind: json['kind'] as String? ?? 'chant',
@@ -86,12 +87,20 @@ class Track {
 /// One entry of a playlist: a track or a teaching (D-125).
 @immutable
 class PlaylistEntry {
-  const PlaylistEntry({required this.id, this.track, this.teaching});
+  const PlaylistEntry({
+    required this.id,
+    this.track,
+    this.teaching,
+    this.teachingItemId,
+  });
 
   /// The playlist item's own id (for remove and reorder).
-  final int id;
+  final String id;
   final Track? track;
   final Teaching? teaching;
+
+  /// A JIVA teaching's item id: where its listening progress goes.
+  final String? teachingItemId;
 
   bool get isTrack => track != null;
 
@@ -113,9 +122,11 @@ class PlaylistEntry {
     if (teaching == null || teaching.isLocked || teachingMediaUrl.isEmpty) {
       return null;
     }
+    final itemId = teachingItemId;
     return PlayableItem(
-      id: 'teaching:${teaching.id}',
-      teachingId: teaching.id,
+      id: 'teaching:${itemId ?? teaching.id}',
+      teachingId: itemId == null ? teaching.id : null,
+      contentItemId: itemId,
       slug: teaching.slug,
       title: teaching.topic,
       author: teaching.author,
@@ -149,7 +160,7 @@ class Playlist {
     this.teachingMedia = const {},
   });
 
-  final int id;
+  final String id;
   final String title;
   final String description;
   final String coverUrl;
@@ -169,7 +180,7 @@ class Playlist {
   final List<PlaylistEntry> entries;
 
   /// A teaching entry's playable audio URL, by entry id.
-  final Map<int, String> teachingMedia;
+  final Map<String, String> teachingMedia;
 
   /// Everything the list can play, in order (Play / Shuffle).
   List<PlayableItem> get playables => [
@@ -211,10 +222,10 @@ class Playlist {
 
   factory Playlist.fromJson(Map<String, dynamic> json) {
     final entries = <PlaylistEntry>[];
-    final media = <int, String>{};
+    final media = <String, String>{};
     for (final raw in (json['items'] as List? ?? const [])) {
       final row = raw as Map<String, dynamic>;
-      final id = row['id'] as int;
+      final id = '${row['id']}';
       final track = row['track'] as Map<String, dynamic>?;
       final teaching = row['teaching'] as Map<String, dynamic>?;
       if (track != null) {
@@ -228,7 +239,7 @@ class Playlist {
     }
     final hasItems = json['items'] is List;
     return Playlist(
-      id: json['id'] as int,
+      id: '${json['id']}',
       title: json['title'] as String? ?? '',
       description: json['description'] as String? ?? '',
       coverUrl: json['cover_url'] as String? ?? '',

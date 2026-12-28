@@ -400,12 +400,12 @@ class _ContinueLearningScreenState
         // Every other type — live included, since a live lesson is a
         // teaching, not an event — opens the lesson screen, which is
         // addressed by slug and picks its own player from the type.
-        final slug = lesson.destination.slug;
-        if (slug == null) {
+        final route = lesson.destination.route;
+        if (route == null) {
           _snack(t.learnLessonUnavailable);
           return;
         }
-        context.push('/lessons/$slug');
+        context.push(route);
     }
   }
 

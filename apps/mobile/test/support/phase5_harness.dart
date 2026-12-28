@@ -351,11 +351,12 @@ class FakeMusicRepo extends MusicRepository {
   };
 
   @override
-  Future<Track> track(int id) async =>
-      Track.fromJson(trackRows[id] ?? trackJson(id, 'Track $id'));
+  Future<Track> track(String id) async => Track.fromJson(
+    trackRows[int.parse(id)] ?? trackJson(int.parse(id), 'Track $id'),
+  );
 
   @override
-  Future<void> markPlayed(int id) async {}
+  Future<void> markPlayed(String id) async {}
 
   @override
   Future<MusicHome> home() async => const MusicHome();

@@ -32,7 +32,7 @@ class WakeAlarm {
   final Set<int> days;
 
   /// The chant; it must be downloaded, so the alarm needs no signal.
-  final int? trackId;
+  final String? trackId;
   final String trackTitle;
   final String trackCoverUrl;
 
@@ -49,7 +49,7 @@ class WakeAlarm {
     int? hour,
     int? minute,
     Set<int>? days,
-    int? trackId,
+    String? trackId,
     String? trackTitle,
     String? trackCoverUrl,
     bool? riseGently,
@@ -86,7 +86,9 @@ class WakeAlarm {
       for (final d in (json['days'] as List? ?? const []))
         if (d is int && d >= 1 && d <= 7) d,
     },
-    trackId: json['track_id'] as int?,
+    // A JIVA track id. An alarm saved with an old numeric id has no chant
+    // any more and asks for one again.
+    trackId: json['track_id'] is String ? json['track_id'] as String : null,
     trackTitle: json['track_title'] as String? ?? '',
     trackCoverUrl: json['track_cover_url'] as String? ?? '',
     riseGently: json['rise_gently'] as bool? ?? true,

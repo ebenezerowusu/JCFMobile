@@ -178,7 +178,7 @@ class ContinueListScreen extends ConsumerStatefulWidget {
 
 class _ContinueListScreenState extends ConsumerState<ContinueListScreen> {
   ContinueFilter _filter = ContinueFilter.all;
-  final Set<int> _removed = {};
+  final Set<String> _removed = {};
 
   Future<void> _remove(LessonSummary lesson) async {
     final t = AppLocalizations.of(context)!;
@@ -186,7 +186,10 @@ class _ContinueListScreenState extends ConsumerState<ContinueListScreen> {
     try {
       await ref
           .read(learningRepositoryProvider)
-          .hideFromHistory(lesson.lessonId);
+          .hideFromHistory(
+            lesson.lessonId,
+            courseLesson: lesson.destination.courseSlug != null,
+          );
       if (mounted) _snack(context, t.continueRemoved);
     } catch (_) {
       if (!mounted) return;
@@ -252,7 +255,7 @@ class _ContinueListScreenState extends ConsumerState<ContinueListScreen> {
                   teachingKindLabel(t, lesson.mediaKind),
                   if (minutes != null) t.learnRemaining(minutes),
                 ].join(' · ');
-                final slug = lesson.destination.slug;
+                final route = lesson.destination.route;
                 return ProgressTeachingRow(
                   key: ValueKey('continue-${lesson.lessonId}'),
                   title: lesson.title,
@@ -261,7 +264,7 @@ class _ContinueListScreenState extends ConsumerState<ContinueListScreen> {
                   progress: lesson.progressPercentage / 100,
                   removeLabel: t.continueRemove,
                   onOpen: () {
-                    if (slug != null) context.push('/lessons/$slug');
+                    if (route != null) context.push(route);
                   },
                   onRemove: () => _remove(lesson),
                 );
@@ -322,7 +325,7 @@ class HistoryScreen extends ConsumerStatefulWidget {
 }
 
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
-  final Set<int> _removed = {};
+  final Set<String> _removed = {};
   bool _cleared = false;
 
   Future<void> _remove(HistoryEntry entry) async {
@@ -331,7 +334,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     try {
       await ref
           .read(learningRepositoryProvider)
-          .hideFromHistory(entry.lessonId);
+          .hideFromHistory(entry.lessonId, courseLesson: entry.isCourseLesson);
       ref.invalidate(learnProgressProvider);
       if (mounted) _snack(context, t.historyRemoved);
     } catch (_) {
@@ -496,7 +499,13 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     thumbWidth: 76,
                     thumbHeight: 50,
                     removeLabel: t.historyRemove(entry.title),
-                    onOpen: () => context.push('/lessons/${entry.slug}'),
+                    onOpen: () {
+                      final route = lessonRoute(
+                        entry.slug,
+                        courseSlug: entry.courseSlug,
+                      );
+                      if (route != null) context.push(route);
+                    },
                     onRemove: () => _remove(entry),
                   ),
                 ),

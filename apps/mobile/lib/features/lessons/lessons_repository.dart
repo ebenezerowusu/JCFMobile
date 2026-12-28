@@ -221,10 +221,62 @@ class LessonsRepository {
   /// the device (see [ContentLanguageController]).
   Future<void> saveContentLanguage(ContentLanguagePrefs prefs) async {}
 
+  /// The Continue Learning summary (design 26), from the JIVA learning hub
+  /// (`GET /v1/me/learning`): courses in progress and what was played last.
   Future<ContinueLearning> continueLearning() async {
-    final res = await _dio.get<Map<String, dynamic>>('learning/summary/');
-    return ContinueLearning.fromJson(res.data!);
+    final res = await _dio.get<Map<String, dynamic>>('me/learning');
+    return continueLearningFromHub(res.data ?? const {});
   }
+}
+
+/// The JIVA learning hub as the Continue Learning summary.
+ContinueLearning continueLearningFromHub(Map<String, dynamic> json) {
+  final summary = json['summary'] as Map<String, dynamic>? ?? const {};
+  final courses = (json['courses'] as List? ?? const [])
+      .cast<Map<String, dynamic>>();
+  return ContinueLearning(
+    activeSeries: summary['active_courses'] as int? ?? 0,
+    lessonsCompleted:
+        (summary['completed_lessons'] as int? ?? 0) +
+        (summary['completed_items'] as int? ?? 0),
+    series: [
+      for (final c in courses)
+        if (c['status'] != 'COMPLETED') _seriesFromCourse(c),
+    ],
+    recentlyViewed: [
+      for (final e
+          in (json['in_progress'] as List? ?? const [])
+              .cast<Map<String, dynamic>>())
+        ViewedLesson(
+          slug: e['slug'] as String? ?? '',
+          topic: e['title'] as String? ?? '',
+          mediaKind: e['media_kind'] == 'AUDIO' ? 'audio' : 'video',
+          completed: e['completed'] as bool? ?? false,
+          lastViewedAt:
+              DateTime.tryParse(e['last_viewed_at'] as String? ?? '') ??
+              DateTime.now(),
+          seriesTitle:
+              (e['course'] as Map<String, dynamic>?)?['title'] as String?,
+          durationSeconds: e['duration_sec'] as int?,
+          thumbnailUrl: e['thumbnail'] as String? ?? '',
+        ),
+    ],
+  );
+}
+
+SeriesProgress _seriesFromCourse(Map<String, dynamic> c) {
+  final total = c['lesson_count'] as int? ?? 0;
+  final done = c['completed_count'] as int? ?? 0;
+  final current = c['current_lesson'] as Map<String, dynamic>?;
+  return SeriesProgress(
+    slug: c['slug'] as String? ?? '',
+    title: c['title'] as String? ?? '',
+    author: '',
+    percent: total == 0 ? 0 : (done * 100 ~/ total).clamp(0, 100),
+    lessonsTotal: total,
+    currentLesson: total == 0 ? 0 : (done + 1).clamp(1, total),
+    resumeSlug: current?['slug'] as String?,
+  );
 }
 
 /// Continue Learning summary (design 26).

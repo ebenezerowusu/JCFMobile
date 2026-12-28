@@ -383,7 +383,7 @@ Future<void> showAddToPlaylistSheet(
   BuildContext context,
   WidgetRef ref, {
   required String kind,
-  required int objectId,
+  required String objectId,
 }) async {
   if (!ref.read(isLoggedInProvider)) {
     await showMusicSignInSheet(context);

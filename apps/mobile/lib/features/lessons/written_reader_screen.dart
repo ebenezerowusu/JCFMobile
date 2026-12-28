@@ -7,7 +7,6 @@ import 'package:jcf_ui/jcf_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
-import '../learning/learning_repository.dart';
 import '../learning/learning_widgets.dart' show LearningPlaceholder;
 import '../player/media_controller.dart';
 import '../player/media_models.dart';
@@ -174,11 +173,9 @@ class _ReaderState extends ConsumerState<_Reader> {
           ..invalidate(seriesDetailProvider)
           ..invalidate(courseProgressProvider)
           ..invalidate(seriesListProvider);
-      } else {
-        // 100 % completes it, as any lesson reaching 90 % does.
-        await ref
-            .read(learningRepositoryProvider)
-            .reportProgress(detail.teaching.id, percent: 100);
+      } else if (detail.itemId.isNotEmpty) {
+        // A teaching: JIVA keeps that it was finished.
+        await ref.read(lessonsRepositoryProvider).markCompleted(detail.itemId);
       }
       ref
         ..invalidate(continueLearningProvider)

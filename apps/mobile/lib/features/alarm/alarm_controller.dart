@@ -78,7 +78,7 @@ class AlarmController extends Notifier<AlarmState> {
     );
   }
 
-  bool _chantOnDevice(int trackId) =>
+  bool _chantOnDevice(String trackId) =>
       ref.read(downloadControllerProvider).isDownloaded('track:$trackId');
 
   /// Saves [alarm] and schedules it. A chant that is not downloaded is
