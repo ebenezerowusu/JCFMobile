@@ -56,11 +56,11 @@ Group aGroup({
 }) {
   final full = capacity != null && members >= capacity;
   return Group(
-    id: id,
+    id: '$id',
     name: name,
     description: 'A small circle that reads one teaching each week.',
     kind: kind,
-    centreId: online ? null : 1,
+    centreId: online ? null : '1',
     centreName: online ? '' : centre,
     isOnline: online,
     location: 'library room',
@@ -89,17 +89,17 @@ Group aGroup({
 class FakeGroupsRepository extends GroupsRepository {
   FakeGroupsRepository() : super(Dio());
 
-  final groups = <int, Group>{};
-  final joins = <(int, String)>[];
-  final withdrawn = <int>[];
-  final left = <int>[];
-  final watched = <(int, bool)>[];
+  final groups = <String, Group>{};
+  final joins = <(String, String)>[];
+  final withdrawn = <String>[];
+  final left = <String>[];
+  final watched = <(String, bool)>[];
   String? refuseJoin;
   List<GroupMember> roster = const [];
 
   void put(Group g) => groups[g.id] = g;
 
-  Group _get(int id) => groups[id] ?? (throw const GroupNotFound());
+  Group _get(String id) => groups[id] ?? (throw const GroupNotFound());
 
   @override
   Future<List<Group>> list() async => groups.values.toList();
@@ -118,10 +118,10 @@ class FakeGroupsRepository extends GroupsRepository {
   );
 
   @override
-  Future<Group> detail(int id) async => _get(id);
+  Future<Group> detail(String id) async => _get(id);
 
   @override
-  Future<Group> join(int id, {String message = ''}) async {
+  Future<Group> join(String id, {String message = ''}) async {
     final g = _get(id);
     if (refuseJoin != null) throw GroupRejected(refuseJoin!);
     if (g.isFull) throw const GroupRejected('full');
@@ -137,7 +137,7 @@ class FakeGroupsRepository extends GroupsRepository {
   }
 
   @override
-  Future<Group> withdraw(int id) async {
+  Future<Group> withdraw(String id) async {
     withdrawn.add(id);
     return groups[id] = _get(
       id,
@@ -145,7 +145,7 @@ class FakeGroupsRepository extends GroupsRepository {
   }
 
   @override
-  Future<Group> leave(int id) async {
+  Future<Group> leave(String id) async {
     left.add(id);
     final g = _get(id);
     return groups[id] = g.copyWith(
@@ -156,13 +156,13 @@ class FakeGroupsRepository extends GroupsRepository {
   }
 
   @override
-  Future<Group> watch(int id, {required bool on}) async {
+  Future<Group> watch(String id, {required bool on}) async {
     watched.add((id, on));
     return groups[id] = _get(id).copyWith(watching: on);
   }
 
   @override
-  Future<List<GroupMember>> members(int id) async {
+  Future<List<GroupMember>> members(String id) async {
     if (_get(id).status != GroupStatus.approved) throw const GroupNotFound();
     return roster;
   }
@@ -181,7 +181,7 @@ VolShift shift({
   int? mySignupId,
   SignupStatus? myStatus,
 }) => VolShift(
-  id: id,
+  id: '$id',
   startsAt: start,
   endsAt: start.add(const Duration(hours: 5)),
   capacity: capacity,
@@ -190,7 +190,7 @@ VolShift shift({
   note: 'Planting the new tomato beds.',
   meetingPoint: 'East Legon, Accra Centre gate',
   transportNote: transport,
-  mySignupId: mySignupId,
+  mySignupId: mySignupId?.toString(),
   myStatus: myStatus,
 );
 
@@ -200,7 +200,7 @@ VolOpportunity farm({
   List<VolShift>? shifts,
   String title = 'Farm days at Aburi',
 }) => VolOpportunity(
-  id: id,
+  id: '$id',
   title: title,
   description: 'Help plant, weed and harvest.',
   category: VolCategory.farm,
@@ -231,10 +231,10 @@ VolOpportunity farm({
 class FakeVolunteerRepository extends VolunteerRepository {
   FakeVolunteerRepository() : super(Dio());
 
-  final opportunities_ = <int, VolOpportunity>{};
-  final signups = <int, VolSignup>{};
-  final signUps = <(int, List<int>, bool)>[];
-  final cancelled = <int>[];
+  final opportunities_ = <String, VolOpportunity>{};
+  final signups = <String, VolSignup>{};
+  final signUps = <(String, List<String>, bool)>[];
+  final cancelled = <String>[];
   final logged = <(String, DateTime, double, String)>[];
   HoursYear hoursYear = HoursYear(year: 2026, years: const [2026]);
   int _next = 500;
@@ -265,13 +265,13 @@ class FakeVolunteerRepository extends VolunteerRepository {
   ];
 
   @override
-  Future<VolOpportunity> opportunity(int id) async =>
+  Future<VolOpportunity> opportunity(String id) async =>
       opportunities_[id] ?? (throw const VolunteerNotFound());
 
   @override
   Future<List<VolSignup>> signUp(
-    int opportunityId,
-    List<int> shiftIds, {
+    String opportunityId,
+    List<String> shiftIds, {
     bool needsTransport = false,
   }) async {
     final o = await opportunity(opportunityId);
@@ -285,8 +285,8 @@ class FakeVolunteerRepository extends VolunteerRepository {
         : SignupStatus.confirmed;
     return [
       for (final id in shiftIds)
-        signups[_next] = VolSignup(
-          id: _next++,
+        signups['$_next'] = VolSignup(
+          id: '${_next++}',
           status: status,
           shift: o.shifts.firstWhere((s) => s.id == id),
           opportunity: o,
@@ -307,11 +307,11 @@ class FakeVolunteerRepository extends VolunteerRepository {
   ];
 
   @override
-  Future<VolSignup> shift(int id) async =>
+  Future<VolSignup> shift(String id) async =>
       signups[id] ?? (throw const VolunteerNotFound());
 
   @override
-  Future<VolSignup> cancel(int id) async {
+  Future<VolSignup> cancel(String id) async {
     cancelled.add(id);
     return signups[id] = (await shift(
       id,
@@ -329,7 +329,7 @@ class FakeVolunteerRepository extends VolunteerRepository {
     String note = '',
   }) async {
     logged.add((title, date, hours, note));
-    return HoursEntry(id: 900, title: title, date: date, hours: hours);
+    return HoursEntry(id: '900', title: title, date: date, hours: hours);
   }
 }
 
@@ -353,7 +353,7 @@ Testimony testimony({
   String declineReason = '',
   bool website = false,
 }) => Testimony(
-  id: id,
+  id: '$id',
   title: title,
   body: body,
   theme: theme,
@@ -375,12 +375,12 @@ Testimony testimony({
 class FakeTestimoniesRepository extends TestimoniesRepository {
   FakeTestimoniesRepository() : super(Dio());
 
-  final published = <int, Testimony>{};
-  final mineById = <int, Testimony>{};
+  final published = <String, Testimony>{};
+  final mineById = <String, Testimony>{};
   final submitted = <TestimonyDraft>[];
-  final approved = <int>[];
-  final kept = <int>[];
-  final withdrawn = <int>[];
+  final approved = <String>[];
+  final kept = <String>[];
+  final withdrawn = <String>[];
 
   @override
   Future<List<Testimony>> feed({TestimonyTheme? theme}) async => [
@@ -389,7 +389,7 @@ class FakeTestimoniesRepository extends TestimoniesRepository {
   ];
 
   @override
-  Future<Testimony> detail(int id) async =>
+  Future<Testimony> detail(String id) async =>
       published[id] ?? (throw const TestimonyNotFound());
 
   @override
@@ -402,22 +402,22 @@ class FakeTestimoniesRepository extends TestimoniesRepository {
       status: TestimonyStatus.submitted,
       nameDisplay: draft.nameDisplay,
     );
-    return mineById[77] = x;
+    return mineById['77'] = x;
   }
 
   @override
   Future<List<Testimony>> mine() async => mineById.values.toList();
 
   @override
-  Future<Testimony> myOne(int id) async =>
+  Future<Testimony> myOne(String id) async =>
       mineById[id] ?? (throw const TestimonyNotFound());
 
   @override
-  Future<Testimony> approveEdit(int id) async {
+  Future<Testimony> approveEdit(String id) async {
     approved.add(id);
     final x = await myOne(id);
     return mineById[id] = testimony(
-      id: id,
+      id: int.parse(id),
       title: x.title,
       body: x.suggestedBody,
       status: TestimonyStatus.published,
@@ -425,11 +425,11 @@ class FakeTestimoniesRepository extends TestimoniesRepository {
   }
 
   @override
-  Future<Testimony> keepOriginal(int id) async {
+  Future<Testimony> keepOriginal(String id) async {
     kept.add(id);
     final x = await myOne(id);
     return mineById[id] = testimony(
-      id: id,
+      id: int.parse(id),
       title: x.title,
       body: x.body,
       status: TestimonyStatus.inReview,
@@ -437,11 +437,11 @@ class FakeTestimoniesRepository extends TestimoniesRepository {
   }
 
   @override
-  Future<Testimony> withdraw(int id) async {
+  Future<Testimony> withdraw(String id) async {
     withdrawn.add(id);
     final x = await myOne(id);
     return mineById[id] = testimony(
-      id: id,
+      id: int.parse(id),
       title: x.title,
       body: x.body,
       status: TestimonyStatus.withdrawn,

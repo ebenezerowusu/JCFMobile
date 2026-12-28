@@ -6,9 +6,9 @@ import 'groups_screens.dart';
 
 /// Groups (design 15). Fixed paths before `/groups/:id`.
 String? _badId(GoRouterState state) =>
-    int.tryParse(state.pathParameters['id'] ?? '') == null ? '/groups' : null;
+    (state.pathParameters['id'] ?? '').isEmpty ? '/groups' : null;
 
-int _id(GoRouterState state) => int.parse(state.pathParameters['id']!);
+String _id(GoRouterState state) => state.pathParameters['id']!;
 
 final groupRoutes = <RouteBase>[
   GoRoute(path: '/groups', builder: (_, _) => const GroupsDirectoryScreen()),

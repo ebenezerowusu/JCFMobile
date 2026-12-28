@@ -4,9 +4,9 @@ import 'testimony_screens.dart';
 
 /// Testimonies (design 17). Fixed paths before `/testimonies/:id`.
 String? _badId(GoRouterState state, String fallback) =>
-    int.tryParse(state.pathParameters['id'] ?? '') == null ? fallback : null;
+    (state.pathParameters['id'] ?? '').isEmpty ? fallback : null;
 
-int _id(GoRouterState state) => int.parse(state.pathParameters['id']!);
+String _id(GoRouterState state) => state.pathParameters['id']!;
 
 final testimonyRoutes = <RouteBase>[
   GoRoute(path: '/testimonies', builder: (_, _) => const TestimoniesScreen()),

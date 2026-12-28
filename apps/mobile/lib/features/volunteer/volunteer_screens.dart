@@ -336,7 +336,7 @@ class _VolOpportunitiesScreenState
 class VolOpportunityScreen extends ConsumerWidget {
   const VolOpportunityScreen({super.key, required this.opportunityId});
 
-  final int opportunityId;
+  final String opportunityId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -516,14 +516,14 @@ String _initials(String name) {
 class VolSignUpScreen extends ConsumerStatefulWidget {
   const VolSignUpScreen({super.key, required this.opportunityId});
 
-  final int opportunityId;
+  final String opportunityId;
 
   @override
   ConsumerState<VolSignUpScreen> createState() => _VolSignUpScreenState();
 }
 
 class _VolSignUpScreenState extends ConsumerState<VolSignUpScreen> {
-  final _chosen = <int>{};
+  final _chosen = <String>{};
   bool _transport = false;
   bool _sending = false;
 

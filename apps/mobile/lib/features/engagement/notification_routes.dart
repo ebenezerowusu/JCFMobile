@@ -87,6 +87,14 @@ int? _id(Object? value) {
   return id != null && id > 0 ? id : null;
 }
 
+final _uuid = RegExp(
+  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+
+/// A JIVA id (a UUID) or, from the old API, a positive number.
+String? _key(Object? value) =>
+    _id(value)?.toString() ?? _match(value, _uuid, max: 36);
+
 String? _match(Object? value, RegExp pattern, {int max = 120}) =>
     value is String && value.length <= max && pattern.hasMatch(value)
     ? value
@@ -105,6 +113,11 @@ String? routeForNotificationData(Map<String, dynamic>? data) {
   String? withJivaId(String key, String Function(String) build) {
     final id = data[key];
     return isJivaId(id) ? build(id as String) : null;
+  }
+
+  String? withKey(String key, String Function(String) build) {
+    final id = _key(data[key]);
+    return id == null ? null : build(id);
   }
 
   switch (type) {
@@ -132,17 +145,17 @@ String? routeForNotificationData(Map<String, dynamic>? data) {
     case 'consultation':
       return withId('id', (id) => '/consultations/$id');
     case 'guidance':
-      return withId('id', (id) => '/guidance/$id');
+      return withKey('id', (id) => '/guidance/$id');
     case 'session_question':
       return withId('id', (id) => '/sessions/questions/$id');
     case 'group':
-      return withId('group_id', (id) => '/groups/$id');
+      return withKey('group_id', (id) => '/groups/$id');
     case 'volunteer_shift':
-      return withId('signup_id', (id) => '/volunteer/shifts/$id');
+      return withKey('signup_id', (id) => '/volunteer/shifts/$id');
     case 'volunteer_hours':
       return '/volunteer/hours';
     case 'testimony':
-      return withId('id', (id) => '/testimonies/mine/$id');
+      return withKey('id', (id) => '/testimonies/mine/$id');
     case 'donation_receipt':
       return withId('donation_id', (id) => '/give/mine/gifts/$id/receipt');
     case 'monthly_gift_charged':

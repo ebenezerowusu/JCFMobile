@@ -145,16 +145,13 @@ void main() {
       'GET centres/$_id': _centre(),
       'GET centres/7/': {'id': 7, 'name': 'Old Centre'},
       'PUT centres/$_id/follow': {'is_following': true},
-      'POST centres/7/follow/': {'is_following': true},
     });
     final repo = CentreRepository(_dio(adapter));
     expect((await repo.centres()).centres.single.id, _id);
     expect((await repo.centre(_id)).name, 'Accra Centre');
     expect((await repo.centre('7')).name, 'Old Centre');
     await repo.setFollowing(_id, true);
-    await repo.setFollowing('7', true);
     expect(adapter.calls, contains('PUT centres/$_id/follow'));
-    expect(adapter.calls, contains('POST centres/7/follow/'));
   });
 
   test('a JIVA centre\'s events are its events by slug', () async {

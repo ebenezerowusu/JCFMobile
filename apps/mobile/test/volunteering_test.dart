@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:jcf_mobile/features/events/event_reminders.dart';
+import 'package:jcf_mobile/features/volunteer/volunteer_api.dart';
 import 'package:jcf_mobile/features/volunteer/volunteer_models.dart';
 import 'package:jcf_mobile/features/volunteer/volunteer_reminders.dart';
 
@@ -28,14 +29,14 @@ void main() {
     years: const [2026, 2025],
     entries: [
       HoursEntry(
-        id: 1,
+        id: '1',
         title: 'Sunday welcome team',
         date: DateTime(2026, 11, 29),
         hours: 2.5,
         area: 'Accra Centre',
       ),
       HoursEntry(
-        id: 2,
+        id: '2',
         title: 'Farm day · Aburi',
         date: DateTime(2026, 11, 21),
         hours: 5,
@@ -44,7 +45,7 @@ void main() {
         area: 'Farm · Aburi',
       ),
       HoursEntry(
-        id: 3,
+        id: '3',
         title: 'Farm day · Aburi',
         date: DateTime(2026, 11, 7),
         hours: 5,
@@ -53,7 +54,7 @@ void main() {
         area: 'Farm · Aburi',
       ),
       HoursEntry(
-        id: 4,
+        id: '4',
         title: 'Live stream camera crew',
         date: DateTime(2026, 10, 4),
         hours: 1,
@@ -78,33 +79,39 @@ void main() {
     });
 
     test('parses a sign-up', () {
-      final s = VolSignup.fromJson({
-        'id': 9,
-        'status': 'pending',
+      final s = volSignupFromJiva({
+        'id': '019b-9',
+        'status': 'PENDING',
         'shift': {
-          'id': 1,
+          'id': '019b-s1',
           'starts_at': '2026-12-05T07:00:00Z',
           'ends_at': '2026-12-05T12:00:00Z',
           'places_left': 3,
         },
         'opportunity': {
-          'id': 3,
+          'id': '019b-o3',
           'title': 'Farm',
+          'category': 'FARM',
           'bring': ['Hat', ''],
         },
         'can_cancel': true,
         'hours': '5.0',
       });
       expect(s.status, SignupStatus.pending);
+      expect(
+        (s.id, s.shift.id, s.opportunity.id),
+        ('019b-9', '019b-s1', '019b-o3'),
+      );
+      expect(s.opportunity.category, VolCategory.farm);
       expect(s.opportunity.bring, ['Hat']);
       expect(s.hours, 5.0);
       expect(s.shift.placesLeft, 3);
     });
 
     test('reminders: own key range, confirmed and ahead only', () {
-      expect(volunteerReminderKey(5), 'volunteer:5');
+      expect(volunteerReminderKey('5'), 'volunteer:5');
       final s = VolSignup(
-        id: 1,
+        id: '1',
         status: SignupStatus.confirmed,
         shift: shift(id: 1, start: DateTime(2026, 12, 5, 7)),
         opportunity: farm(),
@@ -195,7 +202,7 @@ void main() {
       expect(find.text('Bus leaves East Legon at 6:00 AM'), findsOneWidget);
       await tapIt(tester, 'vol-transport');
       await tapIt(tester, 'vol-signup');
-      expect(volRepo.signUps.single.$2, unorderedEquals([31, 32]));
+      expect(volRepo.signUps.single.$2, unorderedEquals(['31', '32']));
       expect(volRepo.signUps.single.$3, isTrue);
       // 16.5
       expect(find.text('Thank you, Ama'), findsOneWidget);
@@ -271,8 +278,8 @@ void main() {
   });
 
   group('16.6 my activities · 16.7 task detail', () {
-    Future<int> signedUp() async {
-      final s = await volRepo.signUp(3, [31]);
+    Future<String> signedUp() async {
+      final s = await volRepo.signUp('3', ['31']);
       return s.single.id;
     }
 
@@ -406,7 +413,7 @@ void main() {
     testWidgets('shift detail and thank-you fit at 320×568, text ×1.6', (
       tester,
     ) async {
-      final s = await volRepo.signUp(3, [31]);
+      final s = await volRepo.signUp('3', ['31']);
       phoneSize(tester, width: 320, height: 568);
       await tester.pumpWidget(
         communityApp('/volunteer/shifts/${s.single.id}', textScale: 1.6),

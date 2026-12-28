@@ -17,7 +17,7 @@ import 'guidance_screens.dart';
 class GuidanceDetailScreen extends ConsumerStatefulWidget {
   const GuidanceDetailScreen({super.key, required this.requestId});
 
-  final int requestId;
+  final String requestId;
 
   @override
   ConsumerState<GuidanceDetailScreen> createState() =>
@@ -32,7 +32,7 @@ class _GuidanceDetailScreenState extends ConsumerState<GuidanceDetailScreen> {
   bool _markedRead = false;
   GuidanceRequest? _override;
 
-  int get _id => widget.requestId;
+  String get _id => widget.requestId;
 
   @override
   void dispose() {

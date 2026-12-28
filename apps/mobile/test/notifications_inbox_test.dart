@@ -348,6 +348,20 @@ void main() {
       for (final MapEntry(key: data, value: route) in cases.entries) {
         expect(routeForNotificationData(data), route, reason: '$data');
       }
+      // Groups, guidance, volunteering and testimonies are JIVA's: UUIDs.
+      const id = '019b4e2a-6c1d-7a43-9f0e-2d5b8c7a1e31';
+      expect(
+        routeForNotificationData({'type': 'group', 'group_id': id}),
+        '/groups/$id',
+      );
+      expect(
+        routeForNotificationData({'type': 'volunteer_shift', 'signup_id': id}),
+        '/volunteer/shifts/$id',
+      );
+      expect(
+        routeForNotificationData({'type': 'guidance', 'id': '$id/../x'}),
+        isNull,
+      );
     });
 
     test('push payloads carry ids as strings', () {

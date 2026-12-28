@@ -112,7 +112,7 @@ class _VolMyShiftsScreenState extends ConsumerState<VolMyShiftsScreen> {
 class VolShiftScreen extends ConsumerStatefulWidget {
   const VolShiftScreen({super.key, required this.signupId});
 
-  final int signupId;
+  final String signupId;
 
   @override
   ConsumerState<VolShiftScreen> createState() => _VolShiftScreenState();

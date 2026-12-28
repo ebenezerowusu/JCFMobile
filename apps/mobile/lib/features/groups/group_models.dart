@@ -3,8 +3,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jcf_models/jcf_models.dart' show Member;
 
+import '../../core/jiva_errors.dart';
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import 'group_api.dart';
 
 /// Groups (design 15): staff create groups; joining is always a request a
 /// leader approves (D-49, D-50). Signed-in members and students only.
@@ -20,7 +22,7 @@ enum GroupKind {
   other;
 
   static GroupKind parse(Object? raw) => GroupKind.values.firstWhere(
-    (k) => k.name == raw,
+    (k) => raw is String && k.name == raw.toLowerCase(),
     orElse: () => GroupKind.other,
   );
 }
@@ -32,23 +34,14 @@ enum GroupStatus {
   approved,
   declined;
 
-  static GroupStatus parse(Object? raw) => switch (raw) {
-    'pending' => GroupStatus.pending,
-    'approved' => GroupStatus.approved,
-    'declined' => GroupStatus.declined,
-    _ => GroupStatus.none,
-  };
+  static GroupStatus parse(Object? raw) =>
+      switch (raw is String ? raw.toLowerCase() : raw) {
+        'pending' => GroupStatus.pending,
+        'approved' => GroupStatus.approved,
+        'declined' => GroupStatus.declined,
+        _ => GroupStatus.none,
+      };
 }
-
-DateTime? _date(Object? raw) =>
-    DateTime.tryParse(raw as String? ?? '')?.toLocal();
-
-int? _intOrNull(Object? raw) =>
-    raw is int ? raw : (raw is num ? raw.toInt() : null);
-
-int _int(Object? raw) => _intOrNull(raw) ?? 0;
-
-String _str(Object? raw) => raw is String ? raw : '';
 
 @immutable
 class GroupRequest {
@@ -67,17 +60,6 @@ class GroupRequest {
 
   /// The leader's optional message on a declined request (D-51).
   final String decisionNote;
-
-  static GroupRequest? fromJson(Object? json) {
-    if (json is! Map) return null;
-    return GroupRequest(
-      status: GroupStatus.parse(json['status']),
-      message: _str(json['message']),
-      requestedAt: _date(json['requested_at']),
-      decidedAt: _date(json['decided_at']),
-      decisionNote: _str(json['decision_note']),
-    );
-  }
 }
 
 @immutable
@@ -123,12 +105,12 @@ class Group {
     this.similar = const [],
   });
 
-  final int id;
+  final String id;
   final String name;
   final String description;
   final GroupKind kind;
   final String image;
-  final int? centreId;
+  final String? centreId;
   final String centreName;
   final bool isOnline;
 
@@ -206,47 +188,6 @@ class Group {
     latestNote: latestNote,
     similar: similar,
   );
-
-  factory Group.fromJson(Map<String, dynamic> json) {
-    final centre = json['centre'];
-    final note = json['latest_note'];
-    return Group(
-      id: _int(json['id']),
-      name: _str(json['name']),
-      description: _str(json['description']),
-      kind: GroupKind.parse(json['kind']),
-      image: _str(json['image']),
-      centreId: centre is Map ? _intOrNull(centre['id']) : null,
-      centreName: centre is Map ? _str(centre['name']) : '',
-      isOnline: json['is_online'] as bool? ?? false,
-      location: _str(json['location']),
-      weekday: _intOrNull(json['meeting_weekday']),
-      meetingNote: _str(json['meeting_note']),
-      nextMeeting: _date(json['next_meeting']),
-      nextMeetingEnd: _date(json['next_meeting_end']),
-      leaderName: _str(json['leader_name']),
-      capacity: _intOrNull(json['capacity']),
-      memberCount: _int(json['member_count']),
-      placesLeft: _intOrNull(json['places_left']),
-      isFull: json['is_full'] as bool? ?? false,
-      status: GroupStatus.parse(json['my_status']),
-      request: GroupRequest.fromJson(json['my_request']),
-      watching: json['watching'] as bool? ?? false,
-      memberSince: _date(json['member_since']),
-      whatsappLink: _str(json['whatsapp_link']),
-      latestNote: note is Map && _str(note['body']).isNotEmpty
-          ? GroupNote(
-              body: _str(note['body']),
-              authorName: _str(note['author_name']),
-              createdAt: _date(note['created_at']) ?? DateTime.now(),
-            )
-          : null,
-      similar: [
-        for (final row in (json['similar'] as List? ?? const []))
-          if (row is Map<String, dynamic>) Group.fromJson(row),
-      ],
-    );
-  }
 }
 
 @immutable
@@ -367,55 +308,46 @@ class GroupsRepository {
   final Dio _dio;
 
   Future<List<Group>> list() async {
-    final res = await _dio.get<Map<String, dynamic>>('groups/');
-    return [
-      for (final row in (res.data?['results'] as List? ?? const []))
-        Group.fromJson(row as Map<String, dynamic>),
-    ];
+    final res = await _dio.get<List<dynamic>>('groups');
+    return groupsFromJiva(res.data);
   }
 
   Future<MyGroups> mine() async {
-    final res = await _dio.get<Map<String, dynamic>>('groups/mine/');
-    List<Group> rows(String key) => [
-      for (final row in (res.data?[key] as List? ?? const []))
-        Group.fromJson(row as Map<String, dynamic>),
-    ];
-    return MyGroups(groups: rows('results'), requests: rows('requests'));
+    final res = await _dio.get<Map<String, dynamic>>('groups/mine');
+    return MyGroups(
+      groups: groupsFromJiva(res.data?['groups']),
+      requests: groupsFromJiva(res.data?['requests']),
+    );
   }
 
-  Future<Group> detail(int id) =>
-      _call(() => _dio.get<Map<String, dynamic>>('groups/$id/'));
+  Future<Group> detail(String id) =>
+      _call(() => _dio.get<Map<String, dynamic>>('groups/$id'));
 
-  Future<Group> join(int id, {String message = ''}) => _call(
+  Future<Group> join(String id, {String message = ''}) => _call(
     () => _dio.post<Map<String, dynamic>>(
-      'groups/$id/join/',
+      'groups/$id/join',
       data: {'message': message.trim()},
     ),
   );
 
-  Future<Group> withdraw(int id) =>
-      _call(() => _dio.delete<Map<String, dynamic>>('groups/$id/join/'));
+  Future<Group> withdraw(String id) =>
+      _call(() => _dio.delete<Map<String, dynamic>>('groups/$id/join'));
 
-  Future<Group> leave(int id) =>
-      _call(() => _dio.post<Map<String, dynamic>>('groups/$id/leave/'));
+  Future<Group> leave(String id) =>
+      _call(() => _dio.post<Map<String, dynamic>>('groups/$id/leave'));
 
-  Future<Group> watch(int id, {required bool on}) => _call(
+  Future<Group> watch(String id, {required bool on}) => _call(
     () => on
-        ? _dio.post<Map<String, dynamic>>('groups/$id/watch/')
-        : _dio.delete<Map<String, dynamic>>('groups/$id/watch/'),
+        ? _dio.put<Map<String, dynamic>>('groups/$id/watch')
+        : _dio.delete<Map<String, dynamic>>('groups/$id/watch'),
   );
 
-  Future<List<GroupMember>> members(int id) async {
+  Future<List<GroupMember>> members(String id) async {
     try {
-      final res = await _dio.get<Map<String, dynamic>>('groups/$id/members/');
+      final res = await _dio.get<List<dynamic>>('groups/$id/members');
       return [
-        for (final row in (res.data?['results'] as List? ?? const []))
-          if (row is Map)
-            GroupMember(
-              firstName: _str(row['first_name']),
-              centre: _str(row['centre']),
-              isYou: row['is_you'] as bool? ?? false,
-            ),
+        for (final row in (res.data ?? const []))
+          if (row is Map<String, dynamic>) groupMemberFromJiva(row),
       ];
     } on DioException catch (error) {
       if (error.response?.statusCode == 404) throw const GroupNotFound();
@@ -428,16 +360,13 @@ class GroupsRepository {
   ) async {
     try {
       final res = await send();
-      return Group.fromJson(res.data!);
+      return groupFromJiva(res.data!);
     } on DioException catch (error) {
       final code = error.response?.statusCode;
-      final data = error.response?.data;
       if (code == 404) throw const GroupNotFound();
-      if (code != null && code >= 400 && code < 500 && data is Map) {
-        throw GroupRejected(
-          data['code'] as String? ?? 'rejected',
-          data['detail'] as String? ?? '',
-        );
+      if (code != null && code >= 400 && code < 500) {
+        final (reason, message) = jivaRefusal(error.response?.data);
+        throw GroupRejected(reason, message);
       }
       rethrow;
     }
@@ -464,11 +393,11 @@ final myGroupsProvider = FutureProvider.autoDispose<MyGroups>((ref) {
   return ref.watch(groupsRepositoryProvider).mine();
 });
 
-final groupDetailProvider = FutureProvider.autoDispose.family<Group, int>(
+final groupDetailProvider = FutureProvider.autoDispose.family<Group, String>(
   (ref, id) => ref.watch(groupsRepositoryProvider).detail(id),
 );
 
 final groupMembersProvider = FutureProvider.autoDispose
-    .family<List<GroupMember>, int>(
+    .family<List<GroupMember>, String>(
       (ref, id) => ref.watch(groupsRepositoryProvider).members(id),
     );

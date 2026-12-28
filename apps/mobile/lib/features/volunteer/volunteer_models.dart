@@ -2,8 +2,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/jiva_errors.dart';
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import 'volunteer_api.dart';
 
 /// Volunteering (design 16): an opportunity is an ongoing role; signing up
 /// means choosing dated shifts. Signed-in members and students only
@@ -24,7 +26,7 @@ enum VolCategory {
   online;
 
   static VolCategory parse(Object? raw) => VolCategory.values.firstWhere(
-    (c) => c.name == raw,
+    (c) => raw is String && c.name == raw.toLowerCase(),
     orElse: () => VolCategory.centre,
   );
 }
@@ -36,27 +38,13 @@ enum SignupStatus {
   cancelled;
 
   static SignupStatus parse(Object? raw) => SignupStatus.values.firstWhere(
-    (s) => s.name == raw,
+    (s) => raw is String && s.name == raw.toLowerCase(),
     orElse: () => SignupStatus.pending,
   );
 
   /// Holds a place on the shift.
   bool get active => this == pending || this == confirmed;
 }
-
-DateTime? _date(Object? raw) =>
-    DateTime.tryParse(raw as String? ?? '')?.toLocal();
-
-int? _intOrNull(Object? raw) =>
-    raw is int ? raw : (raw is num ? raw.toInt() : null);
-
-int _int(Object? raw) => _intOrNull(raw) ?? 0;
-
-String _str(Object? raw) => raw is String ? raw : '';
-
-double _num(Object? raw) => raw is num
-    ? raw.toDouble()
-    : (raw is String ? double.tryParse(raw) ?? 0 : 0);
 
 @immutable
 class VolShift {
@@ -74,7 +62,7 @@ class VolShift {
     this.myStatus,
   });
 
-  final int id;
+  final String id;
   final DateTime startsAt;
   final DateTime endsAt;
   final int? capacity;
@@ -87,27 +75,10 @@ class VolShift {
 
   /// e.g. "Bus leaves East Legon at 6:00 AM"; transport is offered when set.
   final String transportNote;
-  final int? mySignupId;
+  final String? mySignupId;
   final SignupStatus? myStatus;
 
   bool get mine => myStatus?.active ?? false;
-
-  factory VolShift.fromJson(Map<String, dynamic> json) {
-    final mine = json['my_signup'];
-    return VolShift(
-      id: _int(json['id']),
-      startsAt: _date(json['starts_at']) ?? DateTime.now(),
-      endsAt: _date(json['ends_at']) ?? DateTime.now(),
-      capacity: _intOrNull(json['capacity']),
-      placesLeft: _intOrNull(json['places_left']),
-      isFull: json['is_full'] as bool? ?? false,
-      note: _str(json['note']),
-      meetingPoint: _str(json['meeting_point']),
-      transportNote: _str(json['transport_note']),
-      mySignupId: mine is Map ? _intOrNull(mine['id']) : null,
-      myStatus: mine is Map ? SignupStatus.parse(mine['status']) : null,
-    );
-  }
 }
 
 @immutable
@@ -134,7 +105,7 @@ class VolOpportunity {
     this.shifts = const [],
   });
 
-  final int id;
+  final String id;
   final String title;
   final String description;
   final VolCategory category;
@@ -163,37 +134,6 @@ class VolOpportunity {
 
   /// Detail only: upcoming shifts.
   final List<VolShift> shifts;
-
-  factory VolOpportunity.fromJson(Map<String, dynamic> json) {
-    final centre = json['centre'];
-    return VolOpportunity(
-      id: _int(json['id']),
-      title: _str(json['title']),
-      description: _str(json['description']),
-      category: VolCategory.parse(json['category']),
-      location: _str(json['location']),
-      commitment: _str(json['commitment']),
-      image: _str(json['image']),
-      centreName: centre is Map ? _str(centre['name']) : '',
-      needsApproval: json['needs_approval'] as bool? ?? false,
-      minAge: _intOrNull(json['min_age']),
-      bring: [
-        for (final item in (json['bring'] as List? ?? const []))
-          if (item is String && item.isNotEmpty) item,
-      ],
-      coordinatorName: _str(json['coordinator_name']),
-      coordinatorRole: _str(json['coordinator_role']),
-      coordinatorPhone: _str(json['coordinator_phone']),
-      openShifts: _int(json['open_shifts']),
-      placesNeeded: _int(json['places_needed']),
-      nextShiftAt: _date(json['next_shift_at']),
-      offersTransport: json['offers_transport'] as bool? ?? false,
-      shifts: [
-        for (final row in (json['shifts'] as List? ?? const []))
-          if (row is Map<String, dynamic>) VolShift.fromJson(row),
-      ],
-    );
-  }
 }
 
 @immutable
@@ -209,7 +149,7 @@ class VolSignup {
     this.hours,
   });
 
-  final int id;
+  final String id;
   final SignupStatus status;
   final VolShift shift;
   final VolOpportunity opportunity;
@@ -229,19 +169,6 @@ class VolSignup {
     upcoming: upcoming,
     canCancel: canCancel ?? this.canCancel,
     hours: hours,
-  );
-
-  factory VolSignup.fromJson(Map<String, dynamic> json) => VolSignup(
-    id: _int(json['id']),
-    status: SignupStatus.parse(json['status']),
-    shift: VolShift.fromJson(json['shift'] as Map<String, dynamic>? ?? {}),
-    opportunity: VolOpportunity.fromJson(
-      json['opportunity'] as Map<String, dynamic>? ?? {},
-    ),
-    needsTransport: json['needs_transport'] as bool? ?? false,
-    upcoming: json['upcoming'] as bool? ?? true,
-    canCancel: json['can_cancel'] as bool? ?? false,
-    hours: json['hours'] == null ? null : _num(json['hours']),
   );
 }
 
@@ -277,7 +204,7 @@ class HoursEntry {
     this.area = '',
   });
 
-  final int id;
+  final String id;
   final String title;
   final DateTime date;
   final double hours;
@@ -289,21 +216,6 @@ class HoursEntry {
   final String area;
 
   bool get confirmed => status == HoursStatus.confirmed;
-
-  factory HoursEntry.fromJson(Map<String, dynamic> json) => HoursEntry(
-    id: _int(json['id']),
-    title: _str(json['title']),
-    date: DateTime.tryParse(_str(json['date'])) ?? DateTime.now(),
-    hours: _num(json['hours']),
-    source: json['source'] == 'shift' ? HoursSource.shift : HoursSource.self,
-    status: switch (json['status']) {
-      'confirmed' => HoursStatus.confirmed,
-      'declined' => HoursStatus.declined,
-      _ => HoursStatus.pending,
-    },
-    note: _str(json['note']),
-    area: _str(json['area']),
-  );
 }
 
 /// One month of confirmed hours (16.9).
@@ -380,18 +292,6 @@ class HoursYear {
     return byArea.entries.map((e) => (e.key, e.value)).toList()
       ..sort((a, b) => b.$2.compareTo(a.$2));
   }
-
-  factory HoursYear.fromJson(Map<String, dynamic> json) => HoursYear(
-    year: _int(json['year']),
-    years: [
-      for (final y in (json['years'] as List? ?? const []))
-        if (y is int) y,
-    ],
-    entries: [
-      for (final row in (json['results'] as List? ?? const []))
-        if (row is Map<String, dynamic>) HoursEntry.fromJson(row),
-    ],
-  );
 }
 
 class VolunteerRejected implements Exception {
@@ -417,78 +317,62 @@ class VolunteerRepository {
   final Dio _dio;
 
   Future<VolHome> home() async {
-    final res = await _dio.get<Map<String, dynamic>>('volunteer/');
-    final data = res.data ?? const {};
-    final next = data['next_shift'];
-    return VolHome(
-      year: _int(data['year']),
-      yearHours: _num(data['year_hours']),
-      nextShift: next is Map<String, dynamic> ? VolSignup.fromJson(next) : null,
-      soon: [
-        for (final row in (data['soon'] as List? ?? const []))
-          if (row is Map<String, dynamic>) VolOpportunity.fromJson(row),
-      ],
-    );
+    final res = await _dio.get<Map<String, dynamic>>('volunteer');
+    return volHomeFromJiva(res.data ?? const {});
   }
 
   Future<List<VolOpportunity>> opportunities({VolCategory? category}) async {
-    final res = await _dio.get<Map<String, dynamic>>(
-      'volunteer/opportunities/',
-      queryParameters: {'category': ?category?.name},
+    final res = await _dio.get<List<dynamic>>(
+      'volunteer/opportunities',
+      queryParameters: {'category': ?category?.name.toUpperCase()},
     );
     return [
-      for (final row in (res.data?['results'] as List? ?? const []))
-        VolOpportunity.fromJson(row as Map<String, dynamic>),
+      for (final row in (res.data ?? const []))
+        if (row is Map<String, dynamic>) volOpportunityFromJiva(row),
     ];
   }
 
-  Future<VolOpportunity> opportunity(int id) => _call(
-    () => _dio.get<Map<String, dynamic>>('volunteer/opportunities/$id/'),
-    VolOpportunity.fromJson,
+  Future<VolOpportunity> opportunity(String id) => _call(
+    () => _dio.get<Map<String, dynamic>>('volunteer/opportunities/$id'),
+    volOpportunityFromJiva,
   );
 
   Future<List<VolSignup>> signUp(
-    int opportunityId,
-    List<int> shiftIds, {
+    String opportunityId,
+    List<String> shiftIds, {
     bool needsTransport = false,
   }) => _call(
-    () => _dio.post<Map<String, dynamic>>(
-      'volunteer/opportunities/$opportunityId/signup/',
+    () => _dio.post<List<dynamic>>(
+      'volunteer/opportunities/$opportunityId/signup',
       data: {'shift_ids': shiftIds, 'needs_transport': needsTransport},
     ),
-    (json) => [
-      for (final row in (json['results'] as List? ?? const []))
-        VolSignup.fromJson(row as Map<String, dynamic>),
-    ],
+    volSignupsFromJiva,
   );
 
   Future<List<VolSignup>> shifts({ShiftsWhen? when}) async {
-    final res = await _dio.get<Map<String, dynamic>>(
-      'volunteer/shifts/',
+    final res = await _dio.get<List<dynamic>>(
+      'volunteer/shifts',
       queryParameters: {'when': ?when?.name},
     );
-    return [
-      for (final row in (res.data?['results'] as List? ?? const []))
-        VolSignup.fromJson(row as Map<String, dynamic>),
-    ];
+    return volSignupsFromJiva(res.data);
   }
 
-  Future<VolSignup> shift(int id) => _call(
-    () => _dio.get<Map<String, dynamic>>('volunteer/shifts/$id/'),
-    VolSignup.fromJson,
+  Future<VolSignup> shift(String id) => _call(
+    () => _dio.get<Map<String, dynamic>>('volunteer/shifts/$id'),
+    volSignupFromJiva,
   );
 
-  Future<VolSignup> cancel(int id) => _call(
-    () => _dio.post<Map<String, dynamic>>('volunteer/shifts/$id/cancel/'),
-    VolSignup.fromJson,
+  Future<VolSignup> cancel(String id) => _call(
+    () => _dio.post<Map<String, dynamic>>('volunteer/shifts/$id/cancel'),
+    volSignupFromJiva,
   );
 
   Future<HoursYear> hours({int? year}) async {
     final res = await _dio.get<Map<String, dynamic>>(
-      'volunteer/hours/',
+      'volunteer/hours',
       queryParameters: {'year': ?year},
     );
-    return HoursYear.fromJson(res.data ?? const {});
+    return hoursYearFromJiva(res.data ?? const {});
   }
 
   Future<HoursEntry> logHours({
@@ -498,7 +382,7 @@ class VolunteerRepository {
     String note = '',
   }) => _call(
     () => _dio.post<Map<String, dynamic>>(
-      'volunteer/hours/',
+      'volunteer/hours',
       data: {
         'title': title.trim(),
         'date':
@@ -509,25 +393,22 @@ class VolunteerRepository {
         'note': note.trim(),
       },
     ),
-    HoursEntry.fromJson,
+    hoursEntryFromJiva,
   );
 
-  Future<T> _call<T>(
-    Future<Response<Map<String, dynamic>>> Function() send,
-    T Function(Map<String, dynamic>) parse,
+  Future<T> _call<T, R>(
+    Future<Response<R>> Function() send,
+    T Function(R) parse,
   ) async {
     try {
       final res = await send();
-      return parse(res.data!);
+      return parse(res.data as R);
     } on DioException catch (error) {
       final code = error.response?.statusCode;
-      final data = error.response?.data;
       if (code == 404) throw const VolunteerNotFound();
-      if (code != null && code >= 400 && code < 500 && data is Map) {
-        throw VolunteerRejected(
-          data['code'] as String? ?? 'rejected',
-          data['detail'] as String? ?? '',
-        );
+      if (code != null && code >= 400 && code < 500) {
+        final (reason, message) = jivaRefusal(error.response?.data);
+        throw VolunteerRejected(reason, message);
       }
       rethrow;
     }
@@ -552,7 +433,7 @@ final volOpportunitiesProvider = FutureProvider.autoDispose
     });
 
 final volOpportunityProvider = FutureProvider.autoDispose
-    .family<VolOpportunity, int>(
+    .family<VolOpportunity, String>(
       (ref, id) => ref.watch(volunteerRepositoryProvider).opportunity(id),
     );
 
@@ -562,7 +443,7 @@ final volShiftsProvider = FutureProvider.autoDispose
       return ref.watch(volunteerRepositoryProvider).shifts(when: when);
     });
 
-final volShiftProvider = FutureProvider.autoDispose.family<VolSignup, int>(
+final volShiftProvider = FutureProvider.autoDispose.family<VolSignup, String>(
   (ref, id) => ref.watch(volunteerRepositoryProvider).shift(id),
 );
 

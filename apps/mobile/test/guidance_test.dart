@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:jcf_mobile/features/guidance/guidance_api.dart';
 import 'package:jcf_mobile/features/guidance/guidance_models.dart';
 
 import 'support/consult_fakes.dart';
@@ -84,24 +85,24 @@ void main() {
 
   group('models', () {
     test('parses a thread with a reply and a suggested teaching', () {
-      final r = GuidanceRequest.fromJson({
-        'id': 1,
+      final r = guidanceRequestFromJiva({
+        'id': '019b-1',
         'reference': 'G-2026-0001',
-        'kind': 'prayer',
+        'kind': 'PRAYER',
         'title': 'T',
-        'status': 'with_master',
+        'status': 'WITH_MASTER',
         'created_at': '2026-12-03T21:40:00Z',
         'unread_replies': 1,
         'messages': [
           {
-            'id': 1,
-            'author': 'member',
+            'id': '019b-m1',
+            'author': 'MEMBER',
             'body': 'Dear Master',
             'created_at': '2026-12-03T21:40:00Z',
           },
           {
-            'id': 2,
-            'author': 'master',
+            'id': '019b-m2',
+            'author': 'MASTER',
             'body': 'Return.',
             'created_at': '2026-12-14T08:00:00Z',
             'read': false,
@@ -113,10 +114,10 @@ void main() {
           },
         ],
         'follow_up_of': {
-          'id': 7,
+          'id': '019b-7',
           'reference': 'G-2026-0007',
           'title': 'Old',
-          'status': 'closed',
+          'status': 'CLOSED',
         },
       });
       expect(r.kind, GuidanceKind.prayer);
@@ -124,6 +125,7 @@ void main() {
       expect(r.letter!.body, 'Dear Master');
       expect(r.replies.single.teaching!.durationMinutes, 12);
       expect(r.followUpOf!.status, GuidanceStatus.closed);
+      expect(r.followUpOf!.id, '019b-7');
       expect(r.asRead().replies.single.read, isTrue);
     });
 
@@ -131,13 +133,17 @@ void main() {
       final repository = GuidanceRepository(
         answering(404, {'detail': 'Not found.'}),
       );
-      expect(() => repository.detail(900), throwsA(isA<GuidanceNotFound>()));
-      expect(() => repository.markRead(900), throwsA(isA<DioException>()));
+      expect(() => repository.detail('900'), throwsA(isA<GuidanceNotFound>()));
+      expect(() => repository.markRead('900'), throwsA(isA<DioException>()));
     });
 
     test('a refusal carries the server’s code', () async {
       final repository = GuidanceRepository(
-        answering(429, {'code': 'too_many', 'detail': 'Wait'}),
+        answering(422, {
+          'detail': [
+            {'field': null, 'message': 'Wait', 'code': 'too_many'},
+          ],
+        }),
       );
       expect(
         () => repository.send(const GuidanceDraft(title: 'T', body: 'B')),
@@ -150,13 +156,22 @@ void main() {
     test('drafts round-trip', () {
       const d = GuidanceDraft(
         kind: GuidanceKind.prayer,
-        categoryId: 2,
+        categoryId: '019b-c2',
         title: 'T',
         body: 'B',
       );
       final back = GuidanceDraft.fromJson(d.toJson())!;
       expect(back.kind, GuidanceKind.prayer);
-      expect(back.categoryId, 2);
+      expect(back.categoryId, '019b-c2');
+      // A draft saved by the old API's build kept a numeric id: dropped.
+      final old = GuidanceDraft.fromJson({
+        'kind': 'prayer',
+        'category_id': 2,
+        'follow_up_of': 7,
+        'title': 'T',
+        'body': 'B',
+      })!;
+      expect((old.categoryId, old.followUpOf, old.body), (null, null, 'B'));
       expect(back.body, 'B');
     });
   });
@@ -242,7 +257,7 @@ void main() {
       await h.tapKey(tester, 'guide-send');
       final draft = guidance.sent.single;
       expect(draft.kind, GuidanceKind.guidance);
-      expect(draft.categoryId, 2);
+      expect(draft.categoryId, '2');
       expect(draft.body, startsWith('Dear Master'));
       expect(drafts.saved, isNull);
       expect(find.text('Your request is on its way'), findsWidgets);
@@ -253,7 +268,7 @@ void main() {
     testWidgets('a saved draft comes back', (tester) async {
       drafts.saved = const GuidanceDraft(
         kind: GuidanceKind.prayer,
-        categoryId: 3,
+        categoryId: '3',
         title: 'For my mother',
         body: 'Please hold her in prayer.',
       );
@@ -284,13 +299,13 @@ void main() {
       );
       await tester.pump();
       await h.tapKey(tester, 'guide-add-send');
-      expect(guidance.additions.single, (418, 'One more thing.'));
+      expect(guidance.additions.single, ('418', 'One more thing.'));
       expect(find.text('One more thing.'), findsOneWidget);
       await h.tapKey(tester, 'guide-withdraw');
       expect(find.text('Withdraw this request?'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('withdraw-confirm')));
       await tester.pumpAndSettle();
-      expect(guidance.withdrawn, [418]);
+      expect(guidance.withdrawn, ['418']);
       expect(find.text('Withdrawn'), findsOneWidget);
     });
 
@@ -298,7 +313,7 @@ void main() {
       tester,
     ) async {
       await open(tester, '/guidance/371');
-      expect(guidance.reads, [371]);
+      expect(guidance.reads, ['371']);
       expect(
         find.text(
           'The calm you find in the morning is not lost at work; it is only covered.',
@@ -308,9 +323,9 @@ void main() {
       expect(find.text('THE MASTER’S REPLY · DEC 14'), findsOneWidget);
       await h.see(tester, find.text('Three Breaths at Work'));
       await h.tapKey(tester, 'helpful-yes');
-      expect(guidance.helpful.single, (371, true));
+      expect(guidance.helpful.single, ('371', true));
       await h.tapKey(tester, 'guide-close');
-      expect(guidance.closed.single, (371, true));
+      expect(guidance.closed.single, ('371', true));
       expect(find.text('Closed'), findsOneWidget);
       expect(find.textContaining('closed by you'), findsOneWidget);
       await h.see(
@@ -344,7 +359,7 @@ void main() {
       await tester.pump();
       await h.tapKey(tester, 'guide-continue');
       await h.tapKey(tester, 'guide-send');
-      expect(guidance.sent.single.followUpOf, 371);
+      expect(guidance.sent.single.followUpOf, '371');
     });
 
     testWidgets('someone else’s thread is not available', (tester) async {
