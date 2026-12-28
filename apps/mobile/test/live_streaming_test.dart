@@ -322,7 +322,10 @@ void main() {
         },
         'host': {'name': 'Dr. Baffour Jan', 'role': 'Founder'},
         'chat': {'enabled': true, 'muted': true},
-        'giving': {'enabled': true, 'campaign': null},
+        'giving': {
+          'enabled': true,
+          'campaign': {'slug': 'new-temple', 'title': 'The new temple'},
+        },
         'share_url': 'https://www.jancosmicfoundation.org/live/sunday',
         'replay_detail': {
           'url': 'https://files.example.com/r.mp4',
@@ -347,8 +350,10 @@ void main() {
       expect(e.playableUrl, 'https://files.example.com/r.mp4');
       expect(e.replay!.chapters.map((c) => c.title), ['Opening', 'Teaching']);
       expect(e.replay!.progressSeconds, 2230);
-      // Giving during a stream is not on JIVA yet (D-421).
+      // Gifts are not linked to a stream on JIVA yet (D-421): Give opens
+      // the stream's cause.
       expect(e.canGiveHere, isFalse);
+      expect(e.giveCauseSlug, 'new-temple');
     });
 
     test('a JIVA chat message hides its author key on my own', () {

@@ -264,10 +264,11 @@ class _LivePlayerScreenState extends ConsumerState<LivePlayerScreen>
 
   /// Give (9.8): the sheet over the stream, then the shared checkout
   /// above it; the stream keeps playing. Without giving data from the
-  /// server, the causes list.
+  /// server, the stream's cause page, else the causes list.
   Future<void> _give(LiveEventDetail event) async {
     if (!event.canGiveHere) {
-      context.push('/give');
+      final slug = event.giveCauseSlug;
+      context.push(slug.isEmpty ? '/give' : '/give/causes/$slug');
       return;
     }
     final gift = await LiveGiveSheet.show(context, event);

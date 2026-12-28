@@ -215,6 +215,7 @@ class LiveEventDetail {
     this.cancellationNote = '',
     this.joinedCount = 0,
     this.giving,
+    this.giveCauseSlug = '',
     this.questionsEnabled = false,
     this.questionsOpen = false,
   });
@@ -254,6 +255,10 @@ class LiveEventDetail {
   /// Null when the server sends none (older servers): Give opens the
   /// causes list instead of the give sheet.
   final LiveGiving? giving;
+
+  /// The cause the stream supports (its campaign's slug), or '' for none.
+  /// Until gifts can be linked to a stream (D-421), Give opens this cause.
+  final String giveCauseSlug;
 
   /// Giving during the stream is open (design 9.8).
   bool get canGiveHere => giving?.enabled ?? false;

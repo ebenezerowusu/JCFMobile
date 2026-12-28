@@ -159,9 +159,13 @@ LiveEventDetail liveDetailFromJiva(Map<String, dynamic> json) {
           ),
     cancellationNote: _s(json['rescheduled_note']),
     joinedCount: _intOrNull(json['joined_count']) ?? 0,
-    // Giving during a stream is not on JIVA yet (D-421): without giving
-    // data the player's Give opens the causes list.
+    // Gifts cannot be linked to a stream on JIVA yet (D-421): without
+    // giving data the player's Give opens the stream's cause, if it has
+    // one and giving is on, else the causes list.
     giving: null,
+    giveCauseSlug: _map(json['giving'])['enabled'] == true
+        ? _s(_map(_map(json['giving'])['campaign'])['slug'])
+        : '',
     questionsEnabled: questions['enabled'] as bool? ?? false,
     questionsOpen: questions['open'] as bool? ?? false,
   );
