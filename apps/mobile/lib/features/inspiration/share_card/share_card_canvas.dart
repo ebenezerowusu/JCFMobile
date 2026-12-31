@@ -33,7 +33,7 @@ class ShareCardCanvas extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = config.format.exportSize;
     final template = data.templateById(config.templateId);
-    final asset = template.assetFor(config.format);
+    final background = template.backgroundFor(config.format);
     final light = config.textColor == ShareCardTextColorMode.light;
     final textColor = light ? _lightText : _darkText;
 
@@ -55,9 +55,9 @@ class ShareCardCanvas extends StatelessWidget {
               : Stack(
                   fit: StackFit.expand,
                   children: [
-                    if (asset != null)
-                      Image.asset(
-                        asset,
+                    if (background != null)
+                      Image(
+                        image: background,
                         fit: BoxFit.cover,
                         excludeFromSemantics: true,
                         // A missing background must not block export.

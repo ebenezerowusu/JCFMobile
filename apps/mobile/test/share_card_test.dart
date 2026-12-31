@@ -40,28 +40,26 @@ const _light = ShareCardTemplate(
 ShareCardData data({
   String? author = 'Dr. Baffour Jan',
   String? source = 'Awareness',
-  String excerpt =
-      'Freedom begins when awareness becomes your way of living.',
+  String excerpt = 'Freedom begins when awareness becomes your way of living.',
   bool sharingAllowed = true,
   String website = 'www.jancosmicfoundation.org',
   List<ShareCardTemplate> templates = const [_cosmic, _dawn, _light],
   String? photoUrl,
   String defaultTemplateId = 'cosmic',
-}) =>
-    ShareCardData(
-      inspirationId: 'insp-1',
-      slug: 'freedom-begins-with-awareness',
-      shareExcerpt: excerpt,
-      canonicalUrl:
-          'https://www.jancosmicfoundation.org/inspirations/freedom-begins-with-awareness',
-      sharingAllowed: sharingAllowed,
-      defaultTemplateId: defaultTemplateId,
-      templates: templates,
-      websiteLabel: website,
-      author: author,
-      source: source,
-      photoUrl: photoUrl,
-    );
+}) => ShareCardData(
+  inspirationId: 'insp-1',
+  slug: 'freedom-begins-with-awareness',
+  shareExcerpt: excerpt,
+  canonicalUrl:
+      'https://www.jancosmicfoundation.org/inspirations/freedom-begins-with-awareness',
+  sharingAllowed: sharingAllowed,
+  defaultTemplateId: defaultTemplateId,
+  templates: templates,
+  websiteLabel: website,
+  author: author,
+  source: source,
+  photoUrl: photoUrl,
+);
 
 const _photo = ShareCardTemplate(
   id: photoTemplateId,
@@ -116,8 +114,9 @@ Widget harness(
       builder: (context, child) => Directionality(
         textDirection: direction,
         child: MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
       ),
@@ -133,13 +132,138 @@ Widget harness(
 }
 
 void main() {
+  group('uploaded artwork', () {
+    ShareCardData fromServer(List<Map<String, dynamic>> templates) =>
+        ShareCardData.fromJson({
+          'id': 'insp-1',
+          'slug': 'who-am-i',
+          'share_excerpt': 'Be here.',
+          'default_template_id': 'cosmic',
+          'templates': templates,
+        });
+
+    test('a design staff added is offered in the formats it has art for', () {
+      final d = fromServer([
+        {
+          'id': 'harmattan',
+          'name': 'Harmattan',
+          'recommended_text_color': 'dark',
+          'formats': ['square', 'story'],
+          'square_image_url': 'https://media.example.org/h-square.jpg',
+          'story_image_url': null,
+        },
+        {
+          'id': 'no-art',
+          'name': 'No art',
+          'formats': ['square'],
+        },
+      ]);
+      expect(d.templates.map((t) => t.id), ['harmattan']);
+      final harmattan = d.templates.single;
+      expect(harmattan.formats, [ShareCardFormat.square]);
+      expect(harmattan.isBuiltIn, isFalse);
+      final bg = harmattan.backgroundFor(ShareCardFormat.square);
+      expect(bg, isA<NetworkImage>());
+      expect(
+        (bg! as NetworkImage).url,
+        'https://media.example.org/h-square.jpg',
+      );
+      expect(harmattan.backgroundFor(ShareCardFormat.story), isNull);
+    });
+
+    test('uploaded art replaces a built-in design\'s own, per format', () {
+      final cosmic = fromServer([
+        {
+          'id': 'cosmic',
+          'name': 'Cosmic',
+          'formats': ['square', 'story'],
+          'square_image_url': 'https://media.example.org/c.jpg',
+        },
+      ]).templates.single;
+      expect(cosmic.backgroundFor(ShareCardFormat.square), isA<NetworkImage>());
+      expect(cosmic.backgroundFor(ShareCardFormat.story), isA<AssetImage>());
+      // A story for a square-only built-in comes only from an upload.
+      final dawn = fromServer([
+        {
+          'id': 'dawn',
+          'name': 'Dawn',
+          'formats': ['square', 'story'],
+          'story_image_url': 'https://media.example.org/d-story.jpg',
+        },
+      ]).templates.single;
+      expect(dawn.formats, [ShareCardFormat.square, ShareCardFormat.story]);
+      expect(dawn.backgroundFor(ShareCardFormat.story), isA<NetworkImage>());
+      expect(dawn.backgroundFor(ShareCardFormat.square), isA<AssetImage>());
+    });
+
+    testWidgets('the composer names a staff design as staff named it', (
+      tester,
+    ) async {
+      usePhone(tester);
+      const harmattan = ShareCardTemplate(
+        id: 'harmattan',
+        name: 'Harmattan',
+        recommendedTextColor: ShareCardTextColorMode.dark,
+        formats: [ShareCardFormat.square],
+        enabled: true,
+        uploaded: {ShareCardFormat.square: 'https://media.example.org/h.jpg'},
+      );
+      await tester.pumpWidget(
+        harness(data(templates: const [_cosmic, harmattan])),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Harmattan'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('template-harmattan')));
+      await tester.pumpAndSettle();
+      final canvasImage = find.descendant(
+        of: find.byType(ShareCardCanvas),
+        matching: find.byWidgetPredicate(
+          (w) => w is Image && w.image is NetworkImage,
+        ),
+      );
+      expect(canvasImage, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('more than five styles scroll instead of squeezing', (
+      tester,
+    ) async {
+      usePhone(tester);
+      final extra = [
+        for (final id in ['a', 'b', 'c', 'd'])
+          ShareCardTemplate(
+            id: 'extra-$id',
+            name: 'Extra $id',
+            recommendedTextColor: ShareCardTextColorMode.light,
+            formats: const [ShareCardFormat.square],
+            enabled: true,
+            uploaded: const {ShareCardFormat.square: 'https://e.org/x.jpg'},
+          ),
+      ];
+      await tester.pumpWidget(
+        harness(data(templates: [_cosmic, _dawn, ...extra])),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('share-card-styles-scroll')),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('template-extra-a'))).width,
+        76,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('photo design', () {
     Map<String, dynamic> json({String? photo}) => {
       'id': 'insp-1',
       'slug': 'who-am-i',
       'share_excerpt': 'The mind begins the journey by asking, “Who am I?”',
       'author': 'Dr. Baffour Jan',
-      'canonical_url': 'https://www.jancosmicfoundation.org/inspirations/who-am-i',
+      'canonical_url':
+          'https://www.jancosmicfoundation.org/inspirations/who-am-i',
       'website_label': 'jancosmicfoundation.org',
       'sharing_allowed': true,
       'default_template_id': photo == null ? 'cosmic' : 'photo',
@@ -189,36 +313,46 @@ void main() {
     });
 
     for (final format in ShareCardFormat.values) {
-      testWidgets('draws the photo above the words (${format.name})',
-          (tester) async {
+      testWidgets('draws the photo above the words (${format.name})', (
+        tester,
+      ) async {
         usePhone(tester);
         final d = photoData();
-        await tester.pumpWidget(MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: ShareCardCanvas(
-                data: d,
-                config: ShareCardConfiguration.defaults(d)
-                    .copyWith(format: format),
-                scale: 0.3,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: ShareCardCanvas(
+                  data: d,
+                  config: ShareCardConfiguration.defaults(
+                    d,
+                  ).copyWith(format: format),
+                  scale: 0.3,
+                ),
               ),
             ),
           ),
-        ));
+        );
         await tester.pump();
         // No quote marks around the words; the name in capitals below.
         final words = find.text(
-            'Freedom begins when awareness becomes your way of living.');
+          'Freedom begins when awareness becomes your way of living.',
+        );
         expect(words, findsOneWidget);
         expect(find.text('DR. BAFFOUR JAN'), findsOneWidget);
         expect(find.textContaining('— '), findsNothing);
-        expect(find.text('Jan Cosmic Foundation  ·  www.jancosmicfoundation.org'),
-            findsOneWidget);
-        final photo = find.byWidgetPredicate((w) =>
-            w is Image && w.image is NetworkImage);
+        expect(
+          find.text('Jan Cosmic Foundation  ·  www.jancosmicfoundation.org'),
+          findsOneWidget,
+        );
+        final photo = find.byWidgetPredicate(
+          (w) => w is Image && w.image is NetworkImage,
+        );
         expect(photo, findsOneWidget);
-        expect(tester.getRect(photo).bottom,
-            lessThan(tester.getRect(words).top));
+        expect(
+          tester.getRect(photo).bottom,
+          lessThan(tester.getRect(words).top),
+        );
         expect(tester.takeException(), isNull);
       });
     }
@@ -231,22 +365,26 @@ void main() {
         photoUrl: 'https://media.example.org/p.jpg',
         defaultTemplateId: photoTemplateId,
       );
-      await tester.pumpWidget(MaterialApp(
-        home: Center(
-          child: ShareCardCanvas(
-            data: d,
-            config: ShareCardConfiguration.defaults(d)
-                .copyWith(textSize: ShareCardTextSize.large),
-            scale: 0.3,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: ShareCardCanvas(
+              data: d,
+              config: ShareCardConfiguration.defaults(
+                d,
+              ).copyWith(textSize: ShareCardTextSize.large),
+              scale: 0.3,
+            ),
           ),
         ),
-      ));
+      );
       await tester.pump();
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the composer starts on Photo and hides the text colour',
-        (tester) async {
+    testWidgets('the composer starts on Photo and hides the text colour', (
+      tester,
+    ) async {
       usePhone(tester);
       await tester.pumpWidget(harness(photoData()));
       await tester.pumpAndSettle();
@@ -255,9 +393,12 @@ void main() {
         tester.getSemantics(find.byKey(const ValueKey('template-photo'))),
         isSemantics(isSelected: true),
       );
-      await tester.ensureVisible(find.byKey(
+      await tester.ensureVisible(
+        find.byKey(
           const ValueKey('share-card-more-options'),
-          skipOffstage: false));
+          skipOffstage: false,
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('share-card-more-options')));
       await tester.pumpAndSettle();
@@ -273,10 +414,14 @@ void main() {
 
   group('template registry', () {
     test('assets resolve per format and are never stretched', () {
-      expect(_cosmic.assetFor(ShareCardFormat.square),
-          endsWith('daily_inspiration_share_card_cosmic_square.webp'));
-      expect(_cosmic.assetFor(ShareCardFormat.story),
-          endsWith('daily_inspiration_share_card_cosmic_story.webp'));
+      expect(
+        _cosmic.assetFor(ShareCardFormat.square),
+        endsWith('daily_inspiration_share_card_cosmic_square.webp'),
+      );
+      expect(
+        _cosmic.assetFor(ShareCardFormat.story),
+        endsWith('daily_inspiration_share_card_cosmic_story.webp'),
+      );
       // Dawn has no story artwork, so it offers none rather than stretching.
       expect(_dawn.assetFor(ShareCardFormat.story), isNull);
       expect(_dawn.supports(ShareCardFormat.story), isFalse);
@@ -301,17 +446,22 @@ void main() {
     });
 
     test('no source means the source switch starts off', () {
-      final config =
-          ShareCardConfiguration.defaults(data(author: null, source: null));
+      final config = ShareCardConfiguration.defaults(
+        data(author: null, source: null),
+      );
       expect(config.showSource, isFalse);
     });
 
     test('text sizes grow with the format', () {
       for (final format in ShareCardFormat.values) {
-        expect(ShareCardTextSize.small.quoteSize(format),
-            lessThan(ShareCardTextSize.medium.quoteSize(format)));
-        expect(ShareCardTextSize.medium.quoteSize(format),
-            lessThan(ShareCardTextSize.large.quoteSize(format)));
+        expect(
+          ShareCardTextSize.small.quoteSize(format),
+          lessThan(ShareCardTextSize.medium.quoteSize(format)),
+        );
+        expect(
+          ShareCardTextSize.medium.quoteSize(format),
+          lessThan(ShareCardTextSize.large.quoteSize(format)),
+        );
       }
     });
 
@@ -327,51 +477,61 @@ void main() {
   group('canvas', () {
     testWidgets('renders excerpt, source and branding', (tester) async {
       usePhone(tester);
-      await tester.pumpWidget(MaterialApp(
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-        ],
-        home: Scaffold(
-          body: Center(
-            child: ShareCardCanvas(
-              data: data(),
-              config: ShareCardConfiguration.defaults(data()),
-              scale: 0.3,
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: Center(
+              child: ShareCardCanvas(
+                data: data(),
+                config: ShareCardConfiguration.defaults(data()),
+                scale: 0.3,
+              ),
             ),
           ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Freedom begins when awareness'),
-          findsOneWidget);
+      expect(
+        find.textContaining('Freedom begins when awareness'),
+        findsOneWidget,
+      );
       expect(find.text('Jan Cosmic Foundation'), findsOneWidget);
       expect(find.text('— Dr. Baffour Jan'), findsOneWidget);
       expect(find.text('www.jancosmicfoundation.org'), findsOneWidget);
     });
 
-    testWidgets('hidden logo, source and website leave the card clean',
-        (tester) async {
+    testWidgets('hidden logo, source and website leave the card clean', (
+      tester,
+    ) async {
       usePhone(tester);
       final d = data();
-      await tester.pumpWidget(MaterialApp(
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-        ],
-        home: Scaffold(
-          body: Center(
-            child: ShareCardCanvas(
-              data: d,
-              config: ShareCardConfiguration.defaults(d).copyWith(
-                  showLogo: false, showSource: false, showWebsite: false),
-              scale: 0.3,
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: Center(
+              child: ShareCardCanvas(
+                data: d,
+                config: ShareCardConfiguration.defaults(d).copyWith(
+                  showLogo: false,
+                  showSource: false,
+                  showWebsite: false,
+                ),
+                scale: 0.3,
+              ),
             ),
           ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
       expect(find.text('— Dr. Baffour Jan'), findsNothing);
       expect(find.text('www.jancosmicfoundation.org'), findsNothing);
@@ -382,23 +542,26 @@ void main() {
     testWidgets('a long excerpt does not overflow the card', (tester) async {
       usePhone(tester);
       final d = data(excerpt: 'Awareness is the doorway to freedom. ' * 14);
-      await tester.pumpWidget(MaterialApp(
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-        ],
-        home: Scaffold(
-          body: Center(
-            child: ShareCardCanvas(
-              data: d,
-              config: ShareCardConfiguration.defaults(d)
-                  .copyWith(textSize: ShareCardTextSize.large),
-              scale: 0.3,
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: Center(
+              child: ShareCardCanvas(
+                data: d,
+                config: ShareCardConfiguration.defaults(
+                  d,
+                ).copyWith(textSize: ShareCardTextSize.large),
+                scale: 0.3,
+              ),
             ),
           ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
@@ -406,23 +569,26 @@ void main() {
     testWidgets('story format keeps its 9:16 ratio', (tester) async {
       usePhone(tester);
       final d = data();
-      await tester.pumpWidget(MaterialApp(
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-        ],
-        home: Scaffold(
-          body: Center(
-            child: ShareCardCanvas(
-              data: d,
-              config: ShareCardConfiguration.defaults(d)
-                  .copyWith(format: ShareCardFormat.story),
-              scale: 0.2,
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: Center(
+              child: ShareCardCanvas(
+                data: d,
+                config: ShareCardConfiguration.defaults(
+                  d,
+                ).copyWith(format: ShareCardFormat.story),
+                scale: 0.2,
+              ),
             ),
           ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
       final size = tester.getSize(find.byType(ShareCardCanvas));
       expect(size.width / size.height, closeTo(9 / 16, 0.01));
@@ -431,26 +597,29 @@ void main() {
     testWidgets('renders right-to-left without overflow', (tester) async {
       usePhone(tester);
       final d = data();
-      await tester.pumpWidget(MaterialApp(
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-        ],
-        home: Directionality(
-          textDirection: TextDirection.rtl,
-          child: Scaffold(
-            body: Center(
-              child: ShareCardCanvas(
-                data: d,
-                config: ShareCardConfiguration.defaults(d)
-                    .copyWith(alignment: ShareCardTextAlignment.start),
-                scale: 0.3,
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: Center(
+                child: ShareCardCanvas(
+                  data: d,
+                  config: ShareCardConfiguration.defaults(
+                    d,
+                  ).copyWith(alignment: ShareCardTextAlignment.start),
+                  scale: 0.3,
+                ),
               ),
             ),
           ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
@@ -458,20 +627,28 @@ void main() {
 
   group('composer', () {
     Future<void> openMore(WidgetTester tester) async {
-      await tester.ensureVisible(find.byKey(
+      await tester.ensureVisible(
+        find.byKey(
           const ValueKey('share-card-more-options'),
-          skipOffstage: false));
+          skipOffstage: false,
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('share-card-more-options')));
       await tester.pumpAndSettle();
     }
 
     JcfSwitch switchIn(WidgetTester tester, String key) =>
-        tester.widget<JcfSwitch>(find.descendant(
-            of: find.byKey(ValueKey(key)), matching: find.byType(JcfSwitch)));
+        tester.widget<JcfSwitch>(
+          find.descendant(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(JcfSwitch),
+          ),
+        );
 
-    testWidgets('shows the design controls with defaults applied',
-        (tester) async {
+    testWidgets('shows the design controls with defaults applied', (
+      tester,
+    ) async {
       usePhone(tester);
       await tester.pumpWidget(harness(data()));
       await tester.pumpAndSettle();
@@ -489,23 +666,26 @@ void main() {
       expect(find.byType(ShareCardCanvas), findsOneWidget);
     });
 
-    testWidgets('style swatches are equal 54-high tiles with one ring',
-        (tester) async {
+    testWidgets('style swatches are equal 54-high tiles with one ring', (
+      tester,
+    ) async {
       usePhone(tester);
       await tester.pumpWidget(harness(data()));
       await tester.pumpAndSettle();
       final sizes = [
         for (final id in ['cosmic', 'dawn', 'light'])
-          tester.getSize(find.byKey(ValueKey('template-$id')))
+          tester.getSize(find.byKey(ValueKey('template-$id'))),
       ];
       expect(sizes.map((s) => s.width).toSet().length, 1);
       final selected = tester.getSemantics(
-          find.byKey(const ValueKey('template-cosmic')));
+        find.byKey(const ValueKey('template-cosmic')),
+      );
       expect(selected, isSemantics(isSelected: true));
     });
 
-    testWidgets('the extras stay collapsed under More options (D-101)',
-        (tester) async {
+    testWidgets('the extras stay collapsed under More options (D-101)', (
+      tester,
+    ) async {
       usePhone(tester);
       await tester.pumpWidget(harness(data()));
       await tester.pumpAndSettle();
@@ -527,8 +707,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Show logo & website'));
       await tester.pumpAndSettle();
-      final canvas =
-          tester.widget<ShareCardCanvas>(find.byType(ShareCardCanvas));
+      final canvas = tester.widget<ShareCardCanvas>(
+        find.byType(ShareCardCanvas),
+      );
       expect(canvas.config.showLogo, isFalse);
       expect(canvas.config.showWebsite, isFalse);
     });
@@ -538,8 +719,9 @@ void main() {
       await tester.pumpWidget(harness(data()));
       await tester.pumpAndSettle();
 
-      JcfButton reset() => tester
-          .widget<JcfButton>(find.byKey(const ValueKey('share-card-reset')));
+      JcfButton reset() => tester.widget<JcfButton>(
+        find.byKey(const ValueKey('share-card-reset')),
+      );
       expect(reset().onPressed, isNull);
 
       await openMore(tester);
@@ -552,8 +734,9 @@ void main() {
       expect(reset().onPressed, isNull);
     });
 
-    testWidgets('switching to Story drops templates without story artwork',
-        (tester) async {
+    testWidgets('switching to Story drops templates without story artwork', (
+      tester,
+    ) async {
       usePhone(tester);
       await tester.pumpWidget(harness(data()));
       await tester.pumpAndSettle();
@@ -567,8 +750,9 @@ void main() {
       expect(find.byKey(const ValueKey('template-cosmic')), findsOneWidget);
     });
 
-    testWidgets('choosing a template that is story-less falls back on switch',
-        (tester) async {
+    testWidgets('choosing a template that is story-less falls back on switch', (
+      tester,
+    ) async {
       usePhone(tester);
       await tester.pumpWidget(harness(data()));
       await tester.pumpAndSettle();
@@ -578,28 +762,30 @@ void main() {
       await tester.tap(find.text('Story'));
       await tester.pumpAndSettle();
 
-      final canvas =
-          tester.widget<ShareCardCanvas>(find.byType(ShareCardCanvas));
+      final canvas = tester.widget<ShareCardCanvas>(
+        find.byType(ShareCardCanvas),
+      );
       expect(canvas.config.format, ShareCardFormat.story);
       // Never left pointing at artwork that does not exist.
       expect(canvas.config.templateId, 'cosmic');
     });
 
-    testWidgets('the Light template switches the text to dark',
-        (tester) async {
+    testWidgets('the Light template switches the text to dark', (tester) async {
       usePhone(tester);
       await tester.pumpWidget(harness(data()));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('template-light')));
       await tester.pumpAndSettle();
-      final canvas =
-          tester.widget<ShareCardCanvas>(find.byType(ShareCardCanvas));
+      final canvas = tester.widget<ShareCardCanvas>(
+        find.byType(ShareCardCanvas),
+      );
       expect(canvas.config.textColor, ShareCardTextColorMode.dark);
     });
 
-    testWidgets('alignment and size controls update the preview',
-        (tester) async {
+    testWidgets('alignment and size controls update the preview', (
+      tester,
+    ) async {
       usePhone(tester);
       await tester.pumpWidget(harness(data()));
       await tester.pumpAndSettle();
@@ -610,14 +796,16 @@ void main() {
       await tester.tap(find.text('Small'));
       await tester.pumpAndSettle();
 
-      final canvas =
-          tester.widget<ShareCardCanvas>(find.byType(ShareCardCanvas));
+      final canvas = tester.widget<ShareCardCanvas>(
+        find.byType(ShareCardCanvas),
+      );
       expect(canvas.config.alignment, ShareCardTextAlignment.end);
       expect(canvas.config.textSize, ShareCardTextSize.small);
     });
 
-    testWidgets('Show Source is disabled when there is no attribution',
-        (tester) async {
+    testWidgets('Show Source is disabled when there is no attribution', (
+      tester,
+    ) async {
       usePhone(tester);
       await tester.pumpWidget(harness(data(author: null, source: null)));
       await tester.pumpAndSettle();
@@ -649,10 +837,13 @@ void main() {
     testWidgets('a removed inspiration explains itself', (tester) async {
       usePhone(tester);
       await tester.pumpWidget(
-          harness(null, error: const InspirationNotFound()));
+        harness(null, error: const InspirationNotFound()),
+      );
       await tester.pumpAndSettle();
-      expect(find.text('This inspiration is no longer available.'),
-          findsOneWidget);
+      expect(
+        find.text('This inspiration is no longer available.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a network error offers retry', (tester) async {
@@ -670,8 +861,7 @@ void main() {
       expect(find.text('Afficher le logo et le site'), findsOneWidget);
     });
 
-    testWidgets('renders at large text scale without overflow',
-        (tester) async {
+    testWidgets('renders at large text scale without overflow', (tester) async {
       usePhone(tester, height: 4200);
       await tester.pumpWidget(harness(data(), textScale: 1.6));
       await tester.pumpAndSettle();
@@ -680,8 +870,7 @@ void main() {
 
     testWidgets('renders right-to-left without overflow', (tester) async {
       usePhone(tester);
-      await tester.pumpWidget(
-          harness(data(), direction: TextDirection.rtl));
+      await tester.pumpWidget(harness(data(), direction: TextDirection.rtl));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });

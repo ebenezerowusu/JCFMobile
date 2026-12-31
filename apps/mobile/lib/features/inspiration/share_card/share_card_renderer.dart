@@ -18,12 +18,14 @@ Future<Uint8List> renderShareCard({
 }) async {
   final key = GlobalKey();
   final overlay = Overlay.of(context);
+  // The capture is taken in one frame: a downloaded photo or artwork must
+  // already be decoded, or the file would show the placeholder instead.
+  final template = data.templateById(config.templateId);
   final photo = data.photoUrl;
-  if (data.templateById(config.templateId).isPhoto && photo != null) {
-    // The capture is taken in one frame: the photo must already be decoded,
-    // or the file would show the placeholder instead.
-    await precacheImage(shareCardPhoto(photo), context);
-  }
+  final image = template.isPhoto && photo != null
+      ? shareCardPhoto(photo)
+      : template.backgroundFor(config.format);
+  if (image != null) await precacheImage(image, context);
   final size = config.format.exportSize;
   // Draw at a third of export size and capture at 3x, which keeps the
   // off-screen layout small while producing the full 1080px output.

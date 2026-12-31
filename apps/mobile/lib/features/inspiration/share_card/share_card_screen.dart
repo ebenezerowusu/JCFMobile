@@ -283,7 +283,7 @@ class _ShareCardScreenState extends ConsumerState<ShareCardScreen> {
     final preview = Center(
       child: Semantics(
         label: t.shareCardPreviewLabel(
-          _templateName(t, template.id),
+          _templateName(t, template),
           config.format == ShareCardFormat.square
               ? t.formatSquare
               : t.formatStory,
@@ -329,25 +329,20 @@ class _ShareCardScreenState extends ConsumerState<ShareCardScreen> {
       // --- style ---
       _SectionLabel(t.shareCardStyle),
       const SizedBox(height: 8),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < available.length; i++) ...[
-            if (i > 0) const SizedBox(width: 10),
-            Expanded(
-              child: _StyleSwatch(
-                // "Light" is both a style and a text colour; the key and
-                // the section heading keep them distinguishable.
-                key: ValueKey('template-${available[i].id}'),
-                template: available[i],
-                photoUrl: data.photoUrl,
-                format: config.format,
-                label: _templateName(t, available[i].id),
-                selected: available[i].id == config.templateId,
-                onTap: () => _setTemplate(data, available[i]),
-              ),
+      _StyleRow(
+        tiles: [
+          for (final template in available)
+            _StyleSwatch(
+              // "Light" is both a style and a text colour; the key and
+              // the section heading keep them distinguishable.
+              key: ValueKey('template-${template.id}'),
+              template: template,
+              photoUrl: data.photoUrl,
+              format: config.format,
+              label: _templateName(t, template),
+              selected: template.id == config.templateId,
+              onTap: () => _setTemplate(data, template),
             ),
-          ],
         ],
       ),
       const SizedBox(height: 10),
@@ -477,13 +472,51 @@ class _ShareCardScreenState extends ConsumerState<ShareCardScreen> {
     );
   }
 
-  String _templateName(AppLocalizations t, String id) => switch (id) {
-    'dawn' => t.templateDawn,
-    'stillness' => t.templateStillness,
-    'light' => t.templateLight,
-    photoTemplateId => t.templatePhoto,
-    _ => t.templateCosmic,
-  };
+  /// Built-in designs in the reader's language; ones staff added by the
+  /// name they gave.
+  String _templateName(AppLocalizations t, ShareCardTemplate template) =>
+      switch (template.id) {
+        'cosmic' => t.templateCosmic,
+        'dawn' => t.templateDawn,
+        'stillness' => t.templateStillness,
+        'light' => t.templateLight,
+        photoTemplateId => t.templatePhoto,
+        _ => template.name.isNotEmpty ? template.name : t.templateCosmic,
+      };
+}
+
+/// The style tiles: up to five share the width equally; with more (staff
+/// can add designs) they keep a readable width and the row scrolls.
+class _StyleRow extends StatelessWidget {
+  const _StyleRow({required this.tiles});
+
+  final List<Widget> tiles;
+
+  static const _fitting = 5;
+  static const _scrollingWidth = 76.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final spaced = <Widget>[
+      for (var i = 0; i < tiles.length; i++) ...[
+        if (i > 0) const SizedBox(width: 10),
+        tiles.length <= _fitting
+            ? Expanded(child: tiles[i])
+            : SizedBox(width: _scrollingWidth, child: tiles[i]),
+      ],
+    ];
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: spaced,
+    );
+    if (tiles.length <= _fitting) return row;
+    return SingleChildScrollView(
+      key: const ValueKey('share-card-styles-scroll'),
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: row,
+    );
+  }
 }
 
 class _SectionLabel extends StatelessWidget {
@@ -526,8 +559,9 @@ class _StyleSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final asset =
-        template.assetFor(ShareCardFormat.square) ?? template.assetFor(format);
+    final background =
+        template.backgroundFor(ShareCardFormat.square) ??
+        template.backgroundFor(format);
     return Semantics(
       button: true,
       selected: selected,
@@ -559,10 +593,10 @@ class _StyleSwatch extends StatelessWidget {
                         errorBuilder: (_, _, _) =>
                             const ColoredBox(color: JcfColors.sky100),
                       )
-                    : asset == null
+                    : background == null
                     ? const ColoredBox(color: JcfColors.sky100)
-                    : Image.asset(
-                        asset,
+                    : Image(
+                        image: background,
                         fit: BoxFit.cover,
                         width: double.infinity,
                         excludeFromSemantics: true,

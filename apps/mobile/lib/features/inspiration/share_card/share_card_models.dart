@@ -8,8 +8,9 @@ import '../inspiration_detail_repository.dart';
 const _assetRoot = 'assets/images/daily_inspiration_share_card';
 
 /// The artwork this release ships with, by design and format. Staff switch
-/// designs on and off in the JIVA console; a design (or format) without
-/// artwork here is left out until a release adds it.
+/// designs on and off in the JIVA console and can upload artwork, which
+/// replaces these and adds designs of their own; a design (or format) with
+/// neither is left out.
 const bundledShareArtwork = {
   'cosmic': {ShareCardFormat.square, ShareCardFormat.story},
   'dawn': {ShareCardFormat.square},
@@ -95,6 +96,7 @@ class ShareCardTemplate {
     required this.recommendedTextColor,
     required this.formats,
     required this.enabled,
+    this.uploaded = const {},
   });
 
   final String id;
@@ -103,15 +105,33 @@ class ShareCardTemplate {
   final List<ShareCardFormat> formats;
   final bool enabled;
 
+  /// Artwork staff uploaded, by format; it wins over the app's own.
+  final Map<ShareCardFormat, String> uploaded;
+
   bool supports(ShareCardFormat format) => enabled && formats.contains(format);
 
   bool get isPhoto => id == photoTemplateId;
 
-  /// A template is only offered in a format it has real artwork for — a
-  /// square asset is never stretched into a story canvas.
+  /// Ships with the app, so the app names it in the reader's language.
+  bool get isBuiltIn => bundledShareArtwork.containsKey(id);
+
+  /// The app's own artwork for a format — never a square asset stretched
+  /// into a story canvas.
   String? assetFor(ShareCardFormat format) {
-    if (!supports(format)) return null;
+    if (!supports(format) ||
+        !(bundledShareArtwork[id]?.contains(format) ?? false)) {
+      return null;
+    }
     return '$_assetRoot/daily_inspiration_share_card_${id}_${format.id}.webp';
+  }
+
+  /// The background for a format: uploaded artwork, else the app's own.
+  ImageProvider? backgroundFor(ShareCardFormat format) {
+    if (!supports(format)) return null;
+    final url = uploaded[format];
+    if (url != null) return NetworkImage(url);
+    final asset = assetFor(format);
+    return asset == null ? null : AssetImage(asset);
   }
 
   factory ShareCardTemplate.fromJson(Map<String, dynamic> json) =>
@@ -130,6 +150,14 @@ class ShareCardTemplate {
               ShareCardFormat.square,
         ],
         enabled: json['enabled'] as bool? ?? true,
+        uploaded: {
+          for (final (format, key) in const [
+            (ShareCardFormat.square, 'square_image_url'),
+            (ShareCardFormat.story, 'story_image_url'),
+          ])
+            if ((json[key] as String? ?? '').trim().isNotEmpty)
+              format: (json[key] as String).trim(),
+        },
       );
 }
 
@@ -304,8 +332,8 @@ final shareCardDataProvider = FutureProvider.family
       return ref.watch(shareCardRepositoryProvider).load(id);
     });
 
-/// [template] with only the formats this release has artwork for; null when
-/// it has none. The photo design is drawn from the photo, so it stays
+/// [template] with only the formats it has artwork for (uploaded or in this
+/// release); null when it has none. The photo design is drawn from the photo, so it stays
 /// whenever there is one.
 ShareCardTemplate? _withArtwork(
   ShareCardTemplate template, {
@@ -315,7 +343,7 @@ ShareCardTemplate? _withArtwork(
   final bundled = bundledShareArtwork[template.id] ?? const {};
   final formats = [
     for (final f in template.formats)
-      if (bundled.contains(f)) f,
+      if (bundled.contains(f) || template.uploaded.containsKey(f)) f,
   ];
   if (formats.isEmpty) return null;
   return ShareCardTemplate(
@@ -324,5 +352,6 @@ ShareCardTemplate? _withArtwork(
     recommendedTextColor: template.recommendedTextColor,
     formats: formats,
     enabled: template.enabled,
+    uploaded: template.uploaded,
   );
 }
