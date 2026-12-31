@@ -4034,6 +4034,12 @@ abstract class AppLocalizations {
   /// **'Members'**
   String get chipMembers;
 
+  /// Badge on a practice open to anyone signed in, not only programme members.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in'**
+  String get practiceSignedIn;
+
   /// No description provided for @audienceMembers.
   ///
   /// In en, this message translates to:

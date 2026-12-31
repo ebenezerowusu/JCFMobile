@@ -140,6 +140,8 @@ class Practice {
       ? PracticeAccess.free
       : audience == 'students'
       ? PracticeAccess.student
+      : audience == 'signed_in'
+      ? PracticeAccess.signedIn
       : PracticeAccess.members;
 
   bool get hasAudio => audioUrl.isNotEmpty && !locked;
@@ -205,8 +207,9 @@ class Practice {
   }
 }
 
-/// The library's three access badges: Free, Members, Student.
-enum PracticeAccess { free, members, student }
+/// The library's access badges: Free, Signed in (anyone with an account),
+/// Members (of a programme) and Student.
+enum PracticeAccess { free, signedIn, members, student }
 
 class WeekDay {
   const WeekDay({required this.date, required this.count, required this.done});

@@ -655,6 +655,7 @@
   "notificationSettingsSub": "Choisissez ce que cette application peut vous envoyer",
   "memberChip": "Membre",
   "chipMembers": "Membres",
+  "practiceSignedIn": "Connecté",
   "audienceMembers": "Membres et étudiants",
   "membersOnlyEvent": "Cette session est réservée aux membres et étudiants.",
   "activitiesMembersOnly": "Réservé aux membres",

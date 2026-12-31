@@ -34,9 +34,11 @@ String? _id(Object? value) => value == null || value == '' ? null : '$value';
 
 int _int(Object? value) => value is num ? value.toInt() : 0;
 
-/// public | members | students, from JIVA's audience and program.
+/// public | signed_in | members | students, from JIVA's audience and
+/// program. "Anyone signed in" is its own tier, not "members".
 String _audience(Map<String, dynamic> json) => switch (json['audience']) {
   'PUBLIC' => 'public',
+  'SIGNED_IN' => 'signed_in',
   'PROGRAM_MEMBERS' when json['program'] == 'INNER_SPACE' => 'students',
   _ => 'members',
 };

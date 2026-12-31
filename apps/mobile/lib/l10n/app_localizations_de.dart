@@ -2209,6 +2209,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chipMembers => 'Mitglieder';
 
   @override
+  String get practiceSignedIn => 'Angemeldet';
+
+  @override
   String get audienceMembers => 'Mitglieder & Studierende';
 
   @override

@@ -66,7 +66,7 @@ const _fifth = Practice(
   description: '',
   category: 'breathing',
   minutes: 8,
-  audience: 'members',
+  audience: 'signed_in',
 );
 
 PracticeSummary _summary({bool doneToday = false, int failSafeGoal = 7}) {
@@ -249,6 +249,8 @@ void main() {
       expect(find.text('Meditation · 10 min'), findsOneWidget);
       expect(find.text('Free'), findsOneWidget);
       expect(find.text('Members'), findsWidgets);
+      // Open to anyone signed in: not labelled as members-only.
+      expect(find.text('Signed in'), findsOneWidget);
       expect(find.text('Student'), findsOneWidget);
       expect(find.text('Meditation · 25 min'), findsOneWidget);
       expect(find.text('Breath · 8 min'), findsOneWidget);

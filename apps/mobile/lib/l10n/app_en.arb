@@ -1023,6 +1023,10 @@
   "notificationSettingsSub": "Choose what this app may send you",
   "memberChip": "Member",
   "chipMembers": "Members",
+  "practiceSignedIn": "Signed in",
+  "@practiceSignedIn": {
+    "description": "Badge on a practice open to anyone signed in, not only programme members."
+  },
   "audienceMembers": "Members & students",
   "membersOnlyEvent": "This session is for members and students.",
   "activitiesMembersOnly": "Members only",

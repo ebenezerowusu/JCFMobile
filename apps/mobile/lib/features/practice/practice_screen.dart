@@ -68,7 +68,7 @@ String practiceHeroMeta(AppLocalizations t, Practice practice) => [
 ].join(' · ');
 
 /// The badge of a practice (designs 4.9, 6.2): "Opens at Level 3" when
-/// locked, its level, else Free, Members or Student.
+/// locked, its level, else Free, Signed in, Members or Student.
 (String, JcfTone) practiceBadge(AppLocalizations t, Practice practice) {
   final level = practice.level;
   if (practice.locked && level != null) {
@@ -79,6 +79,7 @@ String practiceHeroMeta(AppLocalizations t, Practice practice) => [
   }
   return switch (practice.access) {
     PracticeAccess.free => (t.activitiesFree, JcfTone.green),
+    PracticeAccess.signedIn => (t.practiceSignedIn, JcfTone.purple),
     PracticeAccess.members => (t.chipMembers, JcfTone.purple),
     PracticeAccess.student => (t.studentChip, JcfTone.blue),
   };

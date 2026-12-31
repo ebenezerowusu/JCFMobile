@@ -79,7 +79,7 @@ void main() {
     );
     expect(
       practiceFromJiva(_practice(audience: 'SIGNED_IN')).access,
-      PracticeAccess.members,
+      PracticeAccess.signedIn,
     );
   });
 
