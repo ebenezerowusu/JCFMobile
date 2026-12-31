@@ -472,6 +472,16 @@ void main() {
       expect(name, endsWith('.png'));
       expect(RegExp(r'^[A-Za-z0-9_.\-]+$').hasMatch(name), isTrue);
     });
+
+    test('the gallery name has no extension, as the gallery adds one', () {
+      final name = shareCardFileName(
+        data(),
+        ShareCardFormat.square,
+        extension: false,
+      );
+      expect(name, startsWith('jcf_daily_inspiration_'));
+      expect(name, isNot(contains('.')));
+    });
   });
 
   group('canvas', () {

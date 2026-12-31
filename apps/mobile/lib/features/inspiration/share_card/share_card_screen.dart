@@ -99,9 +99,14 @@ class _ShareCardScreenState extends ConsumerState<ShareCardScreen> {
           return;
         }
       }
+      // The gallery adds ".png" to the name itself.
       await Gal.putImageBytes(
         bytes,
-        name: shareCardFileName(data, _configFor(data).format),
+        name: shareCardFileName(
+          data,
+          _configFor(data).format,
+          extension: false,
+        ),
       );
       messenger.showSnackBar(SnackBar(content: Text(t.imageSaved)));
     } on GalException catch (error) {

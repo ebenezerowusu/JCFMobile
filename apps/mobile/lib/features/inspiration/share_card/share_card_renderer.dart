@@ -76,8 +76,12 @@ Future<Uint8List> renderShareCard({
 }
 
 /// A filesystem-safe name; the timestamp is local time, the identity is the
-/// slug.
-String shareCardFileName(ShareCardData data, ShareCardFormat format) {
+/// slug. Without [extension] for the gallery, which adds `.png` itself.
+String shareCardFileName(
+  ShareCardData data,
+  ShareCardFormat format, {
+  bool extension = true,
+}) {
   final slug = data.slug
       .toLowerCase()
       .replaceAll(RegExp(r'[^a-z0-9\-]+'), '-')
@@ -88,5 +92,6 @@ String shareCardFileName(ShareCardData data, ShareCardFormat format) {
   final stamp =
       '${now.year}${two(now.month)}${two(now.day)}_'
       '${two(now.hour)}${two(now.minute)}${two(now.second)}';
-  return 'jcf_daily_inspiration_${trimmed}_${format.id}_$stamp.png';
+  final name = 'jcf_daily_inspiration_${trimmed}_${format.id}_$stamp';
+  return extension ? '$name.png' : name;
 }
