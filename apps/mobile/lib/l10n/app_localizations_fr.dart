@@ -1217,6 +1217,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get templateLight => 'Clarté';
 
   @override
+  String get templatePhoto => 'Photo';
+
+  @override
   String shareCardPreviewLabel(String style, String format, String alignment) {
     return 'Aperçu de la carte. Style $style, format $format, texte $alignment.';
   }

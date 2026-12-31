@@ -371,6 +371,7 @@
   "templateDawn": "Aurore",
   "templateStillness": "Quiétude",
   "templateLight": "Clarté",
+  "templatePhoto": "Photo",
   "shareCardPreviewLabel": "Aperçu de la carte. Style {style}, format {format}, texte {alignment}.",
   "liveNow": "En direct",
   "liveEvent": "Événement en direct",

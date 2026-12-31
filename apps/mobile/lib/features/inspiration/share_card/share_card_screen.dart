@@ -340,6 +340,7 @@ class _ShareCardScreenState extends ConsumerState<ShareCardScreen> {
                 // the section heading keep them distinguishable.
                 key: ValueKey('template-${available[i].id}'),
                 template: available[i],
+                photoUrl: data.photoUrl,
                 format: config.format,
                 label: _templateName(t, available[i].id),
                 selected: available[i].id == config.templateId,
@@ -385,18 +386,21 @@ class _ShareCardScreenState extends ConsumerState<ShareCardScreen> {
                     onChanged: (value) =>
                         _update(data, (c) => c.copyWith(alignment: value)),
                   ),
-                  const SizedBox(height: 14),
-                  _SectionLabel(t.textColor),
-                  const SizedBox(height: 8),
-                  JcfSegmented<ShareCardTextColorMode>(
-                    segments: [
-                      (ShareCardTextColorMode.light, t.textLight),
-                      (ShareCardTextColorMode.dark, t.textDark),
-                    ],
-                    selected: config.textColor,
-                    onChanged: (value) =>
-                        _update(data, (c) => c.copyWith(textColor: value)),
-                  ),
+                  // The photo design is always dark words on white.
+                  if (!data.templateById(config.templateId).isPhoto) ...[
+                    const SizedBox(height: 14),
+                    _SectionLabel(t.textColor),
+                    const SizedBox(height: 8),
+                    JcfSegmented<ShareCardTextColorMode>(
+                      segments: [
+                        (ShareCardTextColorMode.light, t.textLight),
+                        (ShareCardTextColorMode.dark, t.textDark),
+                      ],
+                      selected: config.textColor,
+                      onChanged: (value) =>
+                          _update(data, (c) => c.copyWith(textColor: value)),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   _SectionLabel(t.textSize),
                   const SizedBox(height: 8),
@@ -477,6 +481,7 @@ class _ShareCardScreenState extends ConsumerState<ShareCardScreen> {
     'dawn' => t.templateDawn,
     'stillness' => t.templateStillness,
     'light' => t.templateLight,
+    photoTemplateId => t.templatePhoto,
     _ => t.templateCosmic,
   };
 }
@@ -505,6 +510,7 @@ class _StyleSwatch extends StatelessWidget {
   const _StyleSwatch({
     super.key,
     required this.template,
+    required this.photoUrl,
     required this.format,
     required this.label,
     required this.selected,
@@ -512,6 +518,7 @@ class _StyleSwatch extends StatelessWidget {
   });
 
   final ShareCardTemplate template;
+  final String? photoUrl;
   final ShareCardFormat format;
   final String label;
   final bool selected;
@@ -542,7 +549,17 @@ class _StyleSwatch extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(JcfRadii.sm - 1),
-                child: asset == null
+                child: template.isPhoto && photoUrl != null
+                    ? Image(
+                        image: shareCardPhoto(photoUrl!),
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                        alignment: const Alignment(0, -0.35),
+                        excludeFromSemantics: true,
+                        errorBuilder: (_, _, _) =>
+                            const ColoredBox(color: JcfColors.sky100),
+                      )
+                    : asset == null
                     ? const ColoredBox(color: JcfColors.sky100)
                     : Image.asset(
                         asset,

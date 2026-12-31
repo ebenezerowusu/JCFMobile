@@ -2330,6 +2330,12 @@ abstract class AppLocalizations {
   /// **'Light'**
   String get templateLight;
 
+  /// No description provided for @templatePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get templatePhoto;
+
   /// No description provided for @shareCardPreviewLabel.
   ///
   /// In en, this message translates to:

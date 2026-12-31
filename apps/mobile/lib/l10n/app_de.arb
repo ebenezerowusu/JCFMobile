@@ -371,6 +371,7 @@
   "templateDawn": "Morgen",
   "templateStillness": "Stille",
   "templateLight": "Licht",
+  "templatePhoto": "Foto",
   "shareCardPreviewLabel": "Vorschau. Stil {style}, Format {format}, Text {alignment}.",
   "liveNow": "Jetzt live",
   "liveEvent": "Live-Veranstaltung",

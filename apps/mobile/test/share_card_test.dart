@@ -45,6 +45,8 @@ ShareCardData data({
   bool sharingAllowed = true,
   String website = 'www.jancosmicfoundation.org',
   List<ShareCardTemplate> templates = const [_cosmic, _dawn, _light],
+  String? photoUrl,
+  String defaultTemplateId = 'cosmic',
 }) =>
     ShareCardData(
       inspirationId: 'insp-1',
@@ -53,12 +55,27 @@ ShareCardData data({
       canonicalUrl:
           'https://www.jancosmicfoundation.org/inspirations/freedom-begins-with-awareness',
       sharingAllowed: sharingAllowed,
-      defaultTemplateId: 'cosmic',
+      defaultTemplateId: defaultTemplateId,
       templates: templates,
       websiteLabel: website,
       author: author,
       source: source,
+      photoUrl: photoUrl,
     );
+
+const _photo = ShareCardTemplate(
+  id: photoTemplateId,
+  name: 'Photo',
+  recommendedTextColor: ShareCardTextColorMode.dark,
+  formats: [ShareCardFormat.square, ShareCardFormat.story],
+  enabled: true,
+);
+
+ShareCardData photoData() => data(
+  templates: const [_photo, _cosmic, _dawn, _light],
+  photoUrl: 'https://media.example.org/inspirations/teacher.jpg',
+  defaultTemplateId: photoTemplateId,
+);
 
 void usePhone(WidgetTester tester, {double width = 390, double height = 3000}) {
   tester.view.physicalSize = Size(width * 3, height * 3);
@@ -116,6 +133,144 @@ Widget harness(
 }
 
 void main() {
+  group('photo design', () {
+    Map<String, dynamic> json({String? photo}) => {
+      'id': 'insp-1',
+      'slug': 'who-am-i',
+      'share_excerpt': 'The mind begins the journey by asking, “Who am I?”',
+      'author': 'Dr. Baffour Jan',
+      'canonical_url': 'https://www.jancosmicfoundation.org/inspirations/who-am-i',
+      'website_label': 'jancosmicfoundation.org',
+      'sharing_allowed': true,
+      'default_template_id': photo == null ? 'cosmic' : 'photo',
+      'templates': [
+        if (photo != null)
+          {
+            'id': 'photo',
+            'name': 'Photo',
+            'recommended_text_color': 'dark',
+            'formats': ['square', 'story'],
+          },
+        {
+          'id': 'cosmic',
+          'name': 'Cosmic',
+          'recommended_text_color': 'light',
+          'formats': ['square', 'story'],
+        },
+      ],
+      'photo_url': photo,
+    };
+
+    test('with a photo it is offered first and chosen first', () {
+      final d = ShareCardData.fromJson(
+        json(photo: 'https://media.example.org/teacher.jpg'),
+      );
+      expect(d.photoUrl, 'https://media.example.org/teacher.jpg');
+      expect(d.templates.map((t) => t.id), ['photo', 'cosmic']);
+      final config = ShareCardConfiguration.defaults(d);
+      expect(config.templateId, 'photo');
+      expect(config.textColor, ShareCardTextColorMode.dark);
+      expect(d.templateById('photo').supports(ShareCardFormat.story), isTrue);
+    });
+
+    test('without a photo the design is never offered', () {
+      final row = json();
+      (row['templates'] as List).insert(0, {
+        'id': 'photo',
+        'name': 'Photo',
+        'recommended_text_color': 'dark',
+        'formats': ['square'],
+      });
+      row['default_template_id'] = 'photo';
+      final d = ShareCardData.fromJson(row);
+      expect(d.photoUrl, isNull);
+      expect(d.templates.map((t) => t.id), ['cosmic']);
+      expect(ShareCardConfiguration.defaults(d).templateId, 'cosmic');
+    });
+
+    for (final format in ShareCardFormat.values) {
+      testWidgets('draws the photo above the words (${format.name})',
+          (tester) async {
+        usePhone(tester);
+        final d = photoData();
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: ShareCardCanvas(
+                data: d,
+                config: ShareCardConfiguration.defaults(d)
+                    .copyWith(format: format),
+                scale: 0.3,
+              ),
+            ),
+          ),
+        ));
+        await tester.pump();
+        // No quote marks around the words; the name in capitals below.
+        final words = find.text(
+            'Freedom begins when awareness becomes your way of living.');
+        expect(words, findsOneWidget);
+        expect(find.text('DR. BAFFOUR JAN'), findsOneWidget);
+        expect(find.textContaining('— '), findsNothing);
+        expect(find.text('Jan Cosmic Foundation  ·  www.jancosmicfoundation.org'),
+            findsOneWidget);
+        final photo = find.byWidgetPredicate((w) =>
+            w is Image && w.image is NetworkImage);
+        expect(photo, findsOneWidget);
+        expect(tester.getRect(photo).bottom,
+            lessThan(tester.getRect(words).top));
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a long excerpt still fits beside the photo', (tester) async {
+      usePhone(tester);
+      final d = data(
+        excerpt: 'Stillness is not the absence of movement. ' * 6,
+        templates: const [_photo],
+        photoUrl: 'https://media.example.org/p.jpg',
+        defaultTemplateId: photoTemplateId,
+      );
+      await tester.pumpWidget(MaterialApp(
+        home: Center(
+          child: ShareCardCanvas(
+            data: d,
+            config: ShareCardConfiguration.defaults(d)
+                .copyWith(textSize: ShareCardTextSize.large),
+            scale: 0.3,
+          ),
+        ),
+      ));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the composer starts on Photo and hides the text colour',
+        (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(harness(photoData()));
+      await tester.pumpAndSettle();
+      expect(find.text('Photo'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.byKey(const ValueKey('template-photo'))),
+        isSemantics(isSelected: true),
+      );
+      await tester.ensureVisible(find.byKey(
+          const ValueKey('share-card-more-options'),
+          skipOffstage: false));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('share-card-more-options')));
+      await tester.pumpAndSettle();
+      expect(find.text('Text Color'), findsNothing);
+
+      // Another style brings the colour choice back.
+      await tester.tap(find.byKey(const ValueKey('template-cosmic')));
+      await tester.pumpAndSettle();
+      expect(find.text('Text Color'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('template registry', () {
     test('assets resolve per format and are never stretched', () {
       expect(_cosmic.assetFor(ShareCardFormat.square),

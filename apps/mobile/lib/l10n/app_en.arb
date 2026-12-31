@@ -560,6 +560,7 @@
   "templateDawn": "Dawn",
   "templateStillness": "Stillness",
   "templateLight": "Light",
+  "templatePhoto": "Photo",
   "shareCardPreviewLabel": "Share card preview. {style} style, {format} format, {alignment} text.",
   "@shareCardPreviewLabel": {
     "placeholders": {

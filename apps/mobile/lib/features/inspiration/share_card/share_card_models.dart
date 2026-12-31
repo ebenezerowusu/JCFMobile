@@ -17,6 +17,11 @@ const bundledShareArtwork = {
   'light': {ShareCardFormat.square},
 };
 
+/// The design that puts the inspiration's own photo above a white band with
+/// the words. It needs no bundled artwork, only a photo: JIVA offers it (and
+/// chooses it first) when the inspiration has one.
+const photoTemplateId = 'photo';
+
 enum ShareCardFormat {
   square,
   story;
@@ -70,6 +75,17 @@ enum ShareCardTextSize {
     (ShareCardTextSize.medium, ShareCardFormat.story) => 64,
     (ShareCardTextSize.large, ShareCardFormat.story) => 78,
   };
+
+  /// The photo design's excerpt: quieter type in the white band, as in the
+  /// Foundation's own posts.
+  double photoQuoteSize(ShareCardFormat format) => switch ((this, format)) {
+    (ShareCardTextSize.small, ShareCardFormat.square) => 32,
+    (ShareCardTextSize.medium, ShareCardFormat.square) => 37,
+    (ShareCardTextSize.large, ShareCardFormat.square) => 43,
+    (ShareCardTextSize.small, ShareCardFormat.story) => 40,
+    (ShareCardTextSize.medium, ShareCardFormat.story) => 46,
+    (ShareCardTextSize.large, ShareCardFormat.story) => 54,
+  };
 }
 
 class ShareCardTemplate {
@@ -88,6 +104,8 @@ class ShareCardTemplate {
   final bool enabled;
 
   bool supports(ShareCardFormat format) => enabled && formats.contains(format);
+
+  bool get isPhoto => id == photoTemplateId;
 
   /// A template is only offered in a format it has real artwork for — a
   /// square asset is never stretched into a story canvas.
@@ -127,6 +145,7 @@ class ShareCardData {
     required this.websiteLabel,
     this.author,
     this.source,
+    this.photoUrl,
   });
 
   final String inspirationId;
@@ -139,6 +158,9 @@ class ShareCardData {
   final String websiteLabel;
   final String? author;
   final String? source;
+
+  /// The inspiration's photo, for the photo design; null when it has none.
+  final String? photoUrl;
 
   bool get hasSource =>
       (author?.trim().isNotEmpty ?? false) ||
@@ -161,21 +183,28 @@ class ShareCardData {
         : templates.first,
   );
 
-  factory ShareCardData.fromJson(Map<String, dynamic> json) => ShareCardData(
-    inspirationId: '${json['id'] ?? ''}',
-    slug: json['slug'] as String? ?? '',
-    shareExcerpt: json['share_excerpt'] as String? ?? '',
-    canonicalUrl: json['canonical_url'] as String? ?? '',
-    sharingAllowed: json['sharing_allowed'] as bool? ?? true,
-    defaultTemplateId: json['default_template_id'] as String? ?? 'cosmic',
-    templates: [
-      for (final row in (json['templates'] as List? ?? []))
-        ?_withArtwork(ShareCardTemplate.fromJson(row as Map<String, dynamic>)),
-    ],
-    websiteLabel: json['website_label'] as String? ?? '',
-    author: json['author'] as String?,
-    source: json['category'] as String?,
-  );
+  factory ShareCardData.fromJson(Map<String, dynamic> json) {
+    final photo = (json['photo_url'] as String? ?? '').trim();
+    return ShareCardData(
+      inspirationId: '${json['id'] ?? ''}',
+      slug: json['slug'] as String? ?? '',
+      shareExcerpt: json['share_excerpt'] as String? ?? '',
+      canonicalUrl: json['canonical_url'] as String? ?? '',
+      sharingAllowed: json['sharing_allowed'] as bool? ?? true,
+      defaultTemplateId: json['default_template_id'] as String? ?? 'cosmic',
+      templates: [
+        for (final row in (json['templates'] as List? ?? []))
+          ?_withArtwork(
+            ShareCardTemplate.fromJson(row as Map<String, dynamic>),
+            hasPhoto: photo.isNotEmpty,
+          ),
+      ],
+      websiteLabel: json['website_label'] as String? ?? '',
+      author: json['author'] as String?,
+      source: json['category'] as String?,
+      photoUrl: photo.isEmpty ? null : photo,
+    );
+  }
 }
 
 /// The composer's current settings. Immutable; every control returns a copy.
@@ -276,8 +305,13 @@ final shareCardDataProvider = FutureProvider.family
     });
 
 /// [template] with only the formats this release has artwork for; null when
-/// it has none.
-ShareCardTemplate? _withArtwork(ShareCardTemplate template) {
+/// it has none. The photo design is drawn from the photo, so it stays
+/// whenever there is one.
+ShareCardTemplate? _withArtwork(
+  ShareCardTemplate template, {
+  required bool hasPhoto,
+}) {
+  if (template.isPhoto) return hasPhoto ? template : null;
   final bundled = bundledShareArtwork[template.id] ?? const {};
   final formats = [
     for (final f in template.formats)

@@ -18,6 +18,12 @@ Future<Uint8List> renderShareCard({
 }) async {
   final key = GlobalKey();
   final overlay = Overlay.of(context);
+  final photo = data.photoUrl;
+  if (data.templateById(config.templateId).isPhoto && photo != null) {
+    // The capture is taken in one frame: the photo must already be decoded,
+    // or the file would show the placeholder instead.
+    await precacheImage(shareCardPhoto(photo), context);
+  }
   final size = config.format.exportSize;
   // Draw at a third of export size and capture at 3x, which keeps the
   // off-screen layout small while producing the full 1080px output.
@@ -32,8 +38,9 @@ Future<Uint8List> renderShareCard({
           textDirection: Directionality.of(context),
           child: MediaQuery(
             // The card must never inherit the reader's text scale.
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.noScaling),
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.noScaling),
             child: RepaintBoundary(
               key: key,
               child: ShareCardCanvas(
@@ -76,7 +83,8 @@ String shareCardFileName(ShareCardData data, ShareCardFormat format) {
   final trimmed = slug.length > 60 ? slug.substring(0, 60) : slug;
   final now = DateTime.now();
   String two(int v) => v.toString().padLeft(2, '0');
-  final stamp = '${now.year}${two(now.month)}${two(now.day)}_'
+  final stamp =
+      '${now.year}${two(now.month)}${two(now.day)}_'
       '${two(now.hour)}${two(now.minute)}${two(now.second)}';
   return 'jcf_daily_inspiration_${trimmed}_${format.id}_$stamp.png';
 }
