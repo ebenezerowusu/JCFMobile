@@ -5,7 +5,7 @@
 //
 //   flutter test integration_test/sign_in_staging_test.dart \
 //     -d <device> \
-//     --dart-define=API_BASE_URL=https://jiva-api-staging.up.railway.app/v1/ \
+//     --dart-define=API_BASE_URL=https://jiva-api-staging-ac9cdc84.up.railway.app/v1/ \
 //     --dart-define=CODE_HELPER=http://127.0.0.1:8765/code
 //
 // It creates a real account on that server each run.

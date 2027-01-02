@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 
 /// App configuration. The JIVA API's `v1/` root; sign-in lives beside it
 /// at `/_allauth/app/v1/`. Override at build time with:
-///   flutter run --dart-define=API_BASE_URL=https://jiva-api-staging.up.railway.app/v1/
+///   flutter run --dart-define=API_BASE_URL=https://jiva-api-staging-ac9cdc84.up.railway.app/v1/
 ///
 /// Defaults target a local backend: Android emulator reaches the host at
 /// 10.0.2.2; use http://localhost:8000/v1/ for iOS simulator / desktop.
